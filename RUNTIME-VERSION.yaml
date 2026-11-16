@@ -1,0 +1,6 @@
+schema_version: 1
+runtime_spec_version: "1.5.0"
+status: release_v1_5_0
+implementation_claim: true
+runtime_implementation_version: "1.5.0"
+recommended_first_mode: local_daemon_sqlite
