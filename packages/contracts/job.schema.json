@@ -67,7 +67,19 @@
         },
         "rule_count": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
+        },
+        "database_sha256": {
+          "type": "string"
+        },
+        "database_built_at": {
+          "type": "string"
+        },
+        "database_schema": {
+          "type": "string"
+        },
+        "database_source": {
+          "type": "string"
         }
       },
       "required": [
@@ -83,13 +95,25 @@
     "scanner": {
       "enum": [
         "semgrep",
-        "gitleaks"
+        "gitleaks",
+        "syft",
+        "grype"
       ]
     },
     "attempt_number": {
       "type": "integer",
       "minimum": 1,
       "maximum": 2
+    },
+    "input_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "input_kind": {
+      "enum": [
+        "zip",
+        "sbom"
+      ]
     }
   },
   "required": [
@@ -102,7 +126,9 @@
     "archive_sha256",
     "profile",
     "scanner",
-    "attempt_number"
+    "attempt_number",
+    "input_sha256",
+    "input_kind"
   ],
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "job"

@@ -39,7 +39,7 @@ for _ in range(180):
     if run.status in {"completed", "partial", "failed", "timed_out", "cancelled"}:
         break
     time.sleep(1)
-assert run.status == "completed", (run.id, run.status, run.coverage)
+assert run.status in {"completed", "partial"}, (run.id, run.status, run.coverage)
 actual = {
     (o.location["path"], o.location["start_line"], o.location["rule_id"])
     for o in Observation.objects.filter(attempt__job__run=run)

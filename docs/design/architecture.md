@@ -21,6 +21,9 @@ flowchart LR
     RUN[Python runner / systemd] --> POD[Rootless Podman]
     POD --> SEM[Semgrep OSS / Python + JS + TS / local rules]
     POD --> GL[Gitleaks dir / pinned config]
+    POD --> SY[Syft → CycloneDX / SBOM]
+    SY --> GR[Grype / offline readonly DB]
+    GR -->|Findings + DB provenance| API
     GL --> RED[Trusted runner redactor / project HMAC]
     RED -->|Redacted report only| API
   end
@@ -53,7 +56,7 @@ flowchart TD
   NOW --> T[1. Temporal workflow готов; runner identity остаётся]
   T --> G[2. GitLab approved instance / exact commit SHA / secret_ref]
   G --> M[3. Multi-job model и bounded retry готовы; adapters далее]
-  M --> S[4. Gitleaks готов; далее Syft SBOM → Grype]
+  M --> S[4. Gitleaks + Syft → Grype готовы]
   S --> P[5. Finding triage / SBOM UI / policy + exact-SHA gate]
   P --> E[6. GitLab CI enforcement + integrated E2E / independent review]
   E --> MVP[Static MVP принят]
@@ -66,7 +69,8 @@ Temporal теперь разрешает переход preparing → queued ч�
 ведёт durable workflow до terminal status. Реальные outage/replay checks пройдены;
 per-runner identity/revocation ещё остаются. Детали: [ADR 0004](../adr/0004-temporal-orchestration.md).
 Миграция multi-job/attempt и агрегация coverage выполнены (ADR 0006).
-Configured live plan теперь Semgrep + Gitleaks (ADR 0007); Syft/Grype впереди. Gate нельзя считать pass при missing/error/partial обязательном scanner.
+Configured live plan: Semgrep + Gitleaks + Syft → Grype (ADR 0007/0008).
+Следующий блок — triage/policy/gate и GitLab. Gate нельзя считать pass при missing/error/partial обязательном scanner.
 ZIP не получает фиктивный Git SHA. GitLab-приёмка зависит от реального instance,
 его version/edition и тестового проекта; эти параметры пока не предоставлены.
 

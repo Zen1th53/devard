@@ -26,7 +26,8 @@ test('pinned Juice Shop ZIP limits and real TypeScript SQL finding through UI',a
  await page.getByRole('button',{name:'Запустить анализ',exact:true}).click();
  const run=await (await created).json();
  await page.getByRole('link',{name:run.id.slice(0,8),exact:true}).click();
- await expect(page.getByRole('status')).toHaveText(/Завершено|Неполное покрытие/,{timeout:330000});
+ await expect(page.getByRole('status')).toHaveText(/Завершено|Неполное покрытие|Ошибка|Время истекло|Отменено/,{timeout:330000});
+ await expect(page.getByRole('status')).toHaveText(/Завершено|Неполное покрытие/);
  await expect(page.getByText('python-js-ts-semgrep-local-v2',{exact:true})).toBeVisible();
  const results=await (await page.request.get(`/api/v1/projects/${projectId}/findings?run_id=${run.id}`)).json();
  const sql=results.results.find((f:{path:string;rule_id:string})=>f.path.endsWith('/routes/login.ts')&&f.rule_id==='appsec.javascript.sequelize-request-sql');

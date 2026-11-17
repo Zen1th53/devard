@@ -9,11 +9,11 @@ test('real run details, invalid ZIP error and Viewer read-only access on mobile'
  await page.getByRole('link',{name:/Python demo/}).click();
  const projectId=page.url().split('/').pop();
  const runs=await (await page.request.get(`/api/v1/projects/${projectId}/runs`)).json();
- const completed=runs.results.find((r:{status:string})=>r.status==='completed');
+ const completed=runs.results.find((r:{status:string})=>['completed','partial'].includes(r.status));
  expect(completed,'requires a real completed Semgrep scan').toBeTruthy();
  await page.getByRole('link',{name:completed.id.slice(0,8),exact:true}).click();
  await expect(page.getByRole('heading',{name:'Состояние запуска',exact:true})).toBeVisible();
- await expect(page.getByRole('status')).toHaveText('Завершено');
+ await expect(page.getByRole('status')).toHaveText(/Завершено|Неполное покрытие/);
  await expect(page.getByText(completed.snapshot_id,{exact:true})).toBeVisible();
  const jobs=await (await page.request.get(`/api/v1/scan-runs/${completed.id}/jobs`)).json();
  await expect(page.getByText(jobs.results[0].attempt.id,{exact:true})).toBeVisible();
@@ -29,7 +29,7 @@ test('real run details, invalid ZIP error and Viewer read-only access on mobile'
  await login(page,'viewer',config.APPSEC_DEMO_PASSWORD);
  await page.setViewportSize({width:390,height:844});
  await page.goto('/scan-runs/'+completed.id);
- await expect(page.getByRole('status')).toHaveText('Завершено');
+ await expect(page.getByRole('status')).toHaveText(/Завершено|Неполное покрытие/);
  await expect(page.getByRole('button',{name:'Отменить сканирование',exact:true})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.screenshot({path:path.join(root,'.local/evidence/run-details-mobile.png'),fullPage:true});

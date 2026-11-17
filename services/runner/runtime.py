@@ -10,6 +10,7 @@ import subprocess
 import time
 import zipfile
 from datetime import datetime
+from pathlib import Path
 
 from apps.api.core.archive import inspect_zip
 from scanners.adapters.semgrep.parser import MAX_REPORT
@@ -64,7 +65,7 @@ COLLECT_SHELL = """gitleaks "$@" >/dev/null 2>&1; code=$?; printf '{"exit_code":
 
 def build_argv(job, workspace, owner):
     scanner = job.get("scanner", "semgrep")
-    if scanner not in {"semgrep", "gitleaks"}:
+    if scanner not in {"semgrep", "gitleaks", "syft", "grype"}:
         raise RuntimeError("Unsupported scanner")
     rules_name = "rules.toml" if scanner == "gitleaks" else "rules.yaml"
     remaining = int(datetime.fromisoformat(job["hard_deadline"]).timestamp() - time.time())
@@ -113,6 +114,49 @@ def build_argv(job, workspace, owner):
         "--env=SEMGREP_SEND_METRICS=off",
         "--env=SEMGREP_ENABLE_VERSION_CHECK=0",
     ]
+    if scanner in {"syft", "grype"}:
+        wrapper = (
+            "/"
+            + scanner
+            + ' "$@" >/dev/null 2>&1; code=$?; printf \'{"exit_code":%s}\' "$code" > /output/exit-code.tmp; /busybox/mv /output/exit-code.tmp /output/exit-code.json; /busybox/sleep 1000'
+        )
+        if scanner == "syft":
+            wrapper = '/syft "$@" >/dev/null 2>/output/diagnostics.log; code=$?; if [ -s /output/diagnostics.log ]; then diagnostic=true; else diagnostic=false; fi; printf \'{"exit_code":%s,"diagnostics_present":%s}\' "$code" "$diagnostic" > /output/exit-code.tmp; /busybox/mv /output/exit-code.tmp /output/exit-code.json; /busybox/sleep 1000'
+        args = (
+            [
+                "dir:/input",
+                "--config=/rules.yaml",
+                "-o",
+                "cyclonedx-json=/output/report.json",
+                "--source-name=zip-snapshot",
+                "--source-version=" + job["archive_sha256"],
+            ]
+            if scanner == "syft"
+            else [
+                "sbom:/input/sbom.json",
+                "--config=/rules.yaml",
+                "-o",
+                "json",
+                "--file=/output/report.json",
+                "-q",
+            ]
+        )
+        if scanner == "grype":
+            base += [
+                "--volume",
+                str(job["database_path"]) + ":/db:ro,Z",
+                "--env=GRYPE_DB_CACHE_DIR=/db",
+                "--env=GRYPE_DB_AUTO_UPDATE=false",
+                "--env=GRYPE_CHECK_FOR_APP_UPDATE=false",
+            ]
+        return base + [
+            "--entrypoint=/busybox/sh",
+            job["profile"]["image"],
+            "-c",
+            wrapper,
+            "appsec-collector",
+            *args,
+        ]
     if scanner == "gitleaks":
         return base + [
             "--entrypoint=/bin/sh",
@@ -201,11 +245,17 @@ class Runtime:
         # Parent root must permit UID-mapped scanner to traverse the input bind mount.
         name = "appsec-" + job["attempt_id"]
         try:
-            archive = workspace / "source.zip"
+            inventory = job.get("scanner") in {"syft", "grype"}
+            is_grype = job.get("scanner") == "grype"
+            if is_grype:
+                (workspace / "input").mkdir(mode=0o755)
+            archive = workspace / "input/sbom.json" if is_grype else workspace / "source.zip"
             api.download("input", archive, 250 * 1024 * 1024)
-            if hashlib.sha256(archive.read_bytes()).hexdigest() != job["archive_sha256"]:
+            if hashlib.sha256(archive.read_bytes()).hexdigest() != job.get(
+                "input_sha256", job["archive_sha256"]
+            ):
                 raise RuntimeError("Input checksum mismatch")
-            manifest = prepare(archive, workspace)
+            manifest = [] if is_grype else prepare(archive, workspace)
             is_secrets = job.get("scanner") == "gitleaks"
             rules = workspace / ("rules.toml" if is_secrets else "rules.yaml")
             api.download("rules", rules, 1024 * 1024)
@@ -213,6 +263,14 @@ class Runtime:
                 raise RuntimeError("Rules checksum mismatch")
             rules.chmod(0o444)
             api.call("heartbeat", {})
+            if is_grype:
+                digest = hashlib.sha256()
+                with (Path(job["database_path"]) / "6/vulnerability.db").open("rb") as database:
+                    while chunk := database.read(1024 * 1024):
+                        digest.update(chunk)
+                if digest.hexdigest() != job["profile"]["database_sha256"]:
+                    raise RuntimeError("Database checksum mismatch")
+                api.call("heartbeat", {})
             command(build_argv(job, workspace.resolve(), self.owner))
             deadline = datetime.fromisoformat(job["hard_deadline"]).timestamp()
             scanner_exit = None
@@ -227,8 +285,13 @@ class Runtime:
                 try:
                     marker = json.loads(
                         command(
-                            ["exec", name, "cat", "/output/exit-code.json"]
-                            if is_secrets
+                            [
+                                "exec",
+                                name,
+                                "/busybox/cat" if inventory else "cat",
+                                "/output/exit-code.json",
+                            ]
+                            if is_secrets or inventory
                             else [
                                 "exec",
                                 name,
@@ -249,6 +312,29 @@ class Runtime:
                     return {"outcome": "timed_out", "exit_code": None}
                 self.reap()
                 time.sleep(2)
+            if inventory:
+                if scanner_exit != 0:
+                    return {"outcome": "failed", "exit_code": scanner_exit}
+                report = command(["exec", name, "/busybox/cat", "/output/report.json"])
+                if len(report) > MAX_REPORT:
+                    raise RuntimeError("Report size exceeded")
+                if job.get("scanner") == "syft":
+                    document = json.loads(report)
+                    properties = document.setdefault("metadata", {}).setdefault("properties", [])
+                    properties[:] = [
+                        p
+                        for p in properties
+                        if p.get("name") != "appsec:runtime:diagnostics-present"
+                    ]
+                    properties.append(
+                        {
+                            "name": "appsec:runtime:diagnostics-present",
+                            "value": "true" if marker.get("diagnostics_present", True) else "false",
+                        }
+                    )
+                    report = json.dumps(document).encode()
+                api.report(report)
+                return {"outcome": "completed", "exit_code": 0}
             if is_secrets:
                 if scanner_exit not in (0, 10):
                     return {"outcome": "failed", "exit_code": scanner_exit}

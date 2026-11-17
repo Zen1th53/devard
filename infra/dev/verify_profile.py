@@ -12,7 +12,9 @@ sys.path.insert(0, str(ROOT))
 from services.runner.runtime import command, preflight  # noqa: E402
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--scanner", choices=["semgrep", "gitleaks"], default="semgrep")
+parser.add_argument(
+    "--scanner", choices=["semgrep", "gitleaks", "syft", "grype"], default="semgrep"
+)
 parser.add_argument("--image", required=True, help="Already-pulled image@sha256:digest")
 parser.add_argument("--platform", required=True, choices=["linux/amd64", "linux/arm64"])
 parser.add_argument("--output", type=Path, required=True)
@@ -28,9 +30,13 @@ profile = {
         (
             ROOT
             / (
-                "scanners/adapters/gitleaks/gitleaks.toml"
-                if args.scanner == "gitleaks"
-                else "scanners/adapters/semgrep/rules.yaml"
+                f"scanners/adapters/{args.scanner}/config.yaml"
+                if args.scanner in {"syft", "grype"}
+                else (
+                    "scanners/adapters/gitleaks/gitleaks.toml"
+                    if args.scanner == "gitleaks"
+                    else "scanners/adapters/semgrep/rules.yaml"
+                )
             )
         ).read_bytes()
     ).hexdigest(),
@@ -59,14 +65,21 @@ version = (
             "--env=SEMGREP_ENABLE_VERSION_CHECK=0",
             "--env=SEMGREP_SEND_METRICS=off",
             "--workdir=/tmp",
-            "--entrypoint=" + args.scanner,
+            "--entrypoint="
+            + ("/" + args.scanner if args.scanner in {"syft", "grype"} else args.scanner),
             args.image,
-            "version" if args.scanner == "gitleaks" else "--version",
+            *(
+                ["version", "-o", "json"]
+                if args.scanner in {"syft", "grype"}
+                else ["version" if args.scanner == "gitleaks" else "--version"]
+            ),
         ]
     )
     .decode()
     .strip()
 )
+if args.scanner in {"syft", "grype"}:
+    version = json.loads(version)["version"]
 if args.scanner == "gitleaks":
     version = version.removeprefix("v")
 if not re.fullmatch(r"\d+\.\d+\.\d+", version):

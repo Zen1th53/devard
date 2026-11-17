@@ -66,3 +66,11 @@ Syft/Grype, GitLab и gate остаются planned.
 
 Gitleaks validation: 45 integration / 32 unit / 6 web tests; 7 real browser
 scenarios, two-engine positive/negative, lost-lease retry и Temporal replay.
+
+SCA (ADR 0008): Syft/Grype работают, inventory и уязвимости видны в UI.
+Пустой/неполный SBOM и stale DB не дают complete coverage. ZIP remains the input;
+GitLab/image/external SBOM imports and gate acceptance are not claimed complete.
+
+Проверки SCA: 50 integration / 40 unit / 6 web tests и 8 real browser scenarios.
+Четыре jobs, зависимый SBOM input, DB pinning/freshness, real retry/replay/S3
+проверены; source-only input без dependency manifests остаётся partial/unsupported.

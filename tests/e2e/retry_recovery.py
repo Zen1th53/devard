@@ -85,7 +85,7 @@ try:
 
     def completed():
         run.refresh_from_db()
-        return run.status == "completed"
+        return run.status in {"completed", "partial"}
 
     wait(completed, timeout=180)
     second = job.attempts.get(attempt_number=2)

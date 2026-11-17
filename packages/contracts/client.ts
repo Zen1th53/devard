@@ -2,10 +2,13 @@
 export type Project = { id: string; name: string; permissions: (string)[]; organization_id: string; group_id: string | null; sources: ({ kind: string; id: string; role: string })[] };
 export type Run = { id: string; project_id: string; snapshot_id: string; status: string; coverage: string; blocked_reason: string | null; created_at: string; started_at: string | null; finished_at: string | null; scanner_profile: ScannerProfile };
 export type Finding = { id: string; title: string; severity: string; rule_id: string; path: string };
-export type Occurrence = { id: string; snapshot_id: string; provenance: Record<string, string>; location: { start_line: number; end_line: number }; snippet?: string; report_id?: string };
+export type Occurrence = { id: string; snapshot_id: string; provenance: Record<string, string>; location: { start_line: number | null; end_line: number | null; path?: string; rule_id?: string; context_sha256?: string; component_ref?: string; package_name?: string; vulnerability_id?: string; advisory?: string; dependency_type?: string; verification?: string; package_version?: string | null; purl?: string | null; aliases?: (string)[]; fixed_versions?: (string)[]; cvss?: ({ version: string | null; vector: string | null; base_score: number | null; source: string | null })[]; cwes?: (string)[]; affected_ranges?: (string)[] }; snippet?: string; report_id?: string };
 export type Detail = { id: string; title: string; severity: string; rule_id: string; path: string; ambiguous: boolean; occurrences: (Occurrence)[] };
 export type Attempt = { id: string; status: string; exit_code: number | null; diagnostic_code: string; lease_expires_at: string | null; hard_deadline: string | null; finished_at: string | null; attempt_number: number };
-export type Job = { id: string; scanner: string; status: string; attempt: Attempt | null; coverage: string; required: boolean; max_attempts: number; attempts: (Attempt)[]; scanner_profile: ScannerProfile };
+export type Job = { id: string; scanner: string; status: string; attempt: Attempt | null; coverage: string; required: boolean; max_attempts: number; attempts: (Attempt)[]; scanner_profile: ScannerProfile; depends_on: string | null; diagnostic_code: string; input_artifact_sha256: string | null };
 export type JobList = { results: (Job)[] };
 export type ArchiveValidationError = { detail: string; code: string; path: string; limit: string; observed: string };
-export type ScannerProfile = { id: string; languages: (string)[]; rule_count: number | null; scanner_version: string | null; rules_sha256: string | null };
+export type ScannerProfile = { id: string; languages: (string)[]; rule_count: number | null; scanner_version: string | null; rules_sha256: string | null; database_sha256: string | null; database_built_at: string | null; database_schema: string | null };
+export type SBOMSummary = { id: string; run_id: string; artifact_id: string; spec_version: string; component_count: number; coverage: string; warnings: (string)[]; provenance: Record<string, string> };
+export type SBOMComponent = { id: string; ref: string; name: string; version: string | null; purl: string | null; licenses: (string)[] };
+export type SBOMComponents = { results: (SBOMComponent)[]; next_cursor: string | null };

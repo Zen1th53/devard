@@ -9,7 +9,7 @@ test('real Gitleaks masked finding, sanitized download and Viewer denial',async(
  const evidence=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/gitleaks.json'),'utf8'));
  await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
  await page.goto('/scan-runs/'+evidence.positive_run);
- await expect(page.getByRole('status')).toHaveText('Завершено');
+ await expect(page.getByRole('status')).toHaveText(/Завершено|Неполное покрытие/);
  await expect(page.getByRole('heading',{name:'gitleaks',exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'semgrep',exact:true})).toBeVisible();
  const findings=await (await page.request.get(`/api/v1/projects/${evidence.project_id}/findings?run_id=${evidence.positive_run}`)).json();

@@ -53,7 +53,10 @@ class Lease(RunnerView):
         if (
             not isinstance(scanners, list)
             or not scanners
-            or any(not isinstance(s, str) or s not in {"semgrep", "gitleaks"} for s in scanners)
+            or any(
+                not isinstance(s, str) or s not in {"semgrep", "gitleaks", "syft", "grype"}
+                for s in scanners
+            )
         ):
             raise ValidationError("Unknown scanner capability")
         job = execution.lease(runner_id, scanners)
@@ -69,8 +72,11 @@ class Input(RunnerView):
     def get(self, request, id):
         execution.check_live(self.attempt, self.attempt.job.run)
         snapshot = self.attempt.job.run.snapshot
+        artifact = self.attempt.job.input_artifact
         try:
-            source = store().open(snapshot.object_key, MAX_SOURCE)
+            source = store().open(
+                artifact.object_key if artifact else snapshot.object_key, MAX_SOURCE
+            )
         except FileNotFoundError:
             raise Http404 from None
         return FileResponse(source, as_attachment=True, filename="source.zip")
@@ -82,6 +88,8 @@ class Rules(RunnerView):
         path = RULES_PATH
         if self.attempt.job.scanner == "gitleaks":
             from scanners.adapters.gitleaks.parser import RULES_PATH as path
+        if self.attempt.job.scanner in {"syft", "grype"}:
+            path = settings.BASE_DIR / f"scanners/adapters/{self.attempt.job.scanner}/config.yaml"
         return FileResponse(path.open("rb"))
 
 

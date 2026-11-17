@@ -1404,6 +1404,99 @@
           }
         ]
       }
+    },
+    "/scan-runs/{id}/sbom": {
+      "get": {
+        "operationId": "getRunSBOM",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized SBOM metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SBOMSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable or inaccessible"
+          }
+        }
+      }
+    },
+    "/sboms/{id}/components": {
+      "get": {
+        "operationId": "listSBOMComponents",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized SBOM metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SBOMComponents"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable or inaccessible"
+          },
+          "400": {
+            "description": "Invalid query"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1593,10 +1686,118 @@
             "type": "object",
             "properties": {
               "start_line": {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
               },
               "end_line": {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "rule_id": {
+                "type": "string"
+              },
+              "context_sha256": {
+                "type": "string"
+              },
+              "component_ref": {
+                "type": "string"
+              },
+              "package_name": {
+                "type": "string"
+              },
+              "vulnerability_id": {
+                "type": "string"
+              },
+              "advisory": {
+                "type": "string"
+              },
+              "dependency_type": {
+                "type": "string"
+              },
+              "verification": {
+                "type": "string"
+              },
+              "package_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "purl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "aliases": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "fixed_versions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cvss": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "vector": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "base_score": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "vector",
+                    "base_score",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "cwes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "affected_ranges": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": [
@@ -1759,6 +1960,22 @@
           },
           "scanner_profile": {
             "$ref": "#/components/schemas/ScannerProfile"
+          },
+          "depends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "diagnostic_code": {
+            "type": "string"
+          },
+          "input_artifact_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1770,7 +1987,10 @@
           "required",
           "max_attempts",
           "attempts",
-          "scanner_profile"
+          "scanner_profile",
+          "depends_on",
+          "diagnostic_code",
+          "input_artifact_sha256"
         ]
       },
       "JobList": {
@@ -1845,6 +2065,24 @@
               "string",
               "null"
             ]
+          },
+          "database_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "database_built_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "database_schema": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1852,9 +2090,125 @@
           "languages",
           "rule_count",
           "scanner_version",
-          "rules_sha256"
+          "rules_sha256",
+          "database_sha256",
+          "database_built_at",
+          "database_schema"
         ],
         "additionalProperties": false
+      },
+      "SBOMSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artifact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "spec_version": {
+            "type": "string"
+          },
+          "component_count": {
+            "type": "integer"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "run_id",
+          "artifact_id",
+          "spec_version",
+          "component_count",
+          "coverage",
+          "warnings",
+          "provenance"
+        ]
+      },
+      "SBOMComponent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "purl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "licenses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "ref",
+          "name",
+          "version",
+          "purl",
+          "licenses"
+        ]
+      },
+      "SBOMComponents": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SBOMComponent"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "results",
+          "next_cursor"
+        ]
       }
     }
   }

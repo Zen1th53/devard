@@ -81,3 +81,6 @@ S3_LOCAL_HTTP = os.environ.get("APPSEC_S3_LOCAL_HTTP", "0") == "1"
 
 GITLEAKS_PROFILE = os.environ.get("APPSEC_GITLEAKS_PROFILE", "")
 SECRETS_HMAC_KEY = os.environ.get("APPSEC_SECRETS_HMAC_KEY", "")
+
+SYFT_PROFILE = os.environ.get("APPSEC_SYFT_PROFILE", "")
+GRYPE_PROFILE = os.environ.get("APPSEC_GRYPE_PROFILE", "")

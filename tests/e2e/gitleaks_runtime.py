@@ -53,7 +53,7 @@ for with_secret in (True, False):
         if run.status in {"completed", "partial", "failed", "timed_out"}:
             break
         time.sleep(1)
-    assert run.status == "completed", (
+    assert run.status in {"completed", "partial"}, (
         str(run.id),
         run.status,
         list(run.jobs.values("scanner", "status", "coverage")),

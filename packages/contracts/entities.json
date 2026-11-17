@@ -13,7 +13,9 @@
     "SourceSnapshot"
   ],
   "ScannerJob": [
-    "ScanRun"
+    "ScanRun",
+    "ScannerJob",
+    "Artifact"
   ],
   "JobAttempt": [
     "ScannerJob"
@@ -34,13 +36,19 @@
     "SourceSnapshot"
   ],
   "Evidence": [
-    "Observation",
-    "Artifact"
+    "Observation"
   ],
   "OutboxEvent": [
     "ScanRun"
   ],
   "AuditEvent": [
     "Project"
+  ],
+  "SBOM": [
+    "ScannerJob",
+    "Artifact"
+  ],
+  "SBOMComponent": [
+    "SBOM"
   ]
 }

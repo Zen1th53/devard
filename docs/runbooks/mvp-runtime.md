@@ -159,3 +159,49 @@ and inspects stored report bytes/evidence for leakage without printing the token
 Do not use real credentials as test fixtures. Gitleaks reports/downloads are masked;
 uploaded source ZIP and SAST source-sensitive content are preserved, not sanitized.
 The mode is working-tree dir scan without nested archive/decoding/history coverage.
+
+## Syft and Grype
+
+Apply migration 0009 before restarting API/orchestrator. Dependencies are admitted
+by run-locked services, not by user-supplied argv. Configure optional
+APPSEC_SYFT_PROFILE and APPSEC_GRYPE_PROFILE only after Linux verification.
+Pinned images and public feed snapshot details are in ADR 0008.
+
+On approved Linux guest (source snapshot synced to /workspace): pull the pinned
+images, use verify_profile.py --scanner syft/grype --license-reviewed with the
+respective immutable image, linux/arm64, and output /tmp/syft-profile.json or
+/tmp/grype-profile.json. Then prepare the public feed, with no source mount:
+
+```sh
+python3 /workspace/infra/dev/prepare_grype_db.py
+```
+
+Preparation uses online `grype db update`, validates the imported DB, computes
+SQLite SHA256, freezes a hash-named snapshot, and writes metadata into the verified
+Grype profile. Copy both profile files to host .local/<scanner>-profile.json; do
+not copy the multi-GB DB into Git/source export. Then on host:
+
+```sh
+.venv/bin/python infra/dev/configure_sca.py
+.venv/bin/python infra/dev/restart_control_plane.py
+# Once API is ready:
+.venv/bin/python infra/dev/resume_vm.py
+.venv/bin/python tests/e2e/sbom_runtime.py
+APPSEC_SBOM_E2E=1 pnpm --filter @appsec/web exec playwright test sbom.spec.ts
+```
+
+Grype runs with network none, readonly DB, update disabled and max age 72h.
+Refresh by preparing a NEW snapshot, verifying profiles and rolling out the
+matching API/runner bundle. Old queued profiles are not silently rebound to a
+new database. SQLite currently uses about 3.4 GB; allow VM disk space for updates.
+
+For source without recognized dependencies, Syft inventory is unsupported and
+Grype is skipped; run is partial, not clean. npm source without lockfile is also
+partial. Exact versions are not invented or resolved by installing dependencies.
+UI shows components/licenses, reported vulnerabilities, fixed versions and DB/SBOM
+hashes. External SBOM/image import and additional SCA engines remain planned.
+
+On a Mac, host/VM suspension can legitimately expire leases/hard deadlines. For
+local foreground smoke use `caffeinate -diu <test command>` while the Mac is awake;
+this is temporary and does not change power settings. Do not lengthen scanner
+limits or count timed-out runs as acceptance evidence to mask host suspension.

@@ -1,6 +1,7 @@
 import hashlib
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from django.conf import settings
@@ -83,6 +84,53 @@ def gitleaks_profile():
             "languages": [],
             "rule_count": len(RULES),
             "parser_version": PARSER_VERSION,
+        }
+    except (ValueError, KeyError, TypeError, OSError):
+        raise ProfileUnavailable() from None
+
+
+def inventory_profile(scanner):
+    path = getattr(settings, scanner.upper() + "_PROFILE")
+    if not path:
+        return None
+    try:
+        profile = json.loads(Path(path).read_text())
+        rules = settings.BASE_DIR / f"scanners/adapters/{scanner}/config.yaml"
+        if (
+            not re.fullmatch(r"[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}", profile["image"])
+            or not re.fullmatch(r"\d+\.\d+\.\d+", profile["scanner_version"])
+            or profile["rules_sha256"] != hashlib.sha256(rules.read_bytes()).hexdigest()
+            or profile["platform"] not in {"linux/arm64", "linux/amd64"}
+            or profile["license_reviewed"] is not True
+        ):
+            raise ValueError()
+        selected = {
+            key: profile[key]
+            for key in ("image", "scanner_version", "rules_sha256", "platform", "license_reviewed")
+        }
+        if scanner == "grype":
+            for field in (
+                "database_sha256",
+                "database_built_at",
+                "database_schema",
+                "database_source",
+            ):
+                selected[field] = profile[field]
+            built = datetime.fromisoformat(profile["database_built_at"].replace("Z", "+00:00"))
+            if not re.fullmatch(
+                r"[a-f0-9]{64}", profile["database_sha256"]
+            ) or built > datetime.now(timezone.utc) + timedelta(minutes=5):
+                raise ValueError()
+            if datetime.now(timezone.utc) - built > timedelta(hours=72):
+                raise ProfileUnavailable(
+                    "База уязвимостей Grype старше 72 часов. Обновите подготовленный снимок базы."
+                )
+        return {
+            **selected,
+            "id": scanner + "-sbom-v1",
+            "languages": [],
+            "rule_count": 0,
+            "parser_version": scanner + "-cyclonedx-v1",
         }
     except (ValueError, KeyError, TypeError, OSError):
         raise ProfileUnavailable() from None

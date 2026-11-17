@@ -1,0 +1,154 @@
+import json
+from pathlib import Path
+
+import pytest
+from core.execution import aggregate_run, lease
+from core.models import SBOM, Artifact, SBOMComponent, ScannerJob
+from django.db import transaction
+from rest_framework.test import APIClient
+
+from tests.integration.test_execution import job as job
+
+pytestmark = pytest.mark.django_db
+
+
+def parent_bom(run, state="succeeded", coverage="complete"):
+    parent = ScannerJob.objects.create(run=run, scanner="syft", status=state, coverage=coverage)
+    # Logic-test fixture only, not real scanner evidence.
+    from core.models import JobAttempt
+    from django.utils import timezone
+
+    attempt = JobAttempt.objects.create(
+        job=parent,
+        runner_id="test",
+        fencing_token=1,
+        status="succeeded",
+        lease_expires_at=timezone.now(),
+        hard_deadline=timezone.now(),
+    )
+    artifact = Artifact.objects.create(
+        attempt=attempt, object_key="reports/" + "a" * 32 + ".json", sha256="a" * 64, size=2
+    )
+    sbom = SBOM.objects.create(
+        job=parent, artifact=artifact, spec_version="1.7", component_count=1, coverage=coverage
+    )
+    SBOMComponent.objects.create(
+        sbom=sbom,
+        ref="a",
+        name="lodash",
+        version="4.17.20",
+        purl="pkg:npm/lodash@4.17.20",
+        licenses=["MIT"],
+    )
+    child = ScannerJob.objects.create(run=run, scanner="grype", depends_on=parent, status="blocked")
+    return parent, child, sbom
+
+
+def test_dependent_job_waits_for_success_and_binds_exact_artifact(job):
+    run, _, _, _ = job
+    parent, child, sbom = parent_bom(run, state="running")
+    assert lease("grype-worker", ["grype"]) is None
+    with transaction.atomic():
+        aggregate_run(type(run).objects.select_for_update().get(id=run.id))
+    child.refresh_from_db()
+    assert child.status == "blocked"
+    parent.status = "succeeded"
+    parent.save()
+    with transaction.atomic():
+        aggregate_run(type(run).objects.select_for_update().get(id=run.id))
+    child.refresh_from_db()
+    assert child.input_artifact_id == sbom.artifact_id
+    leased = lease("grype-worker", ["grype"])
+    assert leased["input_sha256"] == sbom.artifact.sha256
+    assert leased["input_kind"] == "sbom"
+
+
+def test_failed_missing_or_empty_upstream_does_not_become_success(job):
+    run, _, _, _ = job
+    parent, child, sbom = parent_bom(run, state="failed")
+    with transaction.atomic():
+        aggregate_run(type(run).objects.select_for_update().get(id=run.id))
+    child.refresh_from_db()
+    assert (child.status, child.diagnostic_code) == ("failed", "dependency_failed")
+    assert child.attempts.count() == 0
+    child.status = "blocked"
+    child.save()
+    parent.status = "succeeded"
+    parent.save()
+    sbom.component_count = 0
+    sbom.save()
+    with transaction.atomic():
+        aggregate_run(type(run).objects.select_for_update().get(id=run.id))
+    child.refresh_from_db()
+    assert (child.status, child.coverage) == ("skipped", "unsupported")
+    child.status = "blocked"
+    child.save()
+    sbom.components.all().delete()
+    sbom.delete()
+    with transaction.atomic():
+        aggregate_run(type(run).objects.select_for_update().get(id=run.id))
+    child.refresh_from_db()
+    assert child.diagnostic_code == "dependency_artifact_missing"
+
+
+def test_sbom_components_are_scoped_and_raw_download_is_source_guarded(job):
+    run, _, developer, viewer = job
+    _, _, sbom = parent_bom(run)
+    api = APIClient()
+    api.force_authenticate(viewer)
+    summary = api.get(f"/api/v1/scan-runs/{run.id}/sbom")
+    assert summary.status_code == 200
+    response = api.get(f"/api/v1/sboms/{sbom.id}/components?name=lodash")
+    assert response.status_code == 200
+    assert response.data["results"][0]["licenses"] == ["MIT"]
+    from jsonschema import Draft202012Validator
+
+    contract = json.loads(Path("packages/contracts/openapi.json").read_text())
+    schema = {"$ref": "#/components/schemas/SBOMComponents", "components": contract["components"]}
+    Draft202012Validator(schema).validate(json.loads(response.content))
+    assert api.get(f"/api/v1/artifacts/{sbom.artifact_id}/download").status_code == 403
+    assert api.get(f"/api/v1/sboms/{sbom.id}/components?cursor=bad").status_code == 400
+    from django.contrib.auth import get_user_model
+
+    outsider = get_user_model().objects.create_user(username="outsider")
+    api.force_authenticate(outsider)
+    assert api.get(f"/api/v1/sboms/{sbom.id}/components").status_code == 404
+    assert api.get(f"/api/v1/scan-runs/{run.id}/sbom").status_code == 404
+
+
+def test_dependency_cycle_is_rejected_without_execution(job):
+    run, _, _, _ = job
+    parent, child, _ = parent_bom(run, state="blocked")
+    parent.depends_on = child
+    parent.save()
+    with transaction.atomic():
+        aggregate_run(type(run).objects.select_for_update().get(id=run.id))
+    parent.refresh_from_db()
+    child.refresh_from_db()
+    assert parent.diagnostic_code == child.diagnostic_code == "dependency_invalid"
+    assert child.attempts.count() == 0
+
+
+def test_stale_database_cannot_create_a_successful_scan_profile(settings, tmp_path):
+    import hashlib
+    from datetime import datetime, timedelta, timezone
+
+    from core.profile import ProfileUnavailable, inventory_profile
+
+    rules = Path("scanners/adapters/grype/config.yaml").read_bytes()
+    profile = {
+        "image": "test/grype@sha256:" + "a" * 64,
+        "scanner_version": "0.122.0",
+        "platform": "linux/arm64",
+        "license_reviewed": True,
+        "rules_sha256": hashlib.sha256(rules).hexdigest(),
+        "database_sha256": "b" * 64,
+        "database_built_at": (datetime.now(timezone.utc) - timedelta(days=4)).isoformat(),
+        "database_schema": "v6.1.10",
+        "database_source": "https://grype.anchore.io/databases/pinned",
+    }
+    path = tmp_path / "profile.json"
+    path.write_text(json.dumps(profile))
+    settings.GRYPE_PROFILE = str(path)
+    with pytest.raises(ProfileUnavailable, match="старше 72 часов"):
+        inventory_profile("grype")

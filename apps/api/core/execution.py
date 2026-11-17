@@ -101,6 +101,10 @@ def lease(runner_id, scanners=("semgrep",)):
             "profile": job.profile,
             "scanner": job.scanner,
             "attempt_number": attempt.attempt_number,
+            "input_kind": "sbom" if job.input_artifact_id else "zip",
+            "input_sha256": job.input_artifact.sha256
+            if job.input_artifact_id
+            else run.snapshot.archive_sha256,
         }
 
 
@@ -235,7 +239,9 @@ def finalize(attempt_id, payload):
         if outcome == "completed":
             event(run, "processing")
             try:
-                valid_exit_codes = (0, 10) if attempt.job.scanner == "gitleaks" else (0, 1)
+                valid_exit_codes = {"gitleaks": (0, 10), "syft": (0,), "grype": (0,)}.get(
+                    attempt.job.scanner, (0, 1)
+                )
                 if not artifact or payload["exit_code"] not in valid_exit_codes:
                     raise ParseError("execution_error")
                 report = read_bytes(artifact.object_key, MAX_REPORT)
@@ -258,6 +264,32 @@ def finalize(attempt_id, payload):
                     )
                     if bool(parsed) != (payload["exit_code"] == 10):
                         raise ParseError("exit_report_mismatch")
+                elif attempt.job.scanner == "syft":
+                    from scanners.adapters.syft.parser import parse as parse_sbom
+
+                    from .sbom_services import save_sbom
+
+                    inventory = parse_sbom(
+                        report, run.snapshot.manifest, attempt.job.profile["scanner_version"]
+                    )
+                    save_sbom(attempt.job, artifact, inventory, run.snapshot)
+                    coverage = inventory["coverage"]
+                elif attempt.job.scanner == "grype":
+                    from scanners.adapters.grype.parser import parse as parse_vulnerabilities
+
+                    from .models import SBOM
+
+                    sbom = SBOM.objects.filter(
+                        job_id=attempt.job.depends_on_id, artifact_id=attempt.job.input_artifact_id
+                    ).first()
+                    if sbom is None:
+                        raise ParseError("dependency_artifact_missing")
+                    components = list(sbom.components.values("ref", "name", "version", "purl"))
+                    parsed, coverage = parse_vulnerabilities(
+                        report, components, attempt.job.profile
+                    )
+                    if sbom.coverage != "complete":
+                        coverage = "partial"
                 else:
                     raise ParseError("unsupported_scanner")
             except (ParseError, OSError, ValueError, zipfile.BadZipFile):
@@ -271,7 +303,7 @@ def finalize(attempt_id, payload):
             fingerprint = hashlib.sha256(
                 json.dumps([str(run.project_id), *identity], separators=(",", ":")).encode()
             ).hexdigest()
-            ambiguous = identities[identity] > 1
+            ambiguous = identities[identity] > 1 and attempt.job.scanner != "grype"
             candidates = Finding.objects.filter(
                 project_id=run.project_id, fingerprint=fingerprint, ambiguous=False
             )
@@ -286,30 +318,51 @@ def finalize(attempt_id, payload):
                     fingerprint=fingerprint,
                     fingerprint_version="secret-hmac-v1"
                     if attempt.job.scanner == "gitleaks"
-                    else "sast-v1",
+                    else ("sca-component-v1" if attempt.job.scanner == "grype" else "sast-v1"),
                     ambiguous=ambiguous,
                 )
             else:
-                finding.save(update_fields=["last_seen"])
+                ranks = {"unknown": 0, "info": 1, "low": 2, "medium": 3, "high": 4, "critical": 5}
+                if attempt.job.scanner == "grype" and ranks.get(item["severity"], 0) > ranks.get(
+                    finding.severity, 0
+                ):
+                    finding.severity = item["severity"]
+                    finding.save(update_fields=["last_seen", "severity"])
+                else:
+                    finding.save(update_fields=["last_seen"])
             observation = Observation.objects.create(
                 attempt=attempt,
                 artifact=artifact,
                 result_index=item["result_index"],
                 original_severity=item["original_severity"],
                 location={
-                    k: item[k]
-                    for k in ("path", "start_line", "end_line", "rule_id", "context_sha256")
+                    **{
+                        k: item[k]
+                        for k in ("path", "start_line", "end_line", "rule_id", "context_sha256")
+                    },
+                    **item.get("metadata", {}),
                 },
                 provenance={
                     "scanner": attempt.job.scanner,
-                    "engine": "Gitleaks" if attempt.job.scanner == "gitleaks" else "OSS",
+                    "engine": "OSS" if attempt.job.scanner == "semgrep" else attempt.job.scanner,
                     "scanner_version": attempt.job.profile["scanner_version"],
                     "image": attempt.job.profile["image"],
+                    "platform": attempt.job.profile.get("platform", "unknown"),
                     "rules_sha256": attempt.job.profile["rules_sha256"],
                     "parser_version": attempt.job.profile.get("parser_version", PARSER_VERSION),
                     **(
                         {"redacted": "true", "key_id": project_key(run.project_id)["key_id"]}
                         if attempt.job.scanner == "gitleaks"
+                        else {}
+                    ),
+                    **(
+                        {
+                            "sbom_artifact_sha256": attempt.job.input_artifact.sha256,
+                            "database_sha256": attempt.job.profile["database_sha256"],
+                            "database_built_at": attempt.job.profile["database_built_at"],
+                            "database_schema": attempt.job.profile["database_schema"],
+                        }
+                        if attempt.job.scanner == "grype"
                         else {}
                     ),
                     "archive_sha256": run.snapshot.archive_sha256,
@@ -349,6 +402,9 @@ def aggregate_run(run):
     """Caller holds run row lock. Never finalize while another job is unfinished."""
     if run.status in TERMINAL:
         return
+    from .sbom_services import release_dependencies
+
+    release_dependencies(run)
     jobs = list(ScannerJob.objects.filter(run=run))
     if any(job.status in {"blocked", "queued", "running", "collecting"} for job in jobs):
         status, coverage = ("running" if run.started_at else "queued"), "unknown"

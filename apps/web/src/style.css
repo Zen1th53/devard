@@ -7,3 +7,4 @@ select{width:100%;border:1px solid #c9d2de;border-radius:6px;padding:11px;font:i
 
 h2{overflow-wrap:anywhere}
 .attempt-card{border-left:3px solid #d5e2ec;padding:4px 0 4px 18px;margin:18px 0}.attempt-card h4{margin:8px 0}
+.critical{background:#fee2e2;color:#991b1b}

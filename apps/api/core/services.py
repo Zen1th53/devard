@@ -19,7 +19,7 @@ from .models import (
     ScanRun,
     SourceSnapshot,
 )
-from .profile import active_profile, gitleaks_profile
+from .profile import active_profile, gitleaks_profile, inventory_profile
 from .storage import store
 
 
@@ -96,6 +96,8 @@ def create_run(user, project_id, snapshot_id, key):
             raise Http404
         profile = active_profile()
         secrets_profile = gitleaks_profile() if profile else None
+        sbom_profile = inventory_profile("syft") if profile else None
+        vulnerability_profile = inventory_profile("grype") if sbom_profile else None
         if settings.ORCHESTRATION not in {"legacy", "temporal"}:
             raise ValidationError("Unknown orchestration backend")
         temporal = settings.ORCHESTRATION == "temporal" and bool(profile)
@@ -123,6 +125,23 @@ def create_run(user, project_id, snapshot_id, key):
                 profile=secrets_profile,
                 max_attempts=2,
                 status="blocked" if temporal else "queued",
+            )
+        if sbom_profile:
+            sbom_job = ScannerJob.objects.create(
+                run=run,
+                scanner="syft",
+                profile=sbom_profile,
+                max_attempts=2,
+                status="blocked" if temporal else "queued",
+            )
+        if vulnerability_profile:
+            ScannerJob.objects.create(
+                run=run,
+                scanner="grype",
+                depends_on=sbom_job,
+                profile=vulnerability_profile,
+                max_attempts=2,
+                status="blocked",
             )
         OutboxEvent.objects.create(run=run, kind="run.created", payload={"status": run.status})
         AuditEvent.objects.create(

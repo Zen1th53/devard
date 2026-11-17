@@ -136,6 +136,9 @@ def scanner_profile_metadata(profile):
         "rule_count": profile.get("rule_count"),
         "scanner_version": profile.get("scanner_version"),
         "rules_sha256": profile.get("rules_sha256"),
+        "database_sha256": profile.get("database_sha256"),
+        "database_built_at": profile.get("database_built_at"),
+        "database_schema": profile.get("database_schema"),
     }
 
 
@@ -288,7 +291,7 @@ class ArtifactDownload(APIView):
         artifact = Artifact.objects.select_related("attempt__job__run").filter(id=id).first()
         if artifact:
             project_id = artifact.attempt.job.run.project_id
-            key, filename = artifact.object_key, "semgrep.json"
+            key, filename = artifact.object_key, artifact.attempt.job.scanner + ".json"
         else:
             snapshot = SourceSnapshot.objects.filter(id=id).first()
             if snapshot is None:
@@ -313,6 +316,7 @@ class RunJobs(APIView):
         for job in (
             ScannerJob.objects.filter(run=run)
             .prefetch_related("attempts")
+            .select_related("input_artifact")
             .order_by("created_at", "id")
         ):
             attempts = [
@@ -335,6 +339,11 @@ class RunJobs(APIView):
                     "status": job.status,
                     "coverage": job.coverage,
                     "required": job.required,
+                    "depends_on": job.depends_on_id,
+                    "input_artifact_sha256": job.input_artifact.sha256
+                    if job.input_artifact_id
+                    else None,
+                    "diagnostic_code": job.diagnostic_code,
                     "scanner_profile": scanner_profile_metadata(job.profile),
                     "max_attempts": job.max_attempts,
                     "attempt": attempts[-1] if attempts else None,

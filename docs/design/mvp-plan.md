@@ -103,3 +103,18 @@ ADR 0007; следующие adapters — Syft/Grype, затем triage/gate и 
 7 real browser scenarios. Two-scanner positive/negative run, natural lease retry,
 Temporal restart/replay и S3 verification прошли. Независимая приёмка полного MVP
 ещё не выполнена.
+
+## SBOM и SCA
+
+Syft 1.57.2 → CycloneDX 1.7 → offline Grype 0.122.0 реализованы. SBOM UI,
+components/licenses/search/pagination, dependency jobs, immutable artifact binding,
+DB SHA/version/date/freshness, reported CVE aliases/fixes/CVSS реализованы.
+Контрольный lockfile дал 2 компонента и 4 реальных Grype matches. Juice Shop
+проверен всеми четырьмя jobs с partial coverage, без установки зависимостей.
+ADR 0008. Следующие обязательные блоки: triage/lifecycle, policy/gate и GitLab.
+
+SCA-блок проверен: 50 PostgreSQL integration, 40 unit, 6 frontend tests и 8 real
+browser scenarios. Контрольный exact-version SBOM дал 2 компонента / 4 Grype
+matches. All-four-job Juice Shop проходил за ~40 секунд с partial coverage.
+Natural lease retry, Temporal restart/replay/redelivery и S3 hashes повторены
+на новом конвейере. Final independent integrated MVP review остаётся впереди.

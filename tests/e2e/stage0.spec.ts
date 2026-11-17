@@ -16,7 +16,9 @@ test('ZIP → run state in UI, viewer access, and optional real Semgrep finding'
  const run=await (await responsePromise).json();
  const runRow=page.getByTestId('run-'+run.id);
  if(process.env.APPSEC_REAL_E2E==='1'){
-  await expect(runRow.getByText('Завершено',{exact:true})).toBeVisible({timeout:360000});
+  await expect(runRow.getByText(/Завершено|Неполное покрытие/)).toBeVisible({timeout:360000});
+  const jobs=await (await page.request.get(`/api/v1/scan-runs/${run.id}/jobs`)).json();
+  expect(jobs.results.find((j:{scanner:string})=>j.scanner==='semgrep')).toMatchObject({status:'succeeded',coverage:'complete'});
   const matches=await (await page.request.get(`/api/v1/projects/${run.project_id}/findings?run_id=${run.id}`)).json();
   expect(matches.results).toHaveLength(1);
   await page.goto('/findings/'+matches.results[0].id);

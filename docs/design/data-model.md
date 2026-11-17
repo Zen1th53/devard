@@ -23,6 +23,10 @@ erDiagram
   SourceSnapshot ||--o{ ScanRun : owns
   ScanRun ||--o{ ScannerJob : owns
   ScannerJob ||--o{ JobAttempt : owns
+  ScannerJob o|--o{ ScannerJob : depends_on
+  ScannerJob ||--o| SBOM : produces
+  Artifact ||--o| SBOM : contains
+  SBOM ||--o{ SBOMComponent : contains
   JobAttempt ||--o{ Artifact : owns
   JobAttempt ||--o{ Observation : owns
   Artifact ||--o{ Observation : owns
@@ -59,5 +63,9 @@ project и canonical payload hash: тот же payload возвращает пр
 другой — 409. Индексы project/status/severity, run/job, finding/occurrence.
 Большие отчёты в storage, не base64 в БД. Metadata переживают удаление blob.
 
-Связи соответствуют `apps/api/core/models.py`, migrations 0001–0008.
+Связи соответствуют `apps/api/core/models.py`, migrations 0001–0009.
 [Архитектура и развитие](architecture.md) · [Бизнес-логика](business-logic.md).
+
+SBOM сохраняет spec version, coverage/warnings, artifact и provenance; components
+хранят ref/name/version/purl/licenses. Grype job ссылается на Syft job и принятый
+artifact. API/runner связывают его с SHA256; SQL DB snapshot фиксируется в profile.

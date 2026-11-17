@@ -113,9 +113,11 @@ finally:
     runner("start")
 
 for current in (run, pending):
-    wait(lambda: status(current) == "completed", timeout=180)
+    wait(lambda: status(current) in {"completed", "partial"}, timeout=180)
     assert current.jobs.count() >= 1
-    assert all(job.attempts.count() == 1 for job in current.jobs.all())
+    assert all(
+        job.attempts.count() == (0 if job.status == "skipped" else 1) for job in current.jobs.all()
+    )
     assert Observation.objects.filter(attempt__job__run=current).count() == 1
 
     def workflow_done():
@@ -150,7 +152,15 @@ result = {
     "server_restarted": True,
     "persisted_history": True,
     "outbox_redelivery": True,
-    "one_attempt_and_observation_per_run": True,
+    "one_generation_per_executed_job": True,
+    "job_attempt_counts": {
+        str(current.id): {job.scanner: job.attempts.count() for job in current.jobs.all()}
+        for current in (run, pending)
+    },
+    "observation_counts": {
+        str(current.id): Observation.objects.filter(attempt__job__run=current).count()
+        for current in (run, pending)
+    },
 }
 (ROOT / ".local/evidence/temporal-recovery.json").write_text(json.dumps(result, indent=2))
 print(json.dumps(result))

@@ -68,7 +68,8 @@
     "blocked": [
       "queued",
       "cancelled",
-      "failed"
+      "failed",
+      "skipped"
     ],
     "queued": [
       "running",
@@ -85,6 +86,7 @@
     "succeeded": [],
     "failed": [],
     "timed_out": [],
-    "cancelled": []
+    "cancelled": [],
+    "skipped": []
   }
 }

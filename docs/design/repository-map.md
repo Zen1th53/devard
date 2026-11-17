@@ -30,6 +30,8 @@
 │   │       └── management/commands/ # demo seed
 │   └── web/src/
 │       ├── main.tsx                # routes, projects, runs, findings UI
+│       ├── SBOMPanel.tsx           # components/licenses/search/pagination
+│       ├── DependencyEvidence.tsx  # reported advisories/fixes/CVSS
 │       ├── RunPage.tsx             # run status / jobs / diagnostics / filtered findings
 │       ├── GroupsPage.tsx          # отдельный раздел групп и namespace selection
 │       ├── ProjectAdmin.tsx        # project/group membership UI
@@ -45,6 +47,8 @@
 │   ├── rules.yaml                  # собственные Semgrep rules
 │   └── parser.py                   # нормализация реального JSON report
 ├── scanners/adapters/gitleaks/       # pinned MIT config/license, redactor + parser
+├── scanners/adapters/syft/           # catalog config + offline CycloneDX schemas/parser
+├── scanners/adapters/grype/          # offline DB config + vulnerability normalization
 ├── packages/contracts/
 │   ├── openapi.json                # HTTP API contract
 │   ├── *.schema.json               # job/artifact/observation/finalize contracts

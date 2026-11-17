@@ -21,3 +21,9 @@ Clean/findings определяются после валидного report и 
 S3 storage, per-project HMAC, non-source evidence и capability-scoped key endpoint.
 222 pinned upstream MIT rules; live scanner allowlist передаётся в lease request.
 [ADR 0007](../adr/0007-gitleaks.md) описывает source/report privacy boundary.
+
+Syft/Grype adapters: standard CycloneDX 1.7 validated offline, exact accepted
+SBOM artifact binding, separately prepared immutable readonly database, 72h max
+age. Raw standard BOM is annotated by trusted runtime diagnostic property.
+Grype findings carry reported aliases/package identity/fixes, no invented source
+lines or reachability. Full protocol/limitations: [ADR 0008](../adr/0008-sbom-sca.md).

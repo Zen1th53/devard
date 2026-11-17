@@ -138,6 +138,9 @@ class ScanRun(Entity):
 
 
 class ScannerJob(Entity):
+    depends_on = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT)
+    input_artifact = models.ForeignKey("Artifact", null=True, blank=True, on_delete=models.PROTECT)
+    diagnostic_code = models.CharField(max_length=100, blank=True)
     run = models.ForeignKey(ScanRun, on_delete=models.PROTECT, related_name="jobs")
     profile = models.JSONField(default=dict)
     coverage = models.CharField(max_length=20, default="unknown")
@@ -252,3 +255,25 @@ class ExternalIdentity(Entity):
         constraints = [
             models.UniqueConstraint(fields=["issuer", "subject"], name="oidc_identity_unique")
         ]
+
+
+class SBOM(Entity):
+    job = models.OneToOneField(ScannerJob, on_delete=models.PROTECT)
+    artifact = models.OneToOneField(Artifact, on_delete=models.PROTECT)
+    spec_version = models.CharField(max_length=20)
+    component_count = models.PositiveIntegerField()
+    coverage = models.CharField(max_length=20)
+    warnings = models.JSONField(default=list)
+    provenance = models.JSONField(default=dict)
+
+
+class SBOMComponent(Entity):
+    sbom = models.ForeignKey(SBOM, on_delete=models.PROTECT, related_name="components")
+    ref = models.CharField(max_length=512)
+    name = models.CharField(max_length=512)
+    version = models.CharField(max_length=512, null=True)
+    purl = models.TextField(null=True)
+    licenses = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["sbom", "ref"], name="sbom_component_ref")]
