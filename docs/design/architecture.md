@@ -1,0 +1,77 @@
+# Техническая архитектура и развитие
+
+Актуализировано 2026-11-16 по коду после `f896b3c`. Это карта текущей реализации,
+а не подтверждение готовности всего MVP. Исходное ТЗ не изменяется.
+
+## Реализованная система
+
+```mermaid
+flowchart LR
+  U[Пользователь] --> WEB[React + TypeScript / Vite :5173]
+  WEB -->|HTTP API + session/CSRF| API[Django / DRF :8000]
+  WEB -->|SSE статусов; REST fallback| API
+  API <-->|OIDC code + PKCE| IDP[Keycloak :8180]
+  API --> AUTH[Authorization: additive project/group roles]
+  API --> SVC[Бизнес-сервисы: snapshots / runs / finalize / memberships]
+  SVC --> DB[(PostgreSQL :5432)]
+  SVC --> S3[(S3: SeaweedFS :8333)]
+  REAP[Orchestrator: reaper каждые 5 секунд] --> DB
+  subgraph VM[Linux VM / Lima]
+    RUN[Python runner / systemd] --> POD[Rootless Podman]
+    POD --> SEM[Semgrep OSS / pinned image + local rules]
+  end
+  RUN -->|lease / heartbeat / input / report / finalize| API
+```
+
+Control plane, IdP, PostgreSQL и S3 в локальном стенде работают на macOS;
+недоверенный scanner — в Linux VM. Browser обращается к API через Vite proxy.
+Runner использует обратный SSH tunnel к API и не получает DB/S3/OIDC credentials.
+Scanner получает read-only source/rules, работает без сети и с ограничениями
+CPU/RAM/PIDs/времени. Это текущая локальная топология, не production deployment.
+
+PostgreSQL хранит метаданные, права, состояния, находки, evidence и события.
+S3 хранит ZIP snapshots и JSON reports; server-generated keys и SHA256 связывают
+их с БД. LocalStorage остаётся явным режимом разработки/тестов; автоматического
+fallback из S3 нет. Локальный quarantine используется временно и при S3.
+
+OIDC identity связывается с пользователем по issuer/sub, без merge по email.
+HttpOnly session хранится на стороне приложения; browser не хранит OAuth tokens.
+Namespace Owner управляет namespace, но сам по себе не получает исходники проекта.
+Source-sensitive snippets и raw artifacts требуют отдельных прав на backend.
+
+## Развитие до Static MVP
+
+Пунктирные узлы ниже **ещё не реализованы**. Порядок — рабочий план, без обещания дат.
+
+```mermaid
+flowchart TD
+  NOW[Сейчас: ZIP / Semgrep / findings UI / OIDC / RBAC / S3 / SSE]
+  NOW --> T[1. Temporal + runner identity / recovery]
+  T --> G[2. GitLab approved instance / exact commit SHA / secret_ref]
+  G --> M[3. Несколько jobs и bounded attempts на run]
+  M --> S[4. Gitleaks + Syft SBOM → Grype / pinned feed provenance]
+  S --> P[5. Finding triage / SBOM UI / policy + exact-SHA gate]
+  P --> E[6. GitLab CI enforcement + integrated E2E / independent review]
+  E --> MVP[Static MVP принят]
+  MVP --> L[Позже: DAST / CodeQL / production restore и load]
+  classDef planned stroke-dasharray: 5 5;
+  class T,G,M,S,P,E,MVP,L planned;
+```
+
+Temporal должен управлять исполнением, а не просто наблюдать за временной DB queue.
+Для multi-scanner потребуются миграции OneToOne связей jobs/attempts и агрегация
+coverage. Gate нельзя считать pass при missing/error/partial обязательном scanner.
+ZIP не получает фиктивный Git SHA. GitLab-приёмка зависит от реального instance,
+его version/edition и тестового проекта; эти параметры пока не предоставлены.
+
+## Связанные карты и правила обновления
+
+- [Бизнес-процессы и функции](business-logic.md).
+- [Структура файлов и границы ответственности](repository-map.md).
+- [ER-диаграмма](data-model.md), [состояния](lifecycle.md).
+- [Статус и оставшаяся работа](mvp-plan.md), [запуск стенда](../runbooks/mvp-runtime.md).
+
+При изменении API, моделей, deployment boundary или scanner flow обновлять эти
+карты в том же коммите. Для нового этапа переносить узлы из planned только после
+реального исполнения и соответствующих проверок. Исторические ADR и MARSHAL
+design inputs сохраняются; фактическая текущая карта находится здесь.

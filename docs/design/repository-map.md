@@ -1,0 +1,86 @@
+# Карта файлов проекта
+
+Логическая структура; generated/cache/runtime каталоги показаны отдельно.
+Пути относительны корня, дерево сокращено до основных зон ответственности.
+
+```text
+.
+├── appsec_platform_spec_ru.txt       # исходное ТЗ, не менять
+├── apps/
+│   ├── api/
+│   │   ├── manage.py
+│   │   ├── config/                  # settings, routes, ASGI, body limits
+│   │   └── core/
+│   │       ├── models.py            # БД: domain entities, constraints
+│   │       ├── services.py          # upload snapshot / create run
+│   │       ├── execution.py         # lease / finalize / cancel / expiry
+│   │       ├── project_services.py  # namespace и membership mutations
+│   │       ├── authorization.py     # роли, inheritance, scope, permissions
+│   │       ├── authentication.py    # session auth policy
+│   │       ├── oidc.py              # OIDC login/callback/identity binding
+│   │       ├── archive.py           # ZIP validation / manifest
+│   │       ├── storage.py           # Local/S3 ports
+│   │       ├── profile.py           # verified scanner profile
+│   │       ├── views.py             # public HTTP API / read-side serializers
+│   │       ├── project_views.py     # namespace/member API
+│   │       ├── runner_views.py      # internal scoped runner API
+│   │       ├── events.py            # SSE replay / access recheck
+│   │       ├── health.py / uploads.py
+│   │       ├── migrations/          # versioned DB schema
+│   │       └── management/commands/ # demo seed
+│   └── web/src/
+│       ├── main.tsx                # routes, projects, runs, findings UI
+│       ├── ProjectAdmin.tsx        # project/group membership UI
+│       ├── api.ts                  # HTTP/CSRF client
+│       ├── useRunEvents.ts         # SSE + polling fallback
+│       └── style.css
+├── services/
+│   ├── orchestrator/__main__.py    # временный DB lease expiry scheduler
+│   └── runner/                     # trusted Linux executor / Podman runtime
+├── scanners/adapters/semgrep/
+│   ├── descriptor.py               # scanner metadata
+│   ├── rules.yaml                  # собственные Semgrep rules
+│   └── parser.py                   # нормализация реального JSON report
+├── packages/contracts/
+│   ├── openapi.json                # HTTP API contract
+│   ├── *.schema.json               # job/artifact/observation/finalize contracts
+│   ├── states.json / entities.json
+│   └── generate_client.py → client.ts # generated TypeScript types
+├── infra/dev/                      # bootstrap, local services, Lima, verification
+├── tests/
+│   ├── unit/                       # ZIP/parser/runtime/storage/body limits
+│   ├── integration/                # PostgreSQL API/authz/execution/OIDC/SSE
+│   └── e2e/                        # browser scans, roles, SSE, restart/recovery
+├── docs/
+│   ├── design/                     # текущие карты, contracts, plan/status
+│   ├── adr/                        # rationale принятых решений
+│   └── runbooks/                   # реальные команды запуска/проверок
+├── .github/workflows/              # CI
+├── .marshal/                       # исторические design/plan inputs; не запускать
+├── pyproject.toml / uv.lock         # Python dependencies
+└── package.json / pnpm-lock.yaml   # frontend workspace/dependencies
+```
+
+## Локальные данные, не Git
+
+```text
+.local/
+├── dev-env.json                  # приватная конфигурация, не печатать/не коммитить
+├── scanner-profile.json          # runtime-verified local profile
+├── postgres/ / pgdata/           # binaries / PostgreSQL data
+├── identity/                    # Keycloak/JDK/config
+├── objectstore/                 # SeaweedFS binaries/config/data
+├── lima/ / vm-tools/ / vm-source/# Linux VM и readonly source export
+├── evidence/                    # результаты реальных проверок и source snapshots
+├── browsers/                    # Playwright runtime
+└── ...                          # локальные Node/Python/tools/process state
+.venv/                           # Python environment
+node_modules/                    # dependencies
+apps/web/dist/                   # generated frontend build
+```
+
+`.gitignore` исключает runtime, credentials, caches и build outputs.
+Git хранит исходники, contracts, migrations, lockfiles, тесты и документацию.
+Новые архитектурные решения фиксируются ADR; небольшие законченные изменения —
+отдельными коммитами с описанием поведения и проверок. Локальный commit не означает
+push, deploy или независимое принятие MVP.

@@ -1,0 +1,97 @@
+# Бизнес-логика: процессы и код
+
+Текущая реализация после `f896b3c`; будущий gate сюда не включён как готовый.
+Пути в таблицах указаны относительно корня репозитория.
+
+## ZIP → scan → сохранённая находка → UI
+
+```mermaid
+sequenceDiagram
+  actor U as Developer
+  participant W as UI
+  participant A as API / services
+  participant D as PostgreSQL
+  participant S as S3
+  participant R as Linux runner
+  participant C as Semgrep OSS
+  U->>W: Выбрать проект и ZIP
+  W->>A: Upload snapshot
+  A->>A: Права / quarantine / inspect_zip / SHA256
+  A->>S: Immutable ZIP
+  A->>D: Snapshot + audit
+  W->>A: Create run + Idempotency-Key
+  A->>D: Run + job + outbox + audit атомарно
+  Note over A,D: Без verified profile: pending / blocked
+  R->>A: Lease queued job
+  A->>D: Lock / attempt / fencing token / deadline
+  R->>A: Input + rules; heartbeat
+  R->>C: Isolated scan, no network
+  C-->>R: JSON report
+  R->>A: Upload report + finalize
+  A->>S: Report; проверка hash при finalize
+  A->>A: Parse / provenance / fingerprint
+  A->>D: Findings + observations + occurrences + evidence + status + outbox
+  W->>A: SSE / REST статусы; GET findings
+  A-->>W: Разрешённые данные и source-sensitive evidence
+```
+
+| Правило / операция | Реализация | Проверка |
+|---|---|---|
+| Upload size до Django spooling | `apps/api/config/body_limit.py`, `core/uploads.py` | `tests/unit/test_body_limit.py` |
+| ZIP traversal/links/duplicates/bombs, manifest | `apps/api/core/archive.py: inspect_zip` | `tests/unit/test_archive.py` |
+| Snapshot upload + hash + cleanup + повторная проверка прав | `apps/api/core/services.py: upload_snapshot` | `tests/integration/test_api.py` |
+| Run idempotency, snapshot scope, frozen profile, queue | `apps/api/core/services.py: create_run`, `core/profile.py: active_profile` | `tests/integration/test_api.py` |
+| Lease, fence, heartbeat, expiry, cancel | `apps/api/core/execution.py: lease/check_live/heartbeat/reap_expired/cancel` | `tests/integration/test_execution.py` |
+| Runner callbacks и scoped capability | `apps/api/core/runner_views.py` | execution tests + real recovery E2E |
+| Runtime isolation, collection, timeout/reaper | `services/runner/runtime.py`, `services/runner/__main__.py` | `tests/unit/test_runtime.py`, `tests/e2e/runtime_recovery.py` |
+| Semgrep report validation и source-derived snippets | `scanners/adapters/semgrep/parser.py: parse` | `tests/unit/test_semgrep.py` |
+| Report storage, dedup/fingerprint, atomic results | `apps/api/core/execution.py: store_report/finalize/sources_for` | `tests/integration/test_execution.py` |
+| Local/S3 storage port, immutable keys | `apps/api/core/storage.py: LocalStorage/S3Storage/store` | `tests/unit/test_storage.py`, `infra/dev/verify_s3_run.py` |
+| Findings, details, guarded raw download | `apps/api/core/views.py: FindingList/FindingDetail/ArtifactDownload` | API tests; stage0 browser E2E |
+| Durable SSE replay и access/session recheck | `apps/api/core/events.py: read_batch/Events` | `tests/integration/test_events.py`, `tests/e2e/events.spec.ts` |
+
+## Авторизация и управление доступом
+
+```mermaid
+flowchart TD
+  REQ[Запрос пользователя] --> SESSION[Session authentication / active user]
+  SESSION --> NS{Операция namespace?}
+  NS -->|Да| OWNER[Org Owner или Group Owner в ancestry]
+  OWNER --> ADMIN[Создать группу/проект; управлять ролями группы]
+  NS -->|Нет| SUM[Сумма direct project + ancestor group roles]
+  SUM --> PERM{Нужное permission есть?}
+  PERM -->|Нет| DENY[404 inaccessible / 403 forbidden]
+  PERM -->|Да| SERVICE[Business service + project scope checks]
+  ADMIN --> GUARD[Org-scoped candidates / last owner / no self approver]
+  GUARD --> AUDIT[Транзакция + audit]
+  SERVICE --> AUDIT
+```
+
+| Ответственность | Файл / функция |
+|---|---|
+| Session/OIDC-only authentication | `core/authentication.py: PlatformSessionAuthentication` |
+| OIDC state/nonce/PKCE/signature + explicit identity mapping | `core/oidc.py: begin/callback/user_for_claims` |
+| Роли, permissions и inheritance | `core/authorization.py: ROLES/effective_access/group_ancestors` |
+| Scope project lists и запрет superuser bypass | `core/authorization.py: accessible_projects/authorize` |
+| Namespace authority | `core/authorization.py: can_create_project` |
+| Create project/group, grant/revoke direct/group roles | `core/project_services.py` |
+| HTTP serializers / administration endpoints | `core/project_views.py`, `config/urls.py` |
+| Membership/audit persistence | `core/models.py: Membership/GroupMembership/AuditEvent/GroupAccessEvent` |
+| UI forms и permission-based controls | `apps/web/src/ProjectAdmin.tsx`, `main.tsx` |
+
+Все `core/...` пути в этой таблице находятся в `apps/api/`.
+UI скрывает недоступные действия, но решение всегда принимает backend.
+HTTP views преобразуют запросы/ответы; изменяющие бизнес-операции сосредоточены
+в services/execution/project_services. Часть read-side serialization и фильтрации
+находится непосредственно в views — отдельного domain package пока нет.
+
+## Инварианты текущей версии
+
+- Один run → один ScannerJob → один JobAttempt; автоматических retries нет.
+- `completed` означает завершение анализа, а не отсутствие уязвимостей или gate pass.
+- Fingerprint v1: project + rule + normalized path + normalized source context hash;
+  строка не входит. Неоднозначные совпадения не объединяются автоматически.
+- Нет auto-close отсутствующих findings, triage workflow и security gate.
+- Finalize повторяем только с тем же payload hash; expired/revoked callback не
+  меняет результат. Heartbeat не продлевает hard deadline.
+- SSE передаёт статусы без source code; source-sensitive детали выдаются отдельно.

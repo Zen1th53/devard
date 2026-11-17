@@ -1,17 +1,28 @@
-# Модель данных этапа 0
+# Текущая модель данных
 
-Все ID UUID. Project ссылается на organization; остальные project-owned записи
+Domain Entity ID — UUID; Django User и memberships имеют integer ID.
+Project ссылается на organization/group; остальные project-owned записи
 содержат проверенную FK-цепочку. Service layer проверяет совпадение проекта всех
-ссылок до записи в транзакции; API не принимает organization из payload.
+ссылок до записи в транзакции; Create-project API принимает organization_id, но проверяет namespace authority.
 
 ```mermaid
 erDiagram
+  User ||--o{ ExternalIdentity : binds
+  User ||--o{ OrganizationMembership : has
+  User ||--o{ GroupMembership : has
+  User ||--o{ Membership : has
+  Organization ||--o{ OrganizationMembership : owns
+  Organization ||--o{ Group : owns
+  Group o|--o{ Group : parent
+  Group o|--o{ Project : contains
+  Group ||--o{ GroupMembership : owns
+  Group ||--o{ GroupAccessEvent : audits
   Organization ||--o{ Project : owns
   Project ||--o{ Membership : owns
   Project ||--o{ SourceSnapshot : owns
   SourceSnapshot ||--o{ ScanRun : owns
-  ScanRun ||--o{ ScannerJob : owns
-  ScannerJob ||--o{ JobAttempt : owns
+  ScanRun ||--|| ScannerJob : owns
+  ScannerJob ||--o| JobAttempt : owns
   JobAttempt ||--o{ Artifact : owns
   JobAttempt ||--o{ Observation : owns
   Artifact ||--o{ Observation : owns
@@ -20,7 +31,6 @@ erDiagram
   Observation ||--o{ Occurrence : owns
   SourceSnapshot ||--o{ Occurrence : owns
   Observation ||--o{ Evidence : owns
-  Artifact ||--o{ Evidence : owns
   ScanRun ||--o{ OutboxEvent : owns
   Project ||--o{ AuditEvent : owns
 ```
@@ -28,8 +38,8 @@ erDiagram
 Snapshot: archive_sha256, artifact key, immutable manifest, created_at.
 Run: snapshot, immutable profile/rules hash, status, coverage, timestamps.
 Attempt: lease_expires_at, monotonic fencing_token, runner, hard_deadline,
-finalize_hash. Unique job/attempt_number, одна активная попытка на job.
-Artifact: server-generated key, sha256, bytes, media_type, source_sensitive.
+finalize_hash. Сейчас OneToOne(job): не более одной попытки на job, без attempt_number/retry.
+Artifact: server-generated key, sha256, size, source_sensitive; media_type отдельным полем пока не хранится.
 Observation append-only: scanner/version/image digest/rules hash/parser version,
 run/job/attempt/snapshot/archive hash, rule/path/coordinates/severity, raw artifact.
 Finding: project/rule/path/context fingerprint version; Occurrence связывает
@@ -45,3 +55,6 @@ run(project,idempotency_key), outbox(event_id). Idempotency key bound к actor,
 project и canonical payload hash: тот же payload возвращает прежний run,
 другой — 409. Индексы project/status/severity, run/job, finding/occurrence.
 Большие отчёты в storage, не base64 в БД. Metadata переживают удаление blob.
+
+Связи соответствуют `apps/api/core/models.py`, migrations 0001–0006.
+[Архитектура и развитие](architecture.md) · [Бизнес-логика](business-logic.md).

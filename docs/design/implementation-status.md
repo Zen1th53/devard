@@ -1,4 +1,7 @@
-# Состояние реализации этапа 0
+# Состояние реализации
+
+Актуальная карта: [архитектура](architecture.md), [бизнес-логика](business-logic.md),
+[файлы](repository-map.md), [план MVP](mvp-plan.md). Ниже сохранён обзор этапа 0.
 
 В репозитории реализованы:
 - Contracts/ADR/threat model/ERD/lifecycle/traceability; JSON Schema и OpenAPI
@@ -39,6 +42,9 @@ restart фиксируется в .local/evidence/restart.json с PID/generation
 подменяется fixture или собственными автоматическими тестами; при изменении
 исходников требуется повторная проверка соответствующего снимка.
 
-Следующие этапы planned: OIDC/full RBAC/S3/Temporal/SSE/GitLab, остальные scanners,
-policies/gates/triage, DAST, production hardening/restore/load.
+После этапа 0 реализованы OIDC/Keycloak, additive project/group RBAC с
+administration UI/API, S3 и durable SSE. Проверки текущего блока: 24 PostgreSQL
+integration + 21 unit, browser OIDC membership scenario и TS/Vite build.
+Полный MVP ещё не завершён: Temporal, GitLab, остальные scanners,
+policies/gates/triage остаются planned. DAST и production hardening — позже.
 MARSHAL не запускался; исходное ТЗ и служебные инструкции не изменены.

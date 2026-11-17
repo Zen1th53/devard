@@ -5,7 +5,7 @@ Job в этапе 0 следует attempt, queued до lease; succeeded озн�
 исполнение, а не отсутствие findings. Coverage: complete/partial/unsupported/error;
 clean только при complete и нуле observations. Unsupported не clean, run partial.
 Ошибки parser дают failed, валидные partial observations сохраняются как partial.
-Gate этапа 0 не существует; completed не означает gate pass.
+Gate в текущей реализации не существует; completed не означает gate pass.
 
 Lease атомарно выбирает queued job (row lock/skip locked), создаёт attempt и
 увеличивает fencing token. Heartbeat не продлевает hard_deadline. Один runner,
@@ -19,3 +19,6 @@ findings/occurrences, terminal state и outbox. Сначала storage quarantin
 у уже завершённого attempt возвращает прежний receipt; другой hash — 409.
 Expired/revoked attempt никогда не меняет результат. Cancel отзывает capability и
 останавливает runtime; terminal states immutable. Raw stdout не хранить/стримить.
+
+[Бизнес-процессы и конкретные функции](business-logic.md) ·
+[Текущая архитектура и planned Temporal](architecture.md).

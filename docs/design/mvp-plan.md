@@ -7,6 +7,9 @@
 Принятый этап 0 сохранён отдельно: .local/evidence/stage0-source-e315064ddf3c.tar.gz
 и independent-review.md. Новая реализация не выдаётся за тот же accepted source hash.
 
+Карты: [архитектура](architecture.md) · [бизнес-логика](business-logic.md) ·
+[структура репозитория](repository-map.md).
+
 ## Готово в foundation
 
 - Organization/Group/Subgroup/Project; создание проектов и групп через UI.
