@@ -4,3 +4,6 @@ export type Run = { id: string; project_id: string; snapshot_id: string; status:
 export type Finding = { id: string; title: string; severity: string; rule_id: string; path: string };
 export type Occurrence = { id: string; snapshot_id: string; provenance: Record<string, string>; location: { start_line: number; end_line: number }; snippet?: string; report_id?: string };
 export type Detail = { id: string; title: string; severity: string; rule_id: string; path: string; ambiguous: boolean; occurrences: (Occurrence)[] };
+export type Attempt = { id: string; status: string; exit_code: number | null; diagnostic_code: string; lease_expires_at: string | null; hard_deadline: string | null; finished_at: string | null };
+export type Job = { id: string; scanner: string; status: string; attempt: Attempt | null };
+export type JobList = { results: (Job)[] };

@@ -30,6 +30,7 @@
 │   │       └── management/commands/ # demo seed
 │   └── web/src/
 │       ├── main.tsx                # routes, projects, runs, findings UI
+│       ├── RunPage.tsx             # run status / jobs / diagnostics / filtered findings
 │       ├── ProjectAdmin.tsx        # project/group membership UI
 │       ├── api.ts                  # HTTP/CSRF client
 │       ├── useRunEvents.ts         # SSE + polling fallback

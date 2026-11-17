@@ -50,6 +50,7 @@ sequenceDiagram
 | Report storage, dedup/fingerprint, atomic results | `apps/api/core/execution.py: store_report/finalize/sources_for` | `tests/integration/test_execution.py` |
 | Local/S3 storage port, immutable keys | `apps/api/core/storage.py: LocalStorage/S3Storage/store` | `tests/unit/test_storage.py`, `infra/dev/verify_s3_run.py` |
 | Findings, details, guarded raw download | `apps/api/core/views.py: FindingList/FindingDetail/ArtifactDownload` | API tests; stage0 browser E2E |
+| Карточка запуска, jobs/attempts, диагностика и run-scoped findings | `apps/web/src/RunPage.tsx`, `api.ts`; `core/views.py: RunDetail/RunJobs` | `tests/e2e/run-details.spec.ts`, web API tests и jobs contract integration test |
 | Durable SSE replay и access/session recheck | `apps/api/core/events.py: read_batch/Events` | `tests/integration/test_events.py`, `tests/e2e/events.spec.ts` |
 
 ## Авторизация и управление доступом

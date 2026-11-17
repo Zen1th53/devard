@@ -174,3 +174,22 @@ def test_idle_lease_is_explicit_no_content(job):
     )
     assert response.status_code == 204
     assert response.content == b""
+
+
+def test_jobs_response_matches_ui_contract_and_hides_capability(job):
+    from pathlib import Path
+
+    from jsonschema import Draft202012Validator, FormatChecker
+
+    run, _, _, viewer = job
+    client = APIClient()
+    client.force_authenticate(viewer)
+    response = client.get(f"/api/v1/scan-runs/{run.id}/jobs")
+    assert response.status_code == 200
+    contract = json.loads(Path("packages/contracts/openapi.json").read_text())
+    schema = {"$ref": "#/components/schemas/JobList", "components": contract["components"]}
+    Draft202012Validator(schema, format_checker=FormatChecker()).validate(
+        json.loads(response.content)
+    )
+    assert b"capability" not in response.content
+    assert b"runner_id" not in response.content

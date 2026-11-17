@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parent
 
 
 def ts(schema):
+    if "oneOf" in schema:
+        return " | ".join(ts(value) for value in schema["oneOf"])
     if "$ref" in schema:
         return schema["$ref"].rsplit("/", 1)[-1]
     if "enum" in schema:

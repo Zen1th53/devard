@@ -1,0 +1,36 @@
+import {useState} from 'react';
+import {Link,useParams} from 'react-router-dom';
+import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
+import {api,statuses,coverageLabels,terminal,type Run,type Project,type JobList,type Finding} from './api';
+import {useRunEvents} from './useRunEvents';
+
+export function timestamp(value:string|null){return value?new Date(value).toLocaleString('ru-RU'):'—';}
+export function duration(run:Run){
+ if(!run.started_at)return 'Ещё не началось';
+ const seconds=Math.max(0,Math.floor(((run.finished_at?Date.parse(run.finished_at):Date.now())-Date.parse(run.started_at))/1000));
+ return `${Math.floor(seconds/60)} мин ${seconds%60} с${run.finished_at?'':' · выполняется'}`;
+}
+const attemptLabels:Record<string,string>={...statuses,blocked:'Заблокировано',leased:'Получено исполнителем',collecting:'Сбор отчёта',succeeded:'Исполнено'};
+const diagnostics:Record<string,string>={report_validation_failed:'Отчёт не прошёл проверку формата, источника или контрольной суммы.',runner_error:'Исполнитель сообщил об ошибке сканирования.'};
+function ErrorBox({error}:{error:unknown}){return error?<p role="alert" className="error">{error instanceof Error?error.message:'Не удалось загрузить данные'}</p>:null;}
+export function RunPage(){const {id}=useParams();return <RunContent key={id} id={id!}/>;}
+function RunContent({id}:{id:string}){
+ const cache=useQueryClient();const [cursor,setCursor]=useState('');
+ const run=useQuery({queryKey:['run',id],queryFn:()=>api<Run>(`/scan-runs/${id}`),refetchInterval:q=>q.state.data&&terminal(q.state.data.status)?false:2000});
+ const r=run.data;
+ const project=useQuery({queryKey:['project',r?.project_id],queryFn:()=>api<Project>(`/projects/${r!.project_id}`),enabled:!!r});
+ const jobs=useQuery({queryKey:['jobs',id,r?.status],queryFn:()=>api<JobList>(`/scan-runs/${id}/jobs`),enabled:!!r,refetchInterval:r&&!terminal(r.status)?2000:false});
+ const findings=useQuery({queryKey:['run-findings',id,r?.status,cursor],queryFn:()=>api<{results:Finding[];next_cursor:string|null}>(`/projects/${r!.project_id}/findings?run_id=${id}${cursor?`&cursor=${cursor}`:''}`),enabled:!!r});
+ useRunEvents(r?.project_id,r?[r]:undefined);
+ const cancel=useMutation({mutationFn:()=>api(`/scan-runs/${id}/cancel`,{}),onSuccess:()=>Promise.all([cache.invalidateQueries({queryKey:['run',id]}),cache.invalidateQueries({queryKey:['jobs',id,r?.status]}),cache.invalidateQueries({queryKey:['runs',r?.project_id]})])});
+ return <main><Link to={r?`/projects/${r.project_id}`:'/'}>← {project.data?.name??'К проектам'}</Link><h1>Сканирование</h1><ErrorBox error={run.error}/>{run.isPending&&<p>Загрузка…</p>}{r&&<>
+ <section className="card"><h2>Состояние запуска</h2><p role="status"><span className={'badge '+r.status}>{statuses[r.status]??r.status}</span></p>
+ {r.status==='preparing'&&<p className="notice">Запуск сохранён и ожидает разрешения оркестратора. Анализ ещё не начался. При длительном ожидании обратитесь к администратору.</p>}
+ {r.status==='pending'&&<p className="notice">Для запуска требуется настроенный и проверенный профиль сканера. Обратитесь к администратору.</p>}
+ <dl><dt>ID запуска</dt><dd><code>{r.id}</code></dd><dt>Snapshot</dt><dd><code>{r.snapshot_id}</code></dd><dt>Создано</dt><dd>{timestamp(r.created_at)}</dd><dt>Начало анализа</dt><dd>{timestamp(r.started_at)}</dd><dt>Завершено</dt><dd>{timestamp(r.finished_at)}</dd><dt>Длительность анализа</dt><dd>{duration(r)}</dd><dt>Покрытие</dt><dd>{coverageLabels[r.coverage]??r.coverage}</dd></dl>
+ <p className="muted">Завершение анализа не означает отсутствие уязвимостей или прохождение security gate.</p>
+ {project.data?.permissions.includes('scan:run:static')&&!terminal(r.status)&&<button className="ghost" disabled={cancel.isPending} onClick={()=>cancel.mutate()}>Отменить сканирование</button>}<ErrorBox error={cancel.error||project.error}/></section>
+ <section><h2>Исполнение сканеров</h2><ErrorBox error={jobs.error}/>{jobs.isPending&&<p>Загрузка…</p>}{jobs.data?.results.map(job=><article className="card job-card" key={job.id}><h3>{job.scanner}</h3><p>{attemptLabels[job.status]??job.status}</p>{job.attempt?<><dl><dt>Попытка</dt><dd><code>{job.attempt.id}</code></dd><dt>Состояние попытки</dt><dd>{attemptLabels[job.attempt.status]??job.attempt.status}</dd><dt>Код завершения</dt><dd>{job.attempt.exit_code??'—'}</dd><dt>Предельное время</dt><dd>{timestamp(job.attempt.hard_deadline)}</dd></dl>{job.attempt.diagnostic_code&&<p className="notice">{diagnostics[job.attempt.diagnostic_code]??'Диагностика исполнителя'} <code>{job.attempt.diagnostic_code}</code></p>}</>:<p className="muted">Исполнитель ещё не получил задание.</p>}</article>)}</section>
+ <section><h2>Находки этого запуска</h2><ErrorBox error={findings.error}/>{findings.isPending?<p>Загрузка…</p>:findings.data?.results.length===0?<p className="empty">Находок пока нет. Учитывайте состояние и покрытие анализа.</p>:<ul className="finding-links">{findings.data?.results.map(f=><li key={f.id}><Link to={'/findings/'+f.id}>{f.title}</Link> · {f.severity} · <code>{f.path}</code></li>)}</ul>}{findings.data?.next_cursor&&<button onClick={()=>setCursor(findings.data!.next_cursor!)}>Далее</button>}{cursor&&<button className="ghost" onClick={()=>setCursor('')}>К началу</button>}</section>
+ </>}</main>;
+}

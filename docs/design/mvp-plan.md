@@ -49,3 +49,12 @@ scenario с назначением/отзывом роли группы. Onboard
 Для реальной GitLab-приёмки нужны instance URL, version/edition и тестовый проект.
 Без них можно реализовать и проверить контракт/fixtures, но нельзя объявить real
 GitLab exact-SHA/gate/enforcement пройденными. Полный MVP пока не завершён.
+
+## UI после Temporal
+
+Карточка запуска `/scan-runs/:id`: translated preparing, даты/длительность,
+coverage, jobs/attempts/diagnostic codes, cancel по permissions, run-scoped
+findings с pagination. Ошибки API сохраняют validation details; 5xx дают
+нейтральное сообщение. Проверены real browser desktop/mobile 390px, Viewer
+read-only и invalid ZIP; 27 PostgreSQL tests + 21 unit + 6 web tests.
+Отдельная навигация групп и более полная accessibility проверка остаются.
