@@ -49,7 +49,14 @@ class Lease(RunnerView):
         runner_id = request.data.get("runner_id")
         if not isinstance(runner_id, str) or not 1 <= len(runner_id) <= 200:
             raise ValidationError("runner_id required")
-        job = execution.lease(runner_id)
+        scanners = request.data.get("scanners", ["semgrep"])
+        if (
+            not isinstance(scanners, list)
+            or not scanners
+            or any(not isinstance(s, str) or s not in {"semgrep", "gitleaks"} for s in scanners)
+        ):
+            raise ValidationError("Unknown scanner capability")
+        job = execution.lease(runner_id, scanners)
         return Response(job) if job is not None else Response(status=204)
 
 
@@ -72,7 +79,10 @@ class Input(RunnerView):
 class Rules(RunnerView):
     def get(self, request, id):
         execution.check_live(self.attempt, self.attempt.job.run)
-        return FileResponse(RULES_PATH.open("rb"))
+        path = RULES_PATH
+        if self.attempt.job.scanner == "gitleaks":
+            from scanners.adapters.gitleaks.parser import RULES_PATH as path
+        return FileResponse(path.open("rb"))
 
 
 class ReportParser(BaseParser):
@@ -98,3 +108,15 @@ class Report(RunnerView):
 class Finalize(RunnerView):
     def post(self, request, id):
         return Response(execution.finalize(id, request.data))
+
+
+class RedactionKey(RunnerView):
+    def post(self, request, id):
+        execution.check_live(self.attempt, self.attempt.job.run)
+        if self.attempt.job.scanner != "gitleaks":
+            raise ValidationError("Gitleaks attempt required")
+        from .secret_keys import project_key
+
+        response = Response(project_key(self.attempt.job.run.project_id))
+        response["Cache-Control"] = "no-store"
+        return response

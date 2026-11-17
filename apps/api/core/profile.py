@@ -50,3 +50,39 @@ def active_profile():
         }
     except (ValueError, KeyError, TypeError, OSError):
         raise ProfileUnavailable() from None
+
+
+def gitleaks_profile():
+    from scanners.adapters.gitleaks.parser import PARSER_VERSION, RULES, RULES_PATH
+
+    if not settings.GITLEAKS_PROFILE:
+        return None
+    try:
+        profile = json.loads(Path(settings.GITLEAKS_PROFILE).read_text())
+        if (
+            not re.fullmatch(r"[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}", profile["image"])
+            or not re.fullmatch(r"\d+\.\d+\.\d+", profile["scanner_version"])
+            or profile["rules_sha256"] != hashlib.sha256(RULES_PATH.read_bytes()).hexdigest()
+            or profile["platform"] not in {"linux/arm64", "linux/amd64"}
+            or profile["license_reviewed"] is not True
+            or len(settings.SECRETS_HMAC_KEY) < 32
+        ):
+            raise ValueError()
+        return {
+            **{
+                key: profile[key]
+                for key in (
+                    "image",
+                    "scanner_version",
+                    "rules_sha256",
+                    "platform",
+                    "license_reviewed",
+                )
+            },
+            "id": "gitleaks-dir-v1",
+            "languages": [],
+            "rule_count": len(RULES),
+            "parser_version": PARSER_VERSION,
+        }
+    except (ValueError, KeyError, TypeError, OSError):
+        raise ProfileUnavailable() from None

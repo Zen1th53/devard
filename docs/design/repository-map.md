@@ -44,6 +44,7 @@
 │   ├── descriptor.py               # scanner metadata
 │   ├── rules.yaml                  # собственные Semgrep rules
 │   └── parser.py                   # нормализация реального JSON report
+├── scanners/adapters/gitleaks/       # pinned MIT config/license, redactor + parser
 ├── packages/contracts/
 │   ├── openapi.json                # HTTP API contract
 │   ├── *.schema.json               # job/artifact/observation/finalize contracts

@@ -114,8 +114,8 @@ finally:
 
 for current in (run, pending):
     wait(lambda: status(current) == "completed", timeout=180)
-    assert current.jobs.count() == 1
-    assert current.jobs.get().attempts.count() == 1
+    assert current.jobs.count() >= 1
+    assert all(job.attempts.count() == 1 for job in current.jobs.all())
     assert Observation.objects.filter(attempt__job__run=current).count() == 1
 
     def workflow_done():

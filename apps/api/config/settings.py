@@ -78,3 +78,6 @@ S3_BUCKET = os.environ.get("APPSEC_S3_BUCKET", "appsec-artifacts")
 S3_ACCESS_KEY = os.environ.get("APPSEC_S3_ACCESS_KEY", "")
 S3_SECRET_KEY = os.environ.get("APPSEC_S3_SECRET_KEY", "")
 S3_LOCAL_HTTP = os.environ.get("APPSEC_S3_LOCAL_HTTP", "0") == "1"
+
+GITLEAKS_PROFILE = os.environ.get("APPSEC_GITLEAKS_PROFILE", "")
+SECRETS_HMAC_KEY = os.environ.get("APPSEC_SECRETS_HMAC_KEY", "")

@@ -62,7 +62,7 @@ try:
         SimpleUploadedFile("retry.zip", (ROOT / ".local/vulnerable.zip").read_bytes()),
     )
     run, _ = create_run(user, project.id, snapshot.id, "retry-" + uuid.uuid4().hex)
-    job = run.jobs.get()
+    job = run.jobs.get(scanner="semgrep")
     assert job.max_attempts == 2
     runner("start")
     first = wait(lambda: job.attempts.filter(attempt_number=1).first())

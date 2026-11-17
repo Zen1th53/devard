@@ -64,7 +64,11 @@ def main():
     ):
         raise SystemExit("Use HTTPS for remote control plane")
     profile = json.loads(args.profile.read_text())
-    preflight(profile)
+    profiles = {"semgrep": profile, **profile.get("additional_scanners", {})}
+    if set(profiles) - {"semgrep", "gitleaks"}:
+        raise SystemExit("Unsupported scanner allowlist")
+    for allowed in profiles.values():
+        preflight(allowed)
     args.workspace.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (args.workspace / ".runner.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -74,11 +78,11 @@ def main():
         api = API(args.api, os.environ["APPSEC_RUNNER_TOKEN"])
         while True:
             runtime.reap()
-            job = api.call("lease", {"runner_id": args.runner_id})
+            job = api.call("lease", {"runner_id": args.runner_id, "scanners": list(profiles)})
             if job:
                 attempt_api = API(args.api, job["capability"], job["attempt_id"])
                 if any(
-                    job["profile"].get(k) != profile.get(k)
+                    job["profile"].get(k) != profiles.get(job.get("scanner", "semgrep"), {}).get(k)
                     for k in ("image", "rules_sha256", "scanner_version", "platform")
                 ):
                     attempt_api.call("finalize", {"outcome": "failed", "exit_code": None})

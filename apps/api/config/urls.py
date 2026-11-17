@@ -2,6 +2,10 @@ from core import events, health, oidc, project_views, runner_views, views
 from django.urls import path
 
 urlpatterns = [
+    path(
+        "api/v1/internal/runner/attempts/<uuid:id>/redaction-key",
+        runner_views.RedactionKey.as_view(),
+    ),
     path("api/v1/groups/<uuid:group_id>/members", project_views.GroupMembers.as_view()),
     path(
         "api/v1/groups/<uuid:group_id>/members/<int:membership_id>",

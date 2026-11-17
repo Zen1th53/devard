@@ -10,9 +10,10 @@ test('real retry history shows expired generation and successful replacement',as
  await login(page,'developer',config.APPSEC_DEMO_PASSWORD);
  await page.goto('/scan-runs/'+evidence.run_id);
  await expect(page.getByRole('status')).toHaveText('Завершено');
- await expect(page.locator('.attempt-card')).toHaveCount(2);
+ const semgrep=page.locator('.job-card').filter({has:page.getByRole('heading',{name:'semgrep',exact:true})});
+ await expect(semgrep.locator('.attempt-card')).toHaveCount(2);
  for(const id of evidence.attempts)await expect(page.getByText(id,{exact:true})).toBeVisible();
- await expect(page.getByRole('heading',{name:'Попытка 1',exact:true})).toBeVisible();
+ await expect(semgrep.getByRole('heading',{name:'Попытка 1',exact:true})).toBeVisible();
  await expect(page.getByText('lease_expired',{exact:true})).toBeVisible();
  await expect(page.locator('.finding-links a')).toHaveCount(1);
  await page.setViewportSize({width:390,height:844});

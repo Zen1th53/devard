@@ -12,7 +12,7 @@ test('ZIP → run state in UI, viewer access, and optional real Semgrep finding'
  await page.getByRole('button',{name:'Загрузить ZIP',exact:true}).click();
  await expect(page.getByText(/Архив проверен/)).toBeVisible();
  const responsePromise=page.waitForResponse(r=>r.url().endsWith('/scan-runs')&&r.request().method()==='POST');
- await page.getByRole('button',{name:'Запустить Semgrep'}).click();
+ await page.getByRole('button',{name:'Запустить анализ'}).click();
  const run=await (await responsePromise).json();
  const runRow=page.getByTestId('run-'+run.id);
  if(process.env.APPSEC_REAL_E2E==='1'){

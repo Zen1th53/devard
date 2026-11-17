@@ -82,7 +82,8 @@
     },
     "scanner": {
       "enum": [
-        "semgrep"
+        "semgrep",
+        "gitleaks"
       ]
     },
     "attempt_number": {

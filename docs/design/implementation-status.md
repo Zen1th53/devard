@@ -59,3 +59,10 @@ run aggregation, bounded lost-lease retry и полная история attempt
 Live plan остаётся Semgrep-only. Проверки: 40 PostgreSQL integration + 23 unit +
 6 web tests; 6 real browser scenarios, natural-expiry retry, Temporal replay,
 S3 hash verification. Это не приёмка Gitleaks/SCA/gate или полного MVP.
+
+Gitleaks (ADR 0007) подключён вторым реальным обязательным job в локальном
+профиле. Redacted reports/evidence и project HMAC; original source ZIP не меняется.
+Syft/Grype, GitLab и gate остаются planned.
+
+Gitleaks validation: 45 integration / 32 unit / 6 web tests; 7 real browser
+scenarios, two-engine positive/negative, lost-lease retry и Temporal replay.

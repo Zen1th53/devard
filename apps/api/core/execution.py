@@ -50,7 +50,7 @@ def event(run, status, coverage=None):
     OutboxEvent.objects.create(run=run, kind="run.state", payload={"status": status})
 
 
-def lease(runner_id):
+def lease(runner_id, scanners=("semgrep",)):
     reap_expired()
     with transaction.atomic():
         run = (
@@ -58,7 +58,7 @@ def lease(runner_id):
             .filter(
                 status__in=["queued", "running", "processing"],
                 jobs__status="queued",
-                jobs__scanner="semgrep",
+                jobs__scanner__in=scanners,
             )
             .order_by("created_at")
             .first()
@@ -67,7 +67,7 @@ def lease(runner_id):
             return None
         job = (
             ScannerJob.objects.select_for_update()
-            .filter(run=run, scanner="semgrep", status="queued")
+            .filter(run=run, scanner__in=scanners, status="queued")
             .order_by("created_at", "id")
             .first()
         )
@@ -164,6 +164,20 @@ def store_report(attempt_id, content):
     with transaction.atomic():
         attempt, run = locked_attempt(attempt_id)
         check_live(attempt, run)
+        if attempt.job.scanner == "gitleaks":
+            from scanners.adapters.gitleaks.parser import parse as parse_secrets
+
+            from .secret_keys import project_key
+
+            try:
+                parse_secrets(
+                    content,
+                    run.snapshot.manifest,
+                    attempt.job.profile["scanner_version"],
+                    project_key(run.project_id)["key_id"],
+                )
+            except ValueError:
+                raise ValidationError("Expected a valid redacted Gitleaks report") from None
         attempt.status = "collecting"
         attempt.save(update_fields=["status"])
         digest = hashlib.sha256(content).hexdigest()
@@ -221,16 +235,34 @@ def finalize(attempt_id, payload):
         if outcome == "completed":
             event(run, "processing")
             try:
-                if not artifact or payload["exit_code"] not in (0, 1):
+                valid_exit_codes = (0, 10) if attempt.job.scanner == "gitleaks" else (0, 1)
+                if not artifact or payload["exit_code"] not in valid_exit_codes:
                     raise ParseError("execution_error")
                 report = read_bytes(artifact.object_key, MAX_REPORT)
                 if hashlib.sha256(report).hexdigest() != artifact.sha256:
                     raise ParseError("report_hash")
-                parsed, coverage = parse(
-                    report, sources_for(run.snapshot), attempt.job.profile["scanner_version"]
-                )
+                if attempt.job.scanner == "semgrep":
+                    parsed, coverage = parse(
+                        report, sources_for(run.snapshot), attempt.job.profile["scanner_version"]
+                    )
+                elif attempt.job.scanner == "gitleaks":
+                    from scanners.adapters.gitleaks.parser import parse as parse_secrets
+
+                    from .secret_keys import project_key
+
+                    parsed, coverage = parse_secrets(
+                        report,
+                        run.snapshot.manifest,
+                        attempt.job.profile["scanner_version"],
+                        project_key(run.project_id)["key_id"],
+                    )
+                    if bool(parsed) != (payload["exit_code"] == 10):
+                        raise ParseError("exit_report_mismatch")
+                else:
+                    raise ParseError("unsupported_scanner")
             except (ParseError, OSError, ValueError, zipfile.BadZipFile):
                 outcome = "failed"
+                parsed, coverage = [], "error"
                 diagnostic = "report_validation_failed"
         Project.objects.select_for_update().get(id=run.project_id)
         identities = Counter((x["rule_id"], x["path"], x["context_sha256"]) for x in parsed)
@@ -252,6 +284,9 @@ def finalize(attempt_id, payload):
                     path=item["path"],
                     severity=item["severity"],
                     fingerprint=fingerprint,
+                    fingerprint_version="secret-hmac-v1"
+                    if attempt.job.scanner == "gitleaks"
+                    else "sast-v1",
                     ambiguous=ambiguous,
                 )
             else:
@@ -266,12 +301,17 @@ def finalize(attempt_id, payload):
                     for k in ("path", "start_line", "end_line", "rule_id", "context_sha256")
                 },
                 provenance={
-                    "scanner": "semgrep",
-                    "engine": "OSS",
+                    "scanner": attempt.job.scanner,
+                    "engine": "Gitleaks" if attempt.job.scanner == "gitleaks" else "OSS",
                     "scanner_version": attempt.job.profile["scanner_version"],
                     "image": attempt.job.profile["image"],
                     "rules_sha256": attempt.job.profile["rules_sha256"],
-                    "parser_version": PARSER_VERSION,
+                    "parser_version": attempt.job.profile.get("parser_version", PARSER_VERSION),
+                    **(
+                        {"redacted": "true", "key_id": project_key(run.project_id)["key_id"]}
+                        if attempt.job.scanner == "gitleaks"
+                        else {}
+                    ),
                     "archive_sha256": run.snapshot.archive_sha256,
                     "report_sha256": artifact.sha256,
                     "run_id": str(run.id),

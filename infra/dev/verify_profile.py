@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from services.runner.runtime import command, preflight  # noqa: E402
 
 parser = argparse.ArgumentParser()
+parser.add_argument("--scanner", choices=["semgrep", "gitleaks"], default="semgrep")
 parser.add_argument("--image", required=True, help="Already-pulled image@sha256:digest")
 parser.add_argument("--platform", required=True, choices=["linux/amd64", "linux/arm64"])
 parser.add_argument("--output", type=Path, required=True)
@@ -24,7 +25,14 @@ profile = {
     "platform": args.platform,
     "license_reviewed": True,
     "rules_sha256": hashlib.sha256(
-        (ROOT / "scanners/adapters/semgrep/rules.yaml").read_bytes()
+        (
+            ROOT
+            / (
+                "scanners/adapters/gitleaks/gitleaks.toml"
+                if args.scanner == "gitleaks"
+                else "scanners/adapters/semgrep/rules.yaml"
+            )
+        ).read_bytes()
     ).hexdigest(),
 }
 preflight(profile)
@@ -51,14 +59,16 @@ version = (
             "--env=SEMGREP_ENABLE_VERSION_CHECK=0",
             "--env=SEMGREP_SEND_METRICS=off",
             "--workdir=/tmp",
-            "--entrypoint=semgrep",
+            "--entrypoint=" + args.scanner,
             args.image,
-            "--version",
+            "version" if args.scanner == "gitleaks" else "--version",
         ]
     )
     .decode()
     .strip()
 )
+if args.scanner == "gitleaks":
+    version = version.removeprefix("v")
 if not re.fullmatch(r"\d+\.\d+\.\d+", version):
     raise SystemExit("Unexpected engine version output")
 profile["scanner_version"] = version

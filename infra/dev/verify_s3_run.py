@@ -19,12 +19,15 @@ from core.storage import MAX_REPORT, MAX_SOURCE, S3Storage  # noqa: E402
 
 run_id = json.loads((ROOT / ".local/evidence/run.json").read_text())["id"]
 run = ScanRun.objects.get(id=run_id)
-artifact = Artifact.objects.get(attempt__job__run=run)
+artifacts = list(Artifact.objects.filter(attempt__job__run=run).select_related("attempt"))
+assert {a.attempt.job_id for a in artifacts if a.attempt.status == "succeeded"} == set(
+    run.jobs.values_list("id", flat=True)
+)
 assert run.status == "completed"
 backend = S3Storage()
 for key, expected, limit in [
     (run.snapshot.object_key, run.snapshot.archive_sha256, MAX_SOURCE),
-    (artifact.object_key, artifact.sha256, MAX_REPORT),
+    *[(artifact.object_key, artifact.sha256, MAX_REPORT) for artifact in artifacts],
 ]:
     assert not (ROOT / ".local/artifacts" / key).exists(), (
         "New run unexpectedly used local fallback"
@@ -39,7 +42,7 @@ for key, expected, limit in [
         {
             "run_id": str(run.id),
             "snapshot_id": str(run.snapshot_id),
-            "artifact_id": str(artifact.id),
+            "artifact_ids": [str(artifact.id) for artifact in artifacts],
             "s3_hashes_match": True,
             "no_local_fallback": True,
             "bucket": backend.bucket,

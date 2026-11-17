@@ -23,7 +23,7 @@ test('pinned Juice Shop ZIP limits and real TypeScript SQL finding through UI',a
  await page.getByRole('button',{name:'Загрузить ZIP',exact:true}).click();
  await expect(page.getByText(/Архив проверен/)).toBeVisible({timeout:60000});
  const created=page.waitForResponse(r=>r.url().endsWith('/scan-runs')&&r.request().method()==='POST');
- await page.getByRole('button',{name:'Запустить Semgrep',exact:true}).click();
+ await page.getByRole('button',{name:'Запустить анализ',exact:true}).click();
  const run=await (await created).json();
  await page.getByRole('link',{name:run.id.slice(0,8),exact:true}).click();
  await expect(page.getByRole('status')).toHaveText(/Завершено|Неполное покрытие/,{timeout:330000});

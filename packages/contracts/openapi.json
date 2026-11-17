@@ -1365,6 +1365,45 @@
           }
         }
       }
+    },
+    "/internal/runner/attempts/{id}/redaction-key": {
+      "post": {
+        "operationId": "getRedactionKey",
+        "x-permission": "runner",
+        "security": [
+          {
+            "runnerToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live Gitleaks attempt only; project fingerprint key; Cache-Control no-store"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Idempotency/fencing conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {

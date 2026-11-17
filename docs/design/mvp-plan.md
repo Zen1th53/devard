@@ -91,3 +91,15 @@ SSE и Semgrep). Natural lease expiry → attempt #2 → one accepted real findi
 Temporal worker/server restart + history replay/redelivery и S3 hashes прошли.
 Multi-scanner aggregation проверена на seed states только как business-logic tests;
 второй настоящий scanner ещё не подключён. Independent integrated review впереди.
+
+## Gitleaks
+
+Configured live plan: Semgrep + Gitleaks. Real positive/negative synthetic-secret
+runs, masking before report upload/storage, project HMAC identity, safe download
+and Viewer denial проверены. Source ZIP сохраняется исходным, не маскируется.
+ADR 0007; следующие adapters — Syft/Grype, затем triage/gate и GitLab.
+
+Проверки Gitleaks-блока: 45 PostgreSQL integration, 32 unit, 6 web tests;
+7 real browser scenarios. Two-scanner positive/negative run, natural lease retry,
+Temporal restart/replay и S3 verification прошли. Независимая приёмка полного MVP
+ещё не выполнена.

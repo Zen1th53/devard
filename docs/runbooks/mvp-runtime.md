@@ -127,3 +127,35 @@ requires local Temporal/reaper and temporarily affects other queued work. It the
 restarts the service and checks exactly one accepted real Semgrep result across
 two attempts and old-generation finalize=409. Runner service bounds shutdown at
 10 seconds; deployment through resume_vm.py installs the updated service unit.
+
+## Gitleaks setup and acceptance
+
+Gitleaks is configured locally with a separate verified profile plus a runner
+allowlist bundle. `APPSEC_GITLEAKS_PROFILE` enables the required second job for NEW
+runs. `APPSEC_SECRETS_HMAC_KEY` is a persistent private value in .local/dev-env.json;
+never print/copy it to the VM. Rotation changes finding identity. Only project-
+scoped derived keys are delivered to a live Gitleaks runner capability in memory.
+
+On the approved Linux host, pull the pinned digest and execute verify_profile.py:
+
+```sh
+podman pull ghcr.io/gitleaks/gitleaks@sha256:6b2d52241f9d176fc59e6e3b026ea52c98f390070587d9475d6ee2bc64941815
+python3 /workspace/infra/dev/verify_profile.py --scanner gitleaks --image ghcr.io/gitleaks/gitleaks@sha256:6b2d52241f9d176fc59e6e3b026ea52c98f390070587d9475d6ee2bc64941815 --platform linux/arm64 --output /tmp/gitleaks-profile.json --license-reviewed
+```
+
+Copy the verified output to host .local/gitleaks-profile.json. Then on host:
+
+```sh
+.venv/bin/python infra/dev/configure_gitleaks.py
+.venv/bin/python infra/dev/restart_control_plane.py
+# Wait for API readiness, then install the updated runner bundle:
+.venv/bin/python infra/dev/resume_vm.py
+.venv/bin/python tests/e2e/gitleaks_runtime.py
+APPSEC_GITLEAKS_E2E=1 pnpm --filter @appsec/web exec playwright test gitleaks.spec.ts
+```
+
+The test generates an invalid synthetic token, checks positive/negative scans,
+and inspects stored report bytes/evidence for leakage without printing the token.
+Do not use real credentials as test fixtures. Gitleaks reports/downloads are masked;
+uploaded source ZIP and SAST source-sensitive content are preserved, not sanitized.
+The mode is working-tree dir scan without nested archive/decoding/history coverage.

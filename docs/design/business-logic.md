@@ -51,6 +51,7 @@ sequenceDiagram
 | Local/S3 storage port, immutable keys | `apps/api/core/storage.py: LocalStorage/S3Storage/store` | `tests/unit/test_storage.py`, `infra/dev/verify_s3_run.py` |
 | Findings, details, guarded raw download | `apps/api/core/views.py: FindingList/FindingDetail/ArtifactDownload` | API tests; stage0 browser E2E |
 | Карточка запуска, jobs/attempts, диагностика и run-scoped findings | `apps/web/src/RunPage.tsx`, `api.ts`; `core/views.py: RunDetail/RunJobs` | `tests/e2e/run-details.spec.ts`, web API tests и jobs contract integration test |
+| Secrets redaction / HMAC / strict report parsing | `scanners/adapters/gitleaks/parser.py`, `core/secret_keys.py`, `runner_views.py: RedactionKey` | Gitleaks unit/integration + real runtime/browser tests |
 | Durable SSE replay и access/session recheck | `apps/api/core/events.py: read_batch/Events` | `tests/integration/test_events.py`, `tests/e2e/events.spec.ts` |
 
 ## Авторизация и управление доступом
@@ -90,8 +91,8 @@ HTTP views преобразуют запросы/ответы; изменяющ�
 
 ## Инварианты текущей версии
 
-- Один run → несколько ScannerJob → история JobAttempt. Сейчас live plan включает
-  только Semgrep; следующий adapter — Gitleaks. Lost lease до дедлайна допускает
+- Один run → несколько ScannerJob → история JobAttempt. Configured live plan включает
+  Semgrep и Gitleaks; следующие adapters — Syft/Grype. Lost lease до дедлайна допускает
   одну новую попытку, ошибки parser/scanner и hard timeout не повторяются.
 - `completed` означает завершение анализа, а не отсутствие уязвимостей или gate pass.
 - Fingerprint v1: project + rule + normalized path + normalized source context hash;
@@ -100,3 +101,5 @@ HTTP views преобразуют запросы/ответы; изменяющ�
 - Finalize повторяем только с тем же payload hash; expired/revoked callback не
   меняет результат. Heartbeat не продлевает hard deadline.
 - SSE передаёт статусы без source code; source-sensitive детали выдаются отдельно.
+
+Gitleaks flow и границы маскирования: [ADR 0007](../adr/0007-gitleaks.md).

@@ -59,12 +59,19 @@ time.sleep(1000)
 """
 
 
+COLLECT_SHELL = """gitleaks "$@" >/dev/null 2>&1; code=$?; printf '{"exit_code":%s}' "$code" > /output/exit-code.tmp; mv /output/exit-code.tmp /output/exit-code.json; sleep 1000"""
+
+
 def build_argv(job, workspace, owner):
+    scanner = job.get("scanner", "semgrep")
+    if scanner not in {"semgrep", "gitleaks"}:
+        raise RuntimeError("Unsupported scanner")
+    rules_name = "rules.toml" if scanner == "gitleaks" else "rules.yaml"
     remaining = int(datetime.fromisoformat(job["hard_deadline"]).timestamp() - time.time())
     if remaining < 1:
         raise RuntimeError("Expired job")
     name = "appsec-" + job["attempt_id"]
-    return [
+    base = [
         "run",
         "--detach",
         "--pull=never",
@@ -100,11 +107,36 @@ def build_argv(job, workspace, owner):
         "--volume",
         str(workspace / "input") + ":/input:ro,Z",
         "--volume",
-        str(workspace / "rules.yaml") + ":/rules.yaml:ro,Z",
+        str(workspace / rules_name) + ":/" + rules_name + ":ro,Z",
         "--workdir=/tmp",
         "--env=HOME=/tmp",
         "--env=SEMGREP_SEND_METRICS=off",
         "--env=SEMGREP_ENABLE_VERSION_CHECK=0",
+    ]
+    if scanner == "gitleaks":
+        return base + [
+            "--entrypoint=/bin/sh",
+            job["profile"]["image"],
+            "-c",
+            COLLECT_SHELL,
+            "appsec-collector",
+            "dir",
+            "/input",
+            "--config=/rules.toml",
+            "--no-banner",
+            "--no-color",
+            "--log-level=error",
+            "--report-format=json",
+            "--report-path=/output/report.json",
+            "--gitleaks-ignore-path=/dev/null",
+            "--ignore-gitleaks-allow",
+            "--max-archive-depth=0",
+            "--max-decode-depth=0",
+            "--max-target-megabytes=0",
+            "--timeout=240",
+            "--exit-code=10",
+        ]
+    return base + [
         "--entrypoint=python3",
         job["profile"]["image"],
         "-c",
@@ -138,6 +170,7 @@ def prepare(archive, workspace):
             with source.open(names[entry["path"]]) as src, target.open("xb") as dst:
                 shutil.copyfileobj(src, dst, length=65536)
             target.chmod(0o444)
+    return manifest
 
 
 class Runtime:
@@ -172,8 +205,9 @@ class Runtime:
             api.download("input", archive, 250 * 1024 * 1024)
             if hashlib.sha256(archive.read_bytes()).hexdigest() != job["archive_sha256"]:
                 raise RuntimeError("Input checksum mismatch")
-            prepare(archive, workspace)
-            rules = workspace / "rules.yaml"
+            manifest = prepare(archive, workspace)
+            is_secrets = job.get("scanner") == "gitleaks"
+            rules = workspace / ("rules.toml" if is_secrets else "rules.yaml")
             api.download("rules", rules, 1024 * 1024)
             if hashlib.sha256(rules.read_bytes()).hexdigest() != job["profile"]["rules_sha256"]:
                 raise RuntimeError("Rules checksum mismatch")
@@ -193,7 +227,9 @@ class Runtime:
                 try:
                     marker = json.loads(
                         command(
-                            [
+                            ["exec", name, "cat", "/output/exit-code.json"]
+                            if is_secrets
+                            else [
                                 "exec",
                                 name,
                                 "python3",
@@ -213,6 +249,25 @@ class Runtime:
                     return {"outcome": "timed_out", "exit_code": None}
                 self.reap()
                 time.sleep(2)
+            if is_secrets:
+                if scanner_exit not in (0, 10):
+                    return {"outcome": "failed", "exit_code": scanner_exit}
+                from scanners.adapters.gitleaks.parser import redact
+
+                raw = command(["exec", name, "cat", "/output/report.json"])
+                key = api.call("redaction-key", {})
+                safe = redact(
+                    raw,
+                    {entry["path"] for entry in manifest},
+                    key["key"],
+                    key["key_id"],
+                    job["profile"]["scanner_version"],
+                )
+                if bool(json.loads(safe)["findings"]) != (scanner_exit == 10):
+                    raise RuntimeError("Scanner exit/report mismatch")
+                del raw, key
+                api.report(safe)
+                return {"outcome": "completed", "exit_code": scanner_exit}
             output = workspace / "report.json"
             try:
                 command(["cp", name + ":/output/report.json", str(output)])

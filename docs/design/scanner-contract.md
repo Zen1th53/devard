@@ -16,3 +16,8 @@ Clean/findings определяются после валидного report и 
 Лимит report 20 MiB; paths должны находиться в manifest snapshot; end>=start.
 Не выдумывать CVE, trace, git SHA. Версия проверена в Linux; license_reviewed закреплён в operator profile.
 Правила/покрытие и real Juice Shop ограничения: [ADR 0005](../adr/0005-semgrep-js-ts.md).
+
+Второй adapter: Gitleaks dir v8.30.1. Strict redacted report envelope перед
+S3 storage, per-project HMAC, non-source evidence и capability-scoped key endpoint.
+222 pinned upstream MIT rules; live scanner allowlist передаётся в lease request.
+[ADR 0007](../adr/0007-gitleaks.md) описывает source/report privacy boundary.

@@ -19,7 +19,7 @@ from .models import (
     ScanRun,
     SourceSnapshot,
 )
-from .profile import active_profile
+from .profile import active_profile, gitleaks_profile
 from .storage import store
 
 
@@ -95,6 +95,7 @@ def create_run(user, project_id, snapshot_id, key):
         if snapshot is None:
             raise Http404
         profile = active_profile()
+        secrets_profile = gitleaks_profile() if profile else None
         if settings.ORCHESTRATION not in {"legacy", "temporal"}:
             raise ValidationError("Unknown orchestration backend")
         temporal = settings.ORCHESTRATION == "temporal" and bool(profile)
@@ -115,6 +116,14 @@ def create_run(user, project_id, snapshot_id, key):
             max_attempts=2,
             status="blocked" if temporal or not profile else "queued",
         )
+        if secrets_profile:
+            ScannerJob.objects.create(
+                run=run,
+                scanner="gitleaks",
+                profile=secrets_profile,
+                max_attempts=2,
+                status="blocked" if temporal else "queued",
+            )
         OutboxEvent.objects.create(run=run, kind="run.created", payload={"status": run.status})
         AuditEvent.objects.create(
             project=project, actor=user, action="run.created", resource_id=run.id
