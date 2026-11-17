@@ -13,7 +13,7 @@
 │   │   └── core/
 │   │       ├── models.py            # БД: domain entities, constraints
 │   │       ├── services.py          # upload snapshot / create run
-│   │       ├── execution.py         # lease / finalize / cancel / expiry
+│   │       ├── execution.py         # lease / finalize / aggregation / cancel / retry
 │   │       ├── project_services.py  # namespace и membership mutations
 │   │       ├── authorization.py     # роли, inheritance, scope, permissions
 │   │       ├── authentication.py    # session auth policy

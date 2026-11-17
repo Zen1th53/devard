@@ -90,7 +90,9 @@ HTTP views преобразуют запросы/ответы; изменяющ�
 
 ## Инварианты текущей версии
 
-- Один run → один ScannerJob → один JobAttempt; автоматических retries нет.
+- Один run → несколько ScannerJob → история JobAttempt. Сейчас live plan включает
+  только Semgrep; следующий adapter — Gitleaks. Lost lease до дедлайна допускает
+  одну новую попытку, ошибки parser/scanner и hard timeout не повторяются.
 - `completed` означает завершение анализа, а не отсутствие уязвимостей или gate pass.
 - Fingerprint v1: project + rule + normalized path + normalized source context hash;
   строка не входит. Неоднозначные совпадения не объединяются автоматически.

@@ -108,3 +108,22 @@ Both original and repacked archives stay in .local/juice-shop. The original ZIP 
 expected to fail ratio validation. The repacked archive is ~32 MiB unpacked and
 passes validation, but scanner syntax errors in challenge fragments mean partial
 coverage. Do not exclude files or claim a clean full scan to hide these errors.
+
+## Bounded retry and attempt history
+
+Apply migration 0008 before restarting API/orchestrator. Existing jobs preserve
+budget=1; new jobs have budget=2. Job history and each generation's sanitized
+diagnostic appear on the scan page. Retries are only for lost lease before hard
+deadline, never scanner/parser error. No additional scanner is enabled by migration.
+
+Serial opt-in real pause/expiry/restart verification:
+
+```sh
+.venv/bin/python tests/e2e/retry_recovery.py
+```
+
+The check pauses the shared VM runner for natural 60-second lease expiry; it
+requires local Temporal/reaper and temporarily affects other queued work. It then
+restarts the service and checks exactly one accepted real Semgrep result across
+two attempts and old-generation finalize=409. Runner service bounds shutdown at
+10 seconds; deployment through resume_vm.py installs the updated service unit.

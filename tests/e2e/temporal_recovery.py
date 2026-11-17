@@ -89,7 +89,14 @@ try:
     wait(
         lambda: (
             subprocess.run(
-                [str(ROOT / ".local/temporal/temporal"), "operator", "cluster", "health"],
+                [
+                    str(ROOT / ".local/temporal/temporal"),
+                    "--address",
+                    "127.0.0.1:7233",
+                    "operator",
+                    "cluster",
+                    "health",
+                ],
                 capture_output=True,
             ).returncode
             == 0
@@ -107,23 +114,32 @@ finally:
 
 for current in (run, pending):
     wait(lambda: status(current) == "completed", timeout=180)
-    assert current.scannerjob.jobattempt is not None
+    assert current.jobs.count() == 1
+    assert current.jobs.get().attempts.count() == 1
     assert Observation.objects.filter(attempt__job__run=current).count() == 1
 
     def workflow_done():
-        value = json.loads(
-            subprocess.check_output(
+        try:
+            response = subprocess.run(
                 [
                     str(ROOT / ".local/temporal/temporal"),
+                    "--address",
+                    "127.0.0.1:7233",
                     "workflow",
                     "describe",
                     "--workflow-id",
                     f"scan-{current.id}",
                     "--output",
                     "json",
-                ]
+                ],
+                capture_output=True,
+                timeout=15,
             )
-        )
+        except subprocess.TimeoutExpired:
+            return False
+        if response.returncode:
+            return False
+        value = json.loads(response.stdout)
         return value["workflowExecutionInfo"]["status"] == "WORKFLOW_EXECUTION_STATUS_COMPLETED"
 
     wait(workflow_done)

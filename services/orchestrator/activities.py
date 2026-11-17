@@ -14,9 +14,7 @@ def advance_scan(run_id: str) -> str:
         with transaction.atomic():
             run = ScanRun.objects.select_for_update().get(id=run_id, orchestration="temporal")
             if run.status == "preparing":
-                job = ScannerJob.objects.select_for_update().get(run=run)
-                job.status = "queued"
-                job.save(update_fields=["status"])
+                ScannerJob.objects.filter(run=run, status="blocked").update(status="queued")
                 event(run, "queued")
             return run.status
     finally:

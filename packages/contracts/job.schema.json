@@ -58,6 +58,16 @@
         },
         "parser_version": {
           "type": "string"
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rule_count": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [
@@ -69,6 +79,16 @@
         "license_reviewed",
         "parser_version"
       ]
+    },
+    "scanner": {
+      "enum": [
+        "semgrep"
+      ]
+    },
+    "attempt_number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2
     }
   },
   "required": [
@@ -79,7 +99,9 @@
     "capability",
     "hard_deadline",
     "archive_sha256",
-    "profile"
+    "profile",
+    "scanner",
+    "attempt_number"
   ],
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "job"

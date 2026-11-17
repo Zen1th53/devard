@@ -53,3 +53,9 @@ MARSHAL не запускался; исходное ТЗ и служебные �
 
 JS/TS расширение (ADR 0005): four-rule Semgrep profile, parser v2 и frozen profile
 в UI; real Juice Shop ZIP→scan→SQL finding passed с явным partial coverage.
+
+Multi-job foundation (ADR 0006): migration 0008, per-job profiles/coverage/budget,
+run aggregation, bounded lost-lease retry и полная история attempts в UI.
+Live plan остаётся Semgrep-only. Проверки: 40 PostgreSQL integration + 23 unit +
+6 web tests; 6 real browser scenarios, natural-expiry retry, Temporal replay,
+S3 hash verification. Это не приёмка Gitleaks/SCA/gate или полного MVP.

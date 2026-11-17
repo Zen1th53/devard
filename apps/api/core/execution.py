@@ -34,6 +34,7 @@ from .models import (
 from .services import Conflict, authorize
 from .storage import MAX_REPORT, MAX_SOURCE, read_bytes, seekable, store
 
+ACTIVE_ATTEMPTS = {"leased", "running", "collecting"}
 TERMINAL = {"completed", "partial", "failed", "cancelled", "timed_out"}
 
 
@@ -53,15 +54,24 @@ def lease(runner_id):
     reap_expired()
     with transaction.atomic():
         run = (
-            ScanRun.objects.select_for_update(skip_locked=True)
-            .filter(status="queued")
+            ScanRun.objects.select_for_update(skip_locked=True, of=("self",))
+            .filter(
+                status__in=["queued", "running", "processing"],
+                jobs__status="queued",
+                jobs__scanner="semgrep",
+            )
             .order_by("created_at")
             .first()
         )
         if run is None:
             return None
-        job = ScannerJob.objects.select_for_update().get(run=run)
-        if job.status != "queued" or JobAttempt.objects.filter(job=job).exists():
+        job = (
+            ScannerJob.objects.select_for_update()
+            .filter(run=run, scanner="semgrep", status="queued")
+            .order_by("created_at", "id")
+            .first()
+        )
+        if job is None or job.attempts.count() >= job.max_attempts:
             return None
         job.fencing_token += 1
         job.status = "running"
@@ -69,6 +79,7 @@ def lease(runner_id):
         now = timezone.now()
         attempt = JobAttempt.objects.create(
             job=job,
+            attempt_number=job.attempts.count() + 1,
             runner_id=runner_id,
             fencing_token=job.fencing_token,
             lease_expires_at=now + timedelta(seconds=60),
@@ -87,7 +98,9 @@ def lease(runner_id):
             "capability": token,
             "hard_deadline": attempt.hard_deadline.isoformat(),
             "archive_sha256": run.snapshot.archive_sha256,
-            "profile": run.profile,
+            "profile": job.profile,
+            "scanner": job.scanner,
+            "attempt_number": attempt.attempt_number,
         }
 
 
@@ -103,6 +116,8 @@ def check_live(attempt, run):
     now = timezone.now()
     if (
         run.status in TERMINAL
+        or attempt.status not in ACTIVE_ATTEMPTS
+        or attempt.job.status != "running"
         or attempt.lease_expires_at <= now
         or attempt.hard_deadline <= now
         or attempt.fencing_token != attempt.job.fencing_token
@@ -212,7 +227,7 @@ def finalize(attempt_id, payload):
                 if hashlib.sha256(report).hexdigest() != artifact.sha256:
                     raise ParseError("report_hash")
                 parsed, coverage = parse(
-                    report, sources_for(run.snapshot), run.profile["scanner_version"]
+                    report, sources_for(run.snapshot), attempt.job.profile["scanner_version"]
                 )
             except (ParseError, OSError, ValueError, zipfile.BadZipFile):
                 outcome = "failed"
@@ -253,9 +268,9 @@ def finalize(attempt_id, payload):
                 provenance={
                     "scanner": "semgrep",
                     "engine": "OSS",
-                    "scanner_version": run.profile["scanner_version"],
-                    "image": run.profile["image"],
-                    "rules_sha256": run.profile["rules_sha256"],
+                    "scanner_version": attempt.job.profile["scanner_version"],
+                    "image": attempt.job.profile["image"],
+                    "rules_sha256": attempt.job.profile["rules_sha256"],
                     "parser_version": PARSER_VERSION,
                     "archive_sha256": run.snapshot.archive_sha256,
                     "report_sha256": artifact.sha256,
@@ -269,12 +284,6 @@ def finalize(attempt_id, payload):
                 finding=finding, observation=observation, snapshot=run.snapshot
             )
             Evidence.objects.create(observation=observation, snippet=item["snippet"])
-        status = (
-            ("completed" if coverage == "complete" else "partial")
-            if outcome == "completed"
-            else outcome
-        )
-        event(run, status, coverage)
         attempt.status = "succeeded" if outcome == "completed" else outcome
         attempt.finalize_sha256 = digest
         attempt.exit_code = payload["exit_code"]
@@ -290,29 +299,81 @@ def finalize(attempt_id, payload):
             ]
         )
         attempt.job.status = attempt.status
-        attempt.job.save(update_fields=["status"])
+        attempt.job.coverage = coverage
+        attempt.job.save(update_fields=["status", "coverage"])
+        aggregate_run(run)
         return {"status": run.status, "run_id": str(run.id)}
+
+
+def aggregate_run(run):
+    """Caller holds run row lock. Never finalize while another job is unfinished."""
+    if run.status in TERMINAL:
+        return
+    jobs = list(ScannerJob.objects.filter(run=run))
+    if any(job.status in {"blocked", "queued", "running", "collecting"} for job in jobs):
+        status, coverage = ("running" if run.started_at else "queued"), "unknown"
+    else:
+        required = [job for job in jobs if job.required]
+        if not required or any(job.status == "failed" for job in required):
+            status, coverage = "failed", "error"
+        elif any(job.status == "timed_out" for job in required):
+            status, coverage = "timed_out", "error"
+        elif any(job.status == "cancelled" for job in required):
+            status, coverage = "cancelled", "partial"
+        elif all(job.status == "succeeded" and job.coverage == "complete" for job in jobs):
+            status, coverage = "completed", "complete"
+        else:
+            status = "partial"
+            coverage = (
+                "unsupported"
+                if all(job.status == "succeeded" and job.coverage == "unsupported" for job in jobs)
+                else "partial"
+            )
+    if (run.status, run.coverage) != (status, coverage):
+        event(run, status, coverage)
 
 
 def reap_expired():
     now = timezone.now()
     ids = (
-        JobAttempt.objects.filter(Q(lease_expires_at__lte=now) | Q(hard_deadline__lte=now))
+        JobAttempt.objects.filter(
+            Q(lease_expires_at__lte=now) | Q(hard_deadline__lte=now),
+            status__in=ACTIVE_ATTEMPTS,
+        )
         .exclude(job__run__status__in=TERMINAL)
         .values_list("id", flat=True)
     )
     for attempt_id in list(ids):
         with transaction.atomic():
             attempt, run = locked_attempt(attempt_id)
-            if run.status not in TERMINAL and (
-                attempt.lease_expires_at <= now or attempt.hard_deadline <= now
+            if (
+                run.status in TERMINAL
+                or attempt.status not in ACTIVE_ATTEMPTS
+                or attempt.fencing_token != attempt.job.fencing_token
             ):
-                event(run, "timed_out", "error")
-                attempt.status = "timed_out"
-                attempt.finished_at = timezone.now()
-                attempt.save(update_fields=["status", "finished_at"])
-                attempt.job.status = "timed_out"
-                attempt.job.save(update_fields=["status"])
+                continue
+            if attempt.lease_expires_at > now and attempt.hard_deadline > now:
+                continue
+            # Only lost lease before hard deadline is retryable. Scanner/parser failure
+            # and hard runtime timeout are terminal for this job.
+            retry = (
+                attempt.hard_deadline > now and attempt.attempt_number < attempt.job.max_attempts
+            )
+            attempt.status = "timed_out"
+            attempt.diagnostic_code = (
+                "lease_expired" if attempt.hard_deadline > now else "hard_deadline"
+            )
+            attempt.finished_at = timezone.now()
+            attempt.save(update_fields=["status", "diagnostic_code", "finished_at"])
+            attempt.job.status = "queued" if retry else "timed_out"
+            attempt.job.coverage = "unknown" if retry else "error"
+            attempt.job.save(update_fields=["status", "coverage"])
+            OutboxEvent.objects.create(
+                run=run,
+                kind="job.retry" if retry else "job.expired",
+                payload={"job_id": str(attempt.job_id), "status": attempt.job.status},
+            )
+            aggregate_run(run)
 
 
 def cancel(user, run_id):
@@ -321,8 +382,10 @@ def cancel(user, run_id):
         authorize(user, run.project_id, "scan:run:static")
         if run.status not in TERMINAL:
             event(run, "cancelled", "partial")
-            ScannerJob.objects.filter(run=run).update(status="cancelled")
-            JobAttempt.objects.filter(job__run=run).update(
+            ScannerJob.objects.filter(run=run).exclude(
+                status__in=["succeeded", "failed", "timed_out", "cancelled"]
+            ).update(status="cancelled", coverage="partial")
+            JobAttempt.objects.filter(job__run=run, status__in=ACTIVE_ATTEMPTS).update(
                 status="cancelled", finished_at=timezone.now()
             )
             AuditEvent.objects.create(

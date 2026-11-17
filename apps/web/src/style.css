@@ -6,3 +6,4 @@ select{width:100%;border:1px solid #c9d2de;border-radius:6px;padding:11px;font:i
 @media(max-width:650px){.member-table table{table-layout:fixed}.member-table td,.member-table th{padding:12px 8px;overflow-wrap:anywhere}.member-table button{padding:8px 5px;width:100%;font-size:12px}}
 
 h2{overflow-wrap:anywhere}
+.attempt-card{border-left:3px solid #d5e2ec;padding:4px 0 4px 18px;margin:18px 0}.attempt-card h4{margin:8px 0}

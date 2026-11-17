@@ -55,6 +55,8 @@ def job(settings, tmp_path):
 
     snapshot = upload_snapshot(user, project.id, SimpleUploadedFile("source.zip", data.getvalue()))
     run, _ = create_run(user, project.id, snapshot.id, "test")
+    # Legacy no-retry regressions explicitly exercise a budget of one.
+    run.jobs.update(max_attempts=1)
     leased = execution.lease("runner-a")
     assert leased["run_id"] == str(run.id)
     return run, leased, user, viewer
@@ -112,6 +114,7 @@ def test_cancel_revokes_callbacks(job):
 
 def test_parser_failure_does_not_become_clean(job):
     run, leased, *_ = job
+    run.jobs.update(max_attempts=2)
     execution.store_report(leased["attempt_id"], b"{}")
     assert (
         execution.finalize(leased["attempt_id"], {"exit_code": 0, "outcome": "completed"})["status"]
@@ -120,6 +123,7 @@ def test_parser_failure_does_not_become_clean(job):
     run.refresh_from_db()
     assert run.coverage == "error"
     assert Finding.objects.count() == 0
+    assert execution.lease("retry-runner") is None
 
 
 def test_wrong_capability_and_runner_token(job):
@@ -193,3 +197,153 @@ def test_jobs_response_matches_ui_contract_and_hides_capability(job):
     )
     assert b"capability" not in response.content
     assert b"runner_id" not in response.content
+
+
+def test_lost_lease_retries_once_and_revokes_old_callbacks(job):
+    run, first, _, _ = job
+    run.jobs.update(max_attempts=2)
+    execution.store_report(first["attempt_id"], report([result()]))
+    JobAttempt.objects.filter(id=first["attempt_id"]).update(
+        lease_expires_at=timezone.now() - timedelta(seconds=1)
+    )
+    execution.reap_expired()
+    execution.reap_expired()  # Old expired attempts must not requeue the new generation.
+    run.refresh_from_db()
+    assert run.status == "running"
+    second = execution.lease("runner-b")
+    assert second["attempt_number"] == 2
+    assert second["fencing_token"] > first["fencing_token"]
+    assert execution.lease("runner-c") is None
+    for callback in (
+        lambda: execution.heartbeat(first["attempt_id"]),
+        lambda: execution.store_report(first["attempt_id"], report()),
+        lambda: execution.finalize(first["attempt_id"], {"exit_code": 0, "outcome": "completed"}),
+    ):
+        with pytest.raises(Conflict):
+            callback()
+    execution.store_report(second["attempt_id"], report([result()]))
+    execution.finalize(second["attempt_id"], {"exit_code": 0, "outcome": "completed"})
+    assert Observation.objects.count() == 1
+    assert run.jobs.get().attempts.count() == 2
+    assert JobAttempt.objects.get(id=first["attempt_id"]).diagnostic_code == "lease_expired"
+    assert execution.lease("runner-c") is None
+
+
+def test_retry_budget_exhaustion_and_hard_deadline(job):
+    run, first, _, _ = job
+    run.jobs.update(max_attempts=2)
+    JobAttempt.objects.filter(id=first["attempt_id"]).update(
+        lease_expires_at=timezone.now() - timedelta(seconds=1)
+    )
+    second = execution.lease("runner-b")
+    JobAttempt.objects.filter(id=second["attempt_id"]).update(
+        lease_expires_at=timezone.now() - timedelta(seconds=1)
+    )
+    execution.reap_expired()
+    run.refresh_from_db()
+    assert run.status == "timed_out"
+    assert execution.lease("runner-c") is None
+    assert run.jobs.get().attempts.count() == 2
+
+
+def test_hard_deadline_is_not_retried(job):
+    run, first, _, _ = job
+    run.jobs.update(max_attempts=2)
+    JobAttempt.objects.filter(id=first["attempt_id"]).update(
+        hard_deadline=timezone.now() - timedelta(seconds=1)
+    )
+    execution.reap_expired()
+    assert execution.lease("runner-b") is None
+    assert run.jobs.get().attempts.count() == 1
+    assert JobAttempt.objects.get(id=first["attempt_id"]).diagnostic_code == "hard_deadline"
+
+
+@pytest.mark.parametrize(
+    "other_status,coverage,required,expected",
+    [
+        ("succeeded", "complete", True, ("completed", "complete")),
+        ("succeeded", "partial", True, ("partial", "partial")),
+        ("failed", "error", True, ("failed", "error")),
+        ("failed", "error", False, ("partial", "partial")),
+        ("timed_out", "error", True, ("timed_out", "error")),
+        ("succeeded", "unsupported", True, ("partial", "partial")),
+    ],
+)
+def test_run_waits_for_all_jobs_and_aggregates_required_coverage(
+    job, other_status, coverage, required, expected
+):
+    # Seeded secondary job tests aggregation only; this is not real Gitleaks evidence.
+    from core.models import ScannerJob
+    from django.db import transaction
+
+    run, leased, user, _ = job
+    other = ScannerJob.objects.create(
+        run=run, scanner="gitleaks", required=required, status="queued"
+    )
+    execution.store_report(leased["attempt_id"], report([result()]))
+    execution.finalize(leased["attempt_id"], {"exit_code": 0, "outcome": "completed"})
+    run.refresh_from_db()
+    assert run.status == "running"
+    assert run.finished_at is None
+    assert execution.lease("semgrep-only") is None
+    assert Observation.objects.count() == 1
+    other.status, other.coverage = other_status, coverage
+    other.save()
+    with transaction.atomic():
+        locked = type(run).objects.select_for_update().get(id=run.id)
+        execution.aggregate_run(locked)
+    run.refresh_from_db()
+    assert (run.status, run.coverage) == expected
+    assert run.finished_at is not None
+    client = APIClient()
+    client.force_authenticate(user)
+    assert len(client.get(f"/api/v1/scan-runs/{run.id}/jobs").data["results"]) == 2
+
+
+def test_cancel_preserves_terminal_attempt_history(job):
+    from core.models import ScannerJob
+
+    run, leased, user, _ = job
+    ScannerJob.objects.create(run=run, scanner="gitleaks", status="queued")
+    execution.store_report(leased["attempt_id"], report([result()]))
+    execution.finalize(leased["attempt_id"], {"exit_code": 0, "outcome": "completed"})
+    execution.cancel(user, run.id)
+    assert JobAttempt.objects.get(id=leased["attempt_id"]).status == "succeeded"
+    assert run.jobs.get(scanner="semgrep").status == "succeeded"
+    assert run.jobs.get(scanner="gitleaks").status == "cancelled"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_retry_leases_create_one_generation(job):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import connections
+
+    run, first, _, _ = job
+    run.jobs.update(max_attempts=2)
+    JobAttempt.objects.filter(id=first["attempt_id"]).update(
+        lease_expires_at=timezone.now() - timedelta(seconds=1)
+    )
+    execution.reap_expired()
+
+    def acquire(name):
+        try:
+            return execution.lease(name)
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(acquire, ["retry-a", "retry-b"]))
+    assert sum(value is not None for value in results) == 1
+    assert run.jobs.get().attempts.count() == 2
+    assert run.jobs.get().attempts.filter(status="leased").count() == 1
+
+
+def test_leased_job_matches_runner_contract(job):
+    from pathlib import Path
+
+    from jsonschema import Draft202012Validator, FormatChecker
+
+    _, leased, _, _ = job
+    schema = json.loads(Path("packages/contracts/job.schema.json").read_text())
+    Draft202012Validator(schema, format_checker=FormatChecker()).validate(leased)

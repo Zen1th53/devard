@@ -29,7 +29,7 @@
    Conditional PUT=412 и anonymous GET=403 проверены, local originals сохранены.
 2. Temporal single-scanner workflow/admission и outbox dispatcher реализованы;
    реальные worker/server restart, history replay, duplicate delivery проверены.
-   Runner identity/revocation и multi-job/retry остаются.
+   Multi-job/retry foundation реализован (ADR 0006); runner identity/revocation остаётся.
 3. GitLab exact SHA, approved instances/refs и credentials через secret_ref.
 4. Gitleaks, Syft→Grype, immutable versions/digests/feed provenance, real runs.
 5. Finding lifecycle/triage, SBOM UI, воспроизводимый exact-SHA security gate.
@@ -78,3 +78,16 @@ source suffix support, parser v2, frozen profile languages/rule count в Run UI.
 Реальный pinned Juice Shop: 8 observations, coverage partial, 12 syntax errors;
 исходные файлы не удалены и не изменены. SQL flows login.ts/search.ts обнаружены.
 Подробности/ограничения: [ADR 0005](../adr/0005-semgrep-js-ts.md).
+
+## Multi-job foundation
+
+FK jobs/attempts, per-job profile/coverage/required/budget, aggregate run status,
+один lost-lease retry у новых jobs, UI истории attempts выполнены. Live plan
+по-прежнему Semgrep-only: следующим подключается настоящий Gitleaks.
+
+Проверено на текущем блоке: 40 PostgreSQL integration tests, 23 unit и 6 web tests;
+6 real browser scenarios (Juice Shop, retry history/mobile, OIDC roles, Viewer,
+SSE и Semgrep). Natural lease expiry → attempt #2 → one accepted real finding,
+Temporal worker/server restart + history replay/redelivery и S3 hashes прошли.
+Multi-scanner aggregation проверена на seed states только как business-logic tests;
+второй настоящий scanner ещё не подключён. Independent integrated review впереди.

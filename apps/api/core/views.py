@@ -129,6 +129,16 @@ class RunInput(serializers.Serializer):
         return super().to_internal_value(data)
 
 
+def scanner_profile_metadata(profile):
+    return {
+        "id": profile.get("id", "unknown"),
+        "languages": profile.get("languages", []),
+        "rule_count": profile.get("rule_count"),
+        "scanner_version": profile.get("scanner_version"),
+        "rules_sha256": profile.get("rules_sha256"),
+    }
+
+
 def run_metadata(run):
     return {
         "id": run.id,
@@ -140,13 +150,7 @@ def run_metadata(run):
         "started_at": run.started_at,
         "finished_at": run.finished_at,
         "blocked_reason": "scanner_runtime_unverified" if run.status == "pending" else None,
-        "scanner_profile": {
-            "id": run.profile.get("id", "unknown"),
-            "languages": run.profile.get("languages", []),
-            "rule_count": run.profile.get("rule_count"),
-            "scanner_version": run.profile.get("scanner_version"),
-            "rules_sha256": run.profile.get("rules_sha256"),
-        },
+        "scanner_profile": scanner_profile_metadata(run.profile),
     }
 
 
@@ -306,24 +310,35 @@ class RunJobs(APIView):
         if run is None:
             raise Http404
         jobs = []
-        for job in ScannerJob.objects.filter(run=run):
-            attempt = getattr(job, "jobattempt", None)
+        for job in (
+            ScannerJob.objects.filter(run=run)
+            .prefetch_related("attempts")
+            .order_by("created_at", "id")
+        ):
+            attempts = [
+                {
+                    "id": attempt.id,
+                    "attempt_number": attempt.attempt_number,
+                    "status": attempt.status,
+                    "exit_code": attempt.exit_code,
+                    "diagnostic_code": attempt.diagnostic_code,
+                    "lease_expires_at": attempt.lease_expires_at,
+                    "hard_deadline": attempt.hard_deadline,
+                    "finished_at": attempt.finished_at,
+                }
+                for attempt in sorted(job.attempts.all(), key=lambda a: a.attempt_number)
+            ]
             jobs.append(
                 {
                     "id": job.id,
                     "scanner": job.scanner,
                     "status": job.status,
-                    "attempt": None
-                    if attempt is None
-                    else {
-                        "id": attempt.id,
-                        "status": attempt.status,
-                        "exit_code": attempt.exit_code,
-                        "diagnostic_code": attempt.diagnostic_code,
-                        "lease_expires_at": attempt.lease_expires_at,
-                        "hard_deadline": attempt.hard_deadline,
-                        "finished_at": attempt.finished_at,
-                    },
+                    "coverage": job.coverage,
+                    "required": job.required,
+                    "scanner_profile": scanner_profile_metadata(job.profile),
+                    "max_attempts": job.max_attempts,
+                    "attempt": attempts[-1] if attempts else None,
+                    "attempts": attempts,
                 }
             )
         return Response({"results": jobs})

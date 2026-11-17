@@ -19,7 +19,8 @@
       "processing",
       "cancelling",
       "failed",
-      "timed_out"
+      "timed_out",
+      "cancelled"
     ],
     "cancelling": [
       "cancelled",
@@ -30,7 +31,8 @@
       "partial",
       "failed",
       "cancelled",
-      "timed_out"
+      "timed_out",
+      "running"
     ],
     "completed": [],
     "partial": [],
@@ -61,5 +63,28 @@
     "failed": [],
     "cancelled": [],
     "timed_out": []
+  },
+  "job": {
+    "blocked": [
+      "queued",
+      "cancelled",
+      "failed"
+    ],
+    "queued": [
+      "running",
+      "cancelled",
+      "failed"
+    ],
+    "running": [
+      "queued",
+      "succeeded",
+      "failed",
+      "timed_out",
+      "cancelled"
+    ],
+    "succeeded": [],
+    "failed": [],
+    "timed_out": [],
+    "cancelled": []
   }
 }

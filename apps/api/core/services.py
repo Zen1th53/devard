@@ -110,7 +110,10 @@ def create_run(user, project_id, snapshot_id, key):
         )
         # Pending until a verified image/rules profile is configured; no fake progress.
         ScannerJob.objects.create(
-            run=run, status="blocked" if temporal or not profile else "queued"
+            run=run,
+            profile=profile or {},
+            max_attempts=2,
+            status="blocked" if temporal or not profile else "queued",
         )
         OutboxEvent.objects.create(run=run, kind="run.created", payload={"status": run.status})
         AuditEvent.objects.create(

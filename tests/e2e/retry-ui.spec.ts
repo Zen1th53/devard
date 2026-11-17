@@ -1,0 +1,21 @@
+import {test,expect} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import {login} from './auth';
+const root=path.resolve(process.cwd(),'../..');
+test('real retry history shows expired generation and successful replacement',async({page})=>{
+ test.skip(process.env.APPSEC_RETRY_E2E!=='1','Requires real retry_recovery.py evidence');
+ const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
+ const evidence=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/retry-recovery.json'),'utf8'));
+ await login(page,'developer',config.APPSEC_DEMO_PASSWORD);
+ await page.goto('/scan-runs/'+evidence.run_id);
+ await expect(page.getByRole('status')).toHaveText('Завершено');
+ await expect(page.locator('.attempt-card')).toHaveCount(2);
+ for(const id of evidence.attempts)await expect(page.getByText(id,{exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Попытка 1',exact:true})).toBeVisible();
+ await expect(page.getByText('lease_expired',{exact:true})).toBeVisible();
+ await expect(page.locator('.finding-links a')).toHaveCount(1);
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await page.screenshot({path:path.join(root,'.local/evidence/retry-ui-mobile.png'),fullPage:true});
+});

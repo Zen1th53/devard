@@ -8,8 +8,9 @@ clean только при complete и нуле observations. Unsupported не cl
 Gate в текущей реализации не существует; completed не означает gate pass.
 
 Lease атомарно выбирает queued job (row lock/skip locked), создаёт attempt и
-увеличивает fencing token. Heartbeat не продлевает hard_deadline. Один runner,
-одна попытка; expiry завершает timed_out без retry. Reaper при старте и периодически
+увеличивает fencing token. Heartbeat не продлевает hard_deadline. У новых jobs budget=2: lost lease до
+дедлайна допускает один повтор с новым attempt UUID/fence. Hard timeout и
+ошибки scanner/parser не повторяются; старые jobs мигрированы с budget=1. Reaper при старте и периодически
 сверяет labels и deadline, не доверяет живости runner процесса.
 
 Каждый callback проверяет runner identity, capability, job/attempt/fence и lease.
@@ -26,3 +27,5 @@ Expired/revoked attempt никогда не меняет результат. Can
 В Temporal mode новый verified run начинает preparing/blocked. Только
 advance_scan activity переводит его в queued; история workflow хранит UUID/status.
 Повторная activity не создаёт вторую задачу. Legacy mode сохранён явно.
+
+Агрегация нескольких jobs и правила required/optional: [ADR 0006](../adr/0006-jobs-attempts.md).

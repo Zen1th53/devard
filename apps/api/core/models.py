@@ -138,14 +138,28 @@ class ScanRun(Entity):
 
 
 class ScannerJob(Entity):
-    run = models.OneToOneField(ScanRun, on_delete=models.PROTECT)
+    run = models.ForeignKey(ScanRun, on_delete=models.PROTECT, related_name="jobs")
+    profile = models.JSONField(default=dict)
+    coverage = models.CharField(max_length=20, default="unknown")
+    required = models.BooleanField(default=True)
+    max_attempts = models.PositiveSmallIntegerField(default=1)
     scanner = models.CharField(max_length=40, default="semgrep")
     status = models.CharField(max_length=20, default="queued")
     fencing_token = models.PositiveBigIntegerField(default=0)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["run", "scanner"], name="run_scanner_unique"),
+            models.CheckConstraint(
+                condition=models.Q(max_attempts__gte=1, max_attempts__lte=2),
+                name="job_attempt_budget",
+            ),
+        ]
+
 
 class JobAttempt(Entity):
-    job = models.OneToOneField(ScannerJob, on_delete=models.PROTECT)
+    job = models.ForeignKey(ScannerJob, on_delete=models.PROTECT, related_name="attempts")
+    attempt_number = models.PositiveSmallIntegerField(default=1)
     runner_id = models.CharField(max_length=200)
     fencing_token = models.PositiveBigIntegerField()
     lease_expires_at = models.DateTimeField()
@@ -155,6 +169,16 @@ class JobAttempt(Entity):
     exit_code = models.IntegerField(null=True)
     diagnostic_code = models.CharField(max_length=100, blank=True)
     finished_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["job", "attempt_number"], name="job_attempt_number"),
+            models.UniqueConstraint(
+                fields=["job"],
+                condition=models.Q(status__in=["leased", "running", "collecting"]),
+                name="job_one_active_attempt",
+            ),
+        ]
 
 
 class OutboxEvent(Entity):

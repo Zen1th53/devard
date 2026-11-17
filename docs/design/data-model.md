@@ -21,8 +21,8 @@ erDiagram
   Project ||--o{ Membership : owns
   Project ||--o{ SourceSnapshot : owns
   SourceSnapshot ||--o{ ScanRun : owns
-  ScanRun ||--|| ScannerJob : owns
-  ScannerJob ||--o| JobAttempt : owns
+  ScanRun ||--o{ ScannerJob : owns
+  ScannerJob ||--o{ JobAttempt : owns
   JobAttempt ||--o{ Artifact : owns
   JobAttempt ||--o{ Observation : owns
   Artifact ||--o{ Observation : owns
@@ -39,7 +39,9 @@ Snapshot: archive_sha256, artifact key, immutable manifest, created_at.
 Run: snapshot, immutable profile/rules hash, orchestration (legacy/temporal),
 status, coverage, timestamps.
 Attempt: lease_expires_at, monotonic fencing_token, runner, hard_deadline,
-finalize_hash. Сейчас OneToOne(job): не более одной попытки на job, без attempt_number/retry.
+finalize_hash. attempt_number unique per job; не более одной active generation, budget 1..2.
+Job хранит собственный frozen profile, coverage, required и max_attempts.
+Новые jobs допускают один повтор lost lease; исторические остаются budget=1.
 Artifact: server-generated key, sha256, size, source_sensitive; media_type отдельным полем пока не хранится.
 Observation append-only: scanner/version/image digest/rules hash/parser version,
 run/job/attempt/snapshot/archive hash, rule/path/coordinates/severity, raw artifact.
@@ -57,5 +59,5 @@ project и canonical payload hash: тот же payload возвращает пр
 другой — 409. Индексы project/status/severity, run/job, finding/occurrence.
 Большие отчёты в storage, не base64 в БД. Metadata переживают удаление blob.
 
-Связи соответствуют `apps/api/core/models.py`, migrations 0001–0007.
+Связи соответствуют `apps/api/core/models.py`, migrations 0001–0008.
 [Архитектура и развитие](architecture.md) · [Бизнес-логика](business-logic.md).
