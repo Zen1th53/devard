@@ -14,6 +14,15 @@ test('real OIDC Owner creates group/project, grants and revokes Developer, Viewe
  await page.getByLabel('Название новой группы').fill('MVP group '+Date.now());
  await page.getByRole('button',{name:'Создать группу',exact:true}).click();
  await expect(page.getByLabel('Название новой группы')).toHaveValue('');
+ const groupPanel=page.locator('section').filter({has:page.getByRole('heading',{name:'Участники выбранной группы',exact:true})}).last();
+ await groupPanel.getByLabel('Пользователь организации').selectOption({label:'viewer'});
+ await groupPanel.getByLabel('Назначаемая роль').selectOption('developer');
+ await groupPanel.getByRole('button',{name:'Назначить роль',exact:true}).click();
+ const inherited=groupPanel.getByRole('row').filter({has:page.getByRole('cell',{name:'viewer',exact:true})});
+ await expect(inherited).toHaveCount(1);
+ await inherited.getByRole('button',{name:'Отозвать роль'}).click();
+ await expect(inherited).toHaveCount(0);
+
  const created=page.waitForResponse(r=>r.url().endsWith('/api/v1/projects')&&r.request().method()==='POST');
  await page.getByRole('button',{name:'Создать',exact:true}).click();
  const project=await (await created).json();

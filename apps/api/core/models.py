@@ -99,6 +99,16 @@ class GroupMembership(models.Model):
         ]
 
 
+class GroupAccessEvent(Entity):
+    group = models.ForeignKey(Group, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    subject = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="group_access_events"
+    )
+    role = models.CharField(max_length=32)
+    action = models.CharField(max_length=32)
+
+
 class SourceSnapshot(Entity):
     project = models.ForeignKey(Project, on_delete=models.PROTECT)
     archive_sha256 = models.CharField(max_length=64)

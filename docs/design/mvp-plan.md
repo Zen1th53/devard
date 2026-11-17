@@ -31,9 +31,12 @@
 6. GitLab gate template/enforcement для подтверждённой версии/редакции; final E2E
    и независимая проверка текущей интегрированной ревизии.
 
-Group membership administration API/UI и расширенная отрицательная матрица остаются
-частью завершения RBAC foundation; наличие расчёта наследования не означает полный
-готовый административный UI. Production hardening/restore/load — позже, без
+Group membership administration API/UI реализованы: назначение/отзыв additive
+ролей для выбранной группы, namespace authorization, защита последнего direct
+Group Owner, запрет self-grant Security Approver, отдельный аудит с actor/subject/role.
+Проверены 24 PostgreSQL integration tests, 21 unit test и real Keycloak browser
+scenario с назначением/отзывом роли группы. Onboarding/invites и более широкая
+матрица остаются отдельной работой. Production hardening/restore/load — позже, без
 расширения MVP на DAST, CodeQL и произвольные workflows.
 
 ## Внешний prerequisite

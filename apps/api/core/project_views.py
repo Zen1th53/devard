@@ -11,10 +11,13 @@ from .authorization import (
 )
 from .models import Group, GroupMembership, Membership
 from .project_services import (
+    administered_group,
     create_group,
     eligible_users,
+    grant_group_role,
     grant_role,
     organization_for,
+    revoke_group_role,
     revoke_role,
     visible_organizations,
 )
@@ -23,7 +26,9 @@ from .project_services import (
 class StrictInput(serializers.Serializer):
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - self.fields.keys():
-            raise serializers.ValidationError("Unknown fields or invalid request object")
+            raise serializers.ValidationError(
+                {"non_field_errors": ["Unknown fields or invalid request object"]}
+            )
         return super().to_internal_value(data)
 
 
@@ -60,6 +65,45 @@ class Organizations(APIView):
                 ]
             }
         )
+
+
+class GroupRoleInput(RoleInput):
+    role = serializers.ChoiceField(choices=GroupMembership._meta.get_field("role").choices)
+
+
+class GroupMembers(APIView):
+    def get(self, request, group_id):
+        group = administered_group(request.user, group_id)
+        return Response(
+            {
+                "results": [
+                    {"id": m.id, "user_id": m.user_id, "username": m.user.username, "role": m.role}
+                    for m in GroupMembership.objects.filter(group=group)
+                    .select_related("user")
+                    .order_by("id")
+                ],
+                "candidates": list(
+                    eligible_users(group.organization_id)
+                    .order_by("username")
+                    .values("id", "username")[:200]
+                ),
+            }
+        )
+
+    def post(self, request, group_id):
+        payload = GroupRoleInput(data=request.data)
+        payload.is_valid(raise_exception=True)
+        membership = grant_group_role(request.user, group_id, **payload.validated_data)
+        return Response(
+            {"id": membership.id, "user_id": membership.user_id, "role": membership.role},
+            status=201,
+        )
+
+
+class GroupMemberDelete(APIView):
+    def delete(self, request, group_id, membership_id):
+        revoke_group_role(request.user, group_id, membership_id)
+        return Response(status=204)
 
 
 class Groups(APIView):

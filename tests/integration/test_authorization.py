@@ -145,3 +145,45 @@ def test_group_integrity_and_cycle(scope):
             group=Group.objects.create(organization=foreign.organization, name="B"),
             name="Bad project",
         )
+
+
+def test_group_role_api_scope_audit_and_revocation(scope):
+    from core.models import GroupAccessEvent
+
+    users, org, root, child, project, foreign = scope
+    endpoint = f"/api/v1/groups/{root.id}/members"
+    owner = client(users["group_owner"])
+    for name in ("viewer", "maintainer", "admin", "outsider"):
+        assert client(users[name]).get(endpoint).status_code == 404
+    payload = {"user_id": users["viewer"].id, "role": "developer"}
+    result = owner.post(endpoint, payload, format="json")
+    assert result.status_code == 201
+    assert owner.post(endpoint, payload, format="json").data["id"] == result.data["id"]
+    assert GroupAccessEvent.objects.filter(action="role.granted").count() == 1
+    assert "source:read" in effective_access(users["viewer"], project)["permissions"]
+    assert owner.delete(f"/api/v1/groups/{child.id}/members/{result.data['id']}").status_code == 404
+    assert owner.delete(f"{endpoint}/{result.data['id']}").status_code == 204
+    assert "source:read" not in effective_access(users["viewer"], project)["permissions"]
+    assert GroupAccessEvent.objects.filter(action="role.revoked", subject=users["viewer"]).exists()
+    last = GroupMembership.objects.get(group=root, role="group_owner")
+    assert owner.delete(f"{endpoint}/{last.id}").status_code == 400
+    assert (
+        owner.post(
+            endpoint,
+            {"user_id": users["group_owner"].id, "role": "security_approver"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    foreign_user = get_user_model().objects.create_user(username="foreign-member")
+    OrganizationMembership.objects.create(organization=foreign.organization, user=foreign_user)
+    assert (
+        owner.post(endpoint, {**payload, "user_id": foreign_user.id}, format="json").status_code
+        == 404
+    )
+    assert owner.post(endpoint, {**payload, "role": "invalid"}, format="json").status_code == 400
+    assert owner.post(endpoint, {**payload, "extra": True}, format="json").status_code == 400
+    assert (
+        owner.post(f"/api/v1/groups/{child.id}/members", payload, format="json").status_code == 201
+    )
+    assert client(users["viewer"]).get(f"/api/v1/groups/{child.id}/members").status_code == 404

@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "AppSec stage 0 — draft",
+    "title": "AppSec stage 0 \u2014 draft",
     "version": "0.1.0"
   },
   "servers": [
@@ -1191,6 +1191,153 @@
           },
           "503": {
             "description": "Identity provider unavailable"
+          }
+        }
+      }
+    },
+    "/groups/{group_id}/members": {
+      "get": {
+        "operationId": "listGroupMembers",
+        "x-permission": "namespace:manage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Group membership operation succeeded"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "400": {
+            "description": "Invalid role, self-approval grant or last direct group owner removal"
+          }
+        }
+      },
+      "post": {
+        "operationId": "grantGroupRole",
+        "x-permission": "namespace:manage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "201": {
+            "description": "Group membership operation succeeded"
+          },
+          "400": {
+            "description": "Invalid role, self-approval grant or last direct group owner removal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "user_id",
+                  "role"
+                ],
+                "properties": {
+                  "user_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "viewer",
+                      "developer",
+                      "security_analyst",
+                      "maintainer",
+                      "owner",
+                      "security_approver",
+                      "group_owner"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{group_id}/members/{membership_id}": {
+      "delete": {
+        "operationId": "revokeGroupRole",
+        "x-permission": "namespace:manage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "membership_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "204": {
+            "description": "Group membership operation succeeded"
+          },
+          "400": {
+            "description": "Invalid role, self-approval grant or last direct group owner removal"
           }
         }
       }

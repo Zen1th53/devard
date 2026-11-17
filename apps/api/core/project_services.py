@@ -11,6 +11,7 @@ from .authorization import authorize, can_create_project
 from .models import (
     AuditEvent,
     Group,
+    GroupAccessEvent,
     GroupMembership,
     Membership,
     Organization,
@@ -81,6 +82,55 @@ def eligible_users(organization_id):
         )
         .distinct()
     )
+
+
+def administered_group(actor, group_id, *, lock=False):
+    query = Group.objects.select_for_update() if lock else Group.objects.all()
+    group = query.filter(id=group_id).first()
+    if group is None or not can_create_project(actor, group.organization, group):
+        raise Http404
+    return group
+
+
+@transaction.atomic
+def grant_group_role(actor, group_id, user_id, role):
+    group = administered_group(actor, group_id, lock=True)
+    if role not in {*Membership.Role.values, "group_owner"}:
+        raise ValidationError("Unknown role")
+    if role == "security_approver" and actor.id == user_id:
+        raise PermissionDenied("Cannot grant yourself independent approval authority")
+    user = eligible_users(group.organization_id).filter(id=user_id).first()
+    if user is None:
+        raise Http404
+    membership, created = GroupMembership.objects.get_or_create(group=group, user=user, role=role)
+    if created:
+        GroupAccessEvent.objects.create(
+            group=group, actor=actor, subject=user, role=role, action="role.granted"
+        )
+    return membership
+
+
+@transaction.atomic
+def revoke_group_role(actor, group_id, membership_id):
+    group = administered_group(actor, group_id, lock=True)
+    membership = GroupMembership.objects.filter(group=group, id=membership_id).first()
+    if membership is None:
+        raise Http404
+    if (
+        membership.role == "group_owner"
+        and not GroupMembership.objects.filter(group=group, role="group_owner")
+        .exclude(id=membership.id)
+        .exists()
+    ):
+        raise ValidationError("Cannot remove the last direct Group Owner")
+    GroupAccessEvent.objects.create(
+        group=group,
+        actor=actor,
+        subject=membership.user,
+        role=membership.role,
+        action="role.revoked",
+    )
+    membership.delete()
 
 
 @transaction.atomic
