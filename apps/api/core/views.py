@@ -1,0 +1,322 @@
+from django.conf import settings
+from django.contrib.auth import authenticate, login, logout
+from django.http import Http404
+from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
+from rest_framework import serializers
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .authorization import effective_access, has_permission
+from .models import ScanRun
+from .services import accessible_projects, authorize, create_run, upload_snapshot
+
+
+class SessionView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(
+            {
+                "authenticated": request.user.is_authenticated,
+                "csrf_token": get_token(request),
+                "auth_mode": settings.AUTH_MODE,
+                "oidc_enabled": bool(settings.OIDC_ISSUER),
+            }
+        )
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class LoginView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if settings.AUTH_MODE != "local":
+            return Response({"detail": "Local password login is disabled"}, status=403)
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Expected object"}, status=400)
+        username = request.data.get("username")
+        password = request.data.get("password")
+        if not isinstance(username, str) or not isinstance(password, str):
+            return Response({"detail": "Credentials required"}, status=400)
+        user = authenticate(request, username=username, password=password)
+        if user is None:
+            return Response({"detail": "Invalid credentials"}, status=403)
+        login(request, user)
+        return Response({"authenticated": True, "csrf_token": get_token(request)})
+
+
+class LogoutView(APIView):
+    def post(self, request):
+        from urllib.parse import urlencode
+
+        oidc_session = request.session.get("auth_source") == "oidc"
+        logout(request)
+        result = {"authenticated": False}
+        if oidc_session and settings.OIDC_ISSUER:
+            result["logout_url"] = (
+                settings.OIDC_ISSUER
+                + "/protocol/openid-connect/logout?"
+                + urlencode(
+                    {
+                        "client_id": settings.OIDC_CLIENT_ID,
+                        "post_logout_redirect_uri": settings.FRONTEND_URL,
+                    }
+                )
+            )
+        return Response(result)
+
+
+def project_metadata(user, project):
+    access = effective_access(user, project)
+    return {
+        "id": project.id,
+        "name": project.name,
+        "organization_id": project.organization_id,
+        "group_id": project.group_id,
+        **access,
+    }
+
+
+class ProjectList(APIView):
+    def get(self, request):
+        return Response(
+            {
+                "results": [
+                    project_metadata(request.user, project)
+                    for project in accessible_projects(request.user)
+                    .select_related("group")
+                    .order_by("id")[:100]
+                ]
+            }
+        )
+
+    def post(self, request):
+        from .project_services import create_project
+        from .project_views import ProjectInput
+
+        payload = ProjectInput(data=request.data)
+        payload.is_valid(raise_exception=True)
+        project = create_project(request.user, **payload.validated_data)
+        return Response(project_metadata(request.user, project), status=201)
+
+
+class SnapshotUpload(APIView):
+    def post(self, request, project_id):
+        authorize(request.user, project_id, "source:read")
+        archive = request.FILES.get("archive")
+        if archive is None:
+            return Response({"detail": "archive required"}, status=400)
+        snapshot = upload_snapshot(request.user, project_id, archive)
+        return Response(
+            {
+                "id": snapshot.id,
+                "archive_sha256": snapshot.archive_sha256,
+                "file_count": len(snapshot.manifest),
+            },
+            status=201,
+        )
+
+
+class RunInput(serializers.Serializer):
+    snapshot_id = serializers.UUIDField()
+
+    def to_internal_value(self, data):
+        if not isinstance(data, dict) or set(data) != {"snapshot_id"}:
+            raise serializers.ValidationError("Only snapshot_id is accepted")
+        return super().to_internal_value(data)
+
+
+def run_metadata(run):
+    return {
+        "id": run.id,
+        "project_id": run.project_id,
+        "snapshot_id": run.snapshot_id,
+        "status": run.status,
+        "coverage": run.coverage,
+        "created_at": run.created_at,
+        "started_at": run.started_at,
+        "finished_at": run.finished_at,
+        "blocked_reason": "scanner_runtime_unverified" if run.status == "pending" else None,
+    }
+
+
+class RunCreate(APIView):
+    def post(self, request, project_id):
+        authorize(request.user, project_id, "scan:run:static")
+        payload = RunInput(data=request.data)
+        payload.is_valid(raise_exception=True)
+        run, created = create_run(
+            request.user,
+            project_id,
+            payload.validated_data["snapshot_id"],
+            request.headers.get("Idempotency-Key"),
+        )
+        return Response(run_metadata(run), status=201 if created else 200)
+
+
+class RunDetail(APIView):
+    def get(self, request, id):
+        run = ScanRun.objects.filter(id=id, project__in=accessible_projects(request.user)).first()
+        if run is None:
+            raise Http404
+        return Response(run_metadata(run))
+
+
+class RunList(APIView):
+    def get(self, request, project_id):
+        authorize(request.user, project_id)
+        runs = ScanRun.objects.filter(project_id=project_id).order_by("-created_at")[:100]
+        return Response({"results": [run_metadata(run) for run in runs]})
+
+    def post(self, request, project_id):
+        return RunCreate().post(request, project_id)
+
+
+class RunCancel(APIView):
+    def post(self, request, id):
+        from .execution import cancel
+
+        if not ScanRun.objects.filter(
+            id=id, project__in=accessible_projects(request.user)
+        ).exists():
+            raise Http404
+        return Response(run_metadata(cancel(request.user, id)))
+
+
+class FindingList(APIView):
+    def get(self, request, project_id):
+        from .models import Finding
+
+        authorize(request.user, project_id)
+        query = Finding.objects.filter(project_id=project_id).order_by("id")
+        run_id = request.query_params.get("run_id")
+        if run_id:
+            import uuid
+
+            try:
+                query = query.filter(
+                    occurrence__observation__attempt__job__run_id=uuid.UUID(run_id)
+                ).distinct()
+            except ValueError:
+                raise serializers.ValidationError("Invalid run_id") from None
+        cursor = request.query_params.get("cursor")
+        if cursor:
+            import uuid
+
+            try:
+                query = query.filter(id__gt=uuid.UUID(cursor))
+            except ValueError:
+                raise serializers.ValidationError("Invalid cursor") from None
+        rows = list(query[:101])
+        return Response(
+            {
+                "results": [
+                    {
+                        "id": f.id,
+                        "title": f.title,
+                        "severity": f.severity,
+                        "rule_id": f.rule_id,
+                        "path": f.path,
+                    }
+                    for f in rows[:100]
+                ],
+                "next_cursor": str(rows[99].id) if len(rows) > 100 else None,
+            }
+        )
+
+
+class FindingDetail(APIView):
+    def get(self, request, id):
+        from .models import Finding
+
+        finding = Finding.objects.filter(
+            id=id, project__in=accessible_projects(request.user)
+        ).first()
+        if finding is None:
+            raise Http404
+        can_source = has_permission(request.user, finding.project, "source:read")
+        occurrences = finding.occurrence_set.select_related(
+            "observation__artifact", "observation__evidence"
+        ).order_by("-created_at")[:100]
+        details = []
+        for occurrence in occurrences:
+            obs = occurrence.observation
+            row = {
+                "id": occurrence.id,
+                "snapshot_id": occurrence.snapshot_id,
+                "provenance": obs.provenance,
+                "location": obs.location,
+            }
+            if can_source:
+                row["snippet"] = obs.evidence.snippet
+                row["report_id"] = obs.artifact_id
+            details.append(row)
+        return Response(
+            {
+                "id": finding.id,
+                "title": finding.title,
+                "severity": finding.severity,
+                "rule_id": finding.rule_id,
+                "path": finding.path,
+                "ambiguous": finding.ambiguous,
+                "occurrences": details,
+            }
+        )
+
+
+class ArtifactDownload(APIView):
+    def get(self, request, id):
+        from django.http import FileResponse
+
+        from .models import Artifact, SourceSnapshot
+        from .storage import MAX_REPORT, MAX_SOURCE, store
+
+        artifact = Artifact.objects.select_related("attempt__job__run").filter(id=id).first()
+        if artifact:
+            project_id = artifact.attempt.job.run.project_id
+            key, filename = artifact.object_key, "semgrep.json"
+        else:
+            snapshot = SourceSnapshot.objects.filter(id=id).first()
+            if snapshot is None:
+                raise Http404
+            project_id, key, filename = snapshot.project_id, snapshot.object_key, "source.zip"
+        authorize(request.user, project_id, "source:read")
+        try:
+            source = store().open(key, MAX_SOURCE if filename.endswith(".zip") else MAX_REPORT)
+        except FileNotFoundError:
+            raise Http404 from None
+        return FileResponse(source, as_attachment=True, filename=filename)
+
+
+class RunJobs(APIView):
+    def get(self, request, id):
+        from .models import ScannerJob
+
+        run = ScanRun.objects.filter(id=id, project__in=accessible_projects(request.user)).first()
+        if run is None:
+            raise Http404
+        jobs = []
+        for job in ScannerJob.objects.filter(run=run):
+            attempt = getattr(job, "jobattempt", None)
+            jobs.append(
+                {
+                    "id": job.id,
+                    "scanner": job.scanner,
+                    "status": job.status,
+                    "attempt": None
+                    if attempt is None
+                    else {
+                        "id": attempt.id,
+                        "status": attempt.status,
+                        "exit_code": attempt.exit_code,
+                        "diagnostic_code": attempt.diagnostic_code,
+                        "lease_expires_at": attempt.lease_expires_at,
+                        "hard_deadline": attempt.hard_deadline,
+                        "finished_at": attempt.finished_at,
+                    },
+                }
+            )
+        return Response({"results": jobs})

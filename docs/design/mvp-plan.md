@@ -1,0 +1,43 @@
+# Рабочая цель: Static MVP
+
+Основание: запрос владельца довести проект до MVP, исходное ТЗ §§20–21.
+По умолчанию целимся в Static MVP этапов 1–2. Уточнение полного/узкого scope и
+параметры тестового GitLab запрошены; токены в чат не требуются.
+
+Принятый этап 0 сохранён отдельно: .local/evidence/stage0-source-e315064ddf3c.tar.gz
+и independent-review.md. Новая реализация не выдаётся за тот же accepted source hash.
+
+## Готово в foundation
+
+- Organization/Group/Subgroup/Project; создание проектов и групп через UI.
+- Additive project roles, inherited group roles, default-deny central authorization,
+  effective permissions и source доступа, project members UI, last Owner guard.
+- Keycloak 26.8.2 + Authlib OIDC authorization code/PKCE/state/nonce/issuer/audience;
+  explicit issuer/sub bindings, без email merge. Local password API и старые local
+  sessions запрещены в OIDC-only mode. RP logout завершает app session и IdP session.
+- Реальный Owner/Viewer OIDC browser scenario с create group/project и grant/revoke.
+- Source-free durable SSE/replay, проверка memberships и session expiry/revocation.
+- Реальные Semgrep E2E и durability после restart повторены через OIDC.
+
+## В работе / остаётся до полного MVP
+
+1. S3-compatible storage — выполнено: 18 старых объектов скопированы и сверены по
+   SHA256; новый реальный scan хранит snapshot/report только в S3, без local fallback.
+   Conditional PUT=412 и anonymous GET=403 проверены, local originals сохранены.
+2. Temporal orchestration вместо временного stage0 dispatcher; runner identity/recovery.
+3. GitLab exact SHA, approved instances/refs и credentials через secret_ref.
+4. Gitleaks, Syft→Grype, immutable versions/digests/feed provenance, real runs.
+5. Finding lifecycle/triage, SBOM UI, воспроизводимый exact-SHA security gate.
+6. GitLab gate template/enforcement для подтверждённой версии/редакции; final E2E
+   и независимая проверка текущей интегрированной ревизии.
+
+Group membership administration API/UI и расширенная отрицательная матрица остаются
+частью завершения RBAC foundation; наличие расчёта наследования не означает полный
+готовый административный UI. Production hardening/restore/load — позже, без
+расширения MVP на DAST, CodeQL и произвольные workflows.
+
+## Внешний prerequisite
+
+Для реальной GitLab-приёмки нужны instance URL, version/edition и тестовый проект.
+Без них можно реализовать и проверить контракт/fixtures, но нельзя объявить real
+GitLab exact-SHA/gate/enforcement пройденными. Полный MVP пока не завершён.

@@ -1,0 +1,13 @@
+[Unit]
+Description=AppSec local rootless scanner runner
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=/workspace
+ExecStart=/usr/bin/python3 /workspace/infra/dev/run_guest_runner.py %h/.config/appsec/runner-env.json --api http://127.0.0.1:18000 --profile %h/.config/appsec/scanner-profile.json --workspace %h/appsec-runner --runner-id local-linux-runner
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

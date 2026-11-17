@@ -1,0 +1,44 @@
+# Состояние реализации этапа 0
+
+В репозитории реализованы:
+- Contracts/ADR/threat model/ERD/lifecycle/traceability; JSON Schema и OpenAPI
+  validation, генерируемые TypeScript DTO.
+- Django/DRF/PostgreSQL и migrations: project memberships, sessions/CSRF,
+  bounded ZIP quarantine/snapshot, idempotent runs, queue/lease/fencing,
+  transactional outbox/audit, cancel, heartbeat/report/finalize.
+- Semgrep adapter с собственными Python rules, bounded parser, severity,
+  source-derived evidence, immutable provenance, fingerprint v1/ambiguity,
+  observations/findings/occurrences/evidence и guarded downloads.
+- Rootless Linux Podman runner: allowlisted digest/profile, resource policy,
+  network none, runtime timeout, startup/periodic reaper, capability callbacks.
+- React/TypeScript/Vite UI: login, project, ZIP/run/cancel, polling, findings,
+  source-sensitive details и provenance. UI отображает данные API, без mock findings.
+- uv/pnpm lockfiles, dev bootstrap/supervisor, PostgreSQL Compose option,
+  health/readiness, fixtures, CI, local/runner runbooks, opt-in E2E/restart/recovery.
+
+Проверено: unit tests ZIP/parser/body limit/runtime argv; PostgreSQL integration
+(authz/CSRF/idempotency/parser/finalize/expiry/cancel/source restrictions);
+Django check/Ruff; JSON Schema/OpenAPI; TS/Vite build; Vitest; Playwright
+login/ZIP/create/cancel/Viewer. Браузерная проверка обнаружила и помогла исправить
+ошибку logout cache. Команды и ограничения: ../runbooks/local-development.md.
+
+На macOS внутри repo работают переносимый PostgreSQL 17.12, API 8000 и UI 5173.
+Версии Python и frontend установлены в .local/.venv, без системной установки.
+Digest PostgreSQL и Semgrep 1.145.0 разрешены через registry; platforms зафиксированы
+в ../../infra/dev/images.json. Registry resolution не доказывает runtime/license.
+
+ПРОВЕРЕНО НА LINUX: Semgrep 1.145.0 explicit OSS-only, реальный ZIP→finding→UI,
+resource isolation и M2 crash/timeout/startup reap/late finalize 409. VM одобрена
+владельцем и создана в .local/lima. Профиль активирован; новые runs исполняются,
+старые pending не включаются автоматически. Persistence после control-plane
+restart фиксируется в .local/evidence/restart.json с PID/generation и run ID.
+
+Независимое принятие integrated-source/runtime evidence — отдельное условие H1.
+Актуальный verdict, проверенный source SHA256 и ограничения находятся в
+.local/evidence/independent-review.md. Fresh-context same-provider review не
+подменяется fixture или собственными автоматическими тестами; при изменении
+исходников требуется повторная проверка соответствующего снимка.
+
+Следующие этапы planned: OIDC/full RBAC/S3/Temporal/SSE/GitLab, остальные scanners,
+policies/gates/triage, DAST, production hardening/restore/load.
+MARSHAL не запускался; исходное ТЗ и служебные инструкции не изменены.

@@ -1,0 +1,15 @@
+{
+  "version": "1.99.0",
+  "results": [],
+  "errors": [
+    {
+      "type": "fixture-error"
+    }
+  ],
+  "paths": {
+    "scanned": [
+      "demo.py"
+    ]
+  },
+  "engine_requested": "OSS"
+}

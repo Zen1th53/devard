@@ -1,0 +1,227 @@
+[
+  {
+    "section": 0,
+    "requirement": "Решение",
+    "module": "contracts",
+    "surface": "API/UI + contracts",
+    "test": "design-contracts",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 1,
+    "requirement": "Границы",
+    "module": "api",
+    "surface": "API/UI + api",
+    "test": "api-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 2,
+    "requirement": "Стек",
+    "module": "delivery",
+    "surface": "API/UI + delivery",
+    "test": "delivery-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 3,
+    "requirement": "Проекты",
+    "module": "api",
+    "surface": "API/UI + api",
+    "test": "api-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 4,
+    "requirement": "Права",
+    "module": "authorization",
+    "surface": "API serializers/download",
+    "test": "authorization-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 5,
+    "requirement": "Источники",
+    "module": "sources",
+    "surface": "ZIP upload",
+    "test": "sources-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 6,
+    "requirement": "Scanners",
+    "module": "semgrep",
+    "surface": "runner adapter",
+    "test": "semgrep-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 7,
+    "requirement": "Workflow",
+    "module": "orchestration",
+    "surface": "API/UI + orchestration",
+    "test": "orchestration-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 8,
+    "requirement": "DAST/auth",
+    "module": "dast",
+    "surface": "API/UI + dast",
+    "test": "dast-integration",
+    "stage": 4,
+    "status": "planned"
+  },
+  {
+    "section": 9,
+    "requirement": "Нормализация",
+    "module": "findings",
+    "surface": "findings list/detail",
+    "test": "findings-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 10,
+    "requirement": "Lifecycle",
+    "module": "findings",
+    "surface": "findings list/detail",
+    "test": "findings-integration",
+    "stage": 2,
+    "status": "planned"
+  },
+  {
+    "section": 11,
+    "requirement": "Enrichment",
+    "module": "enrichment",
+    "surface": "API/UI + enrichment",
+    "test": "enrichment-integration",
+    "stage": 3,
+    "status": "planned"
+  },
+  {
+    "section": 12,
+    "requirement": "GitLab/CI",
+    "module": "gitlab",
+    "surface": "API/UI + gitlab",
+    "test": "gitlab-integration",
+    "stage": 1,
+    "status": "planned"
+  },
+  {
+    "section": 13,
+    "requirement": "Policies",
+    "module": "policies",
+    "surface": "API/UI + policies",
+    "test": "policies-integration",
+    "stage": 2,
+    "status": "planned"
+  },
+  {
+    "section": 14,
+    "requirement": "Live logs",
+    "module": "orchestration",
+    "surface": "API/UI + orchestration",
+    "test": "orchestration-integration",
+    "stage": 1,
+    "status": "planned"
+  },
+  {
+    "section": 15,
+    "requirement": "Runner",
+    "module": "runner",
+    "surface": "internal runner API",
+    "test": "runner-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 16,
+    "requirement": "Entities/API",
+    "module": "contracts",
+    "surface": "API/UI + contracts",
+    "test": "design-contracts",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 17,
+    "requirement": "Reports",
+    "module": "reports",
+    "surface": "API/UI + reports",
+    "test": "reports-integration",
+    "stage": 3,
+    "status": "planned"
+  },
+  {
+    "section": 18,
+    "requirement": "Storage",
+    "module": "artifacts",
+    "surface": "API/UI + artifacts",
+    "test": "artifacts-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 19,
+    "requirement": "Acceptance",
+    "module": "delivery",
+    "surface": "API/UI + delivery",
+    "test": "real-e2e",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 20,
+    "requirement": "Этапы",
+    "module": "delivery",
+    "surface": "API/UI + delivery",
+    "test": "delivery-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 21,
+    "requirement": "AI instructions",
+    "module": "contracts",
+    "surface": "API/UI + contracts",
+    "test": "design-contracts",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 22,
+    "requirement": "DefectDojo",
+    "module": "contracts",
+    "surface": "API/UI + contracts",
+    "test": "design-contracts",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 23,
+    "requirement": "Поток",
+    "module": "orchestration",
+    "surface": "API/UI + orchestration",
+    "test": "orchestration-integration",
+    "stage": 0,
+    "status": "planned"
+  },
+  {
+    "section": 24,
+    "requirement": "Источники документа",
+    "module": "delivery",
+    "surface": "API/UI + delivery",
+    "test": "delivery-integration",
+    "stage": 0,
+    "status": "planned"
+  }
+]

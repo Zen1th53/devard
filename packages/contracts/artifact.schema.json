@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "title": "artifact",
+  "required": [
+    "id",
+    "job_id",
+    "attempt_id",
+    "sha256",
+    "bytes",
+    "kind",
+    "source_sensitive"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "job_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attempt_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20971520
+    },
+    "kind": {
+      "enum": [
+        "source_zip",
+        "semgrep_report"
+      ]
+    },
+    "source_sensitive": {
+      "const": true
+    }
+  }
+}

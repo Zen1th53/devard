@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.local/
+.env
+node_modules/
+apps/web/dist/
+playwright-report/
+test-results/
+apps/web/.vite/

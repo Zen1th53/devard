@@ -1,0 +1,36 @@
+# Local development VM, created only after explicit owner approval.
+vmType: vz
+arch: aarch64
+cpus: 4
+memory: 4GiB
+disk: 24GiB
+images:
+  - location: https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261105/ubuntu-24.04-minimal-cloudimg-arm64.img
+    arch: aarch64
+    digest: sha256:3dc8370d923978d4b610fa7964d1b36ba040eefb43198809ca5bc8ac51777b18
+mountType: virtiofs
+mounts:
+  - location: /Users/admin/Documents/1/.local/vm-source
+    mountPoint: /workspace
+    writable: false
+containerd:
+  system: false
+  user: false
+provision:
+  - mode: system
+    script: |
+      #!/bin/bash
+      set -euo pipefail
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y podman uidmap slirp4netns fuse-overlayfs python3 python3-venv ca-certificates curl
+  - mode: user
+    script: |
+      #!/bin/bash
+      set -euo pipefail
+      systemctl --user start podman.socket
+probes:
+  - script: |
+      #!/bin/bash
+      set -euo pipefail
+      command -v podman >/dev/null

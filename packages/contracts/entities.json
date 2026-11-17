@@ -1,0 +1,46 @@
+{
+  "Organization": [],
+  "Project": [
+    "Organization"
+  ],
+  "Membership": [
+    "Project"
+  ],
+  "SourceSnapshot": [
+    "Project"
+  ],
+  "ScanRun": [
+    "SourceSnapshot"
+  ],
+  "ScannerJob": [
+    "ScanRun"
+  ],
+  "JobAttempt": [
+    "ScannerJob"
+  ],
+  "Artifact": [
+    "JobAttempt"
+  ],
+  "Observation": [
+    "JobAttempt",
+    "Artifact"
+  ],
+  "Finding": [
+    "Project"
+  ],
+  "Occurrence": [
+    "Finding",
+    "Observation",
+    "SourceSnapshot"
+  ],
+  "Evidence": [
+    "Observation",
+    "Artifact"
+  ],
+  "OutboxEvent": [
+    "ScanRun"
+  ],
+  "AuditEvent": [
+    "Project"
+  ]
+}

@@ -1,0 +1,28 @@
+[project]
+name = "appsec-platform"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "Django>=5.2,<5.3",
+  "djangorestframework>=3.16,<3.17",
+  "psycopg[binary]>=3.2,<4",
+  "uvicorn>=0.34,<1",
+  "Authlib>=1.6,<2",
+  "requests>=2.32,<3",
+  "boto3>=1.40,<2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<9", "pytest-django>=4.11,<5", "ruff>=0.11,<1", "jsonschema>=4.23,<5", "openapi-spec-validator>=0.7,<0.9"]
+
+[tool.pytest.ini_options]
+pythonpath = ["apps/api", "."]
+DJANGO_SETTINGS_MODULE = "config.settings"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

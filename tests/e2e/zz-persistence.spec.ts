@@ -1,0 +1,25 @@
+import {test,expect} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {login} from './auth';
+const root=path.resolve(process.cwd(),'../..');
+test('durable finding after real control-plane restart and new OIDC session',async({page})=>{
+ test.skip(process.env.APPSEC_POST_RESTART_ONLY!=='1','Run explicitly after the scanner E2E');
+ const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
+ const before=JSON.parse(fs.readFileSync(path.join(root,'.local/serve-state.json'),'utf8'));
+ const run=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/run.json'),'utf8'));
+ const findingUrl=fs.readFileSync(path.join(root,'.local/evidence/finding-url.txt'),'utf8').trim();
+ execFileSync(path.join(root,'.venv/bin/python'),[path.join(root,'infra/dev/restart_control_plane.py')],{cwd:root,timeout:20000});
+ await expect.poll(async()=>{try{return (await page.request.get('/api/v1/session')).status();}catch{return 0;}}).toBe(200);
+ await login(page,'developer',config.APPSEC_DEMO_PASSWORD);
+ await page.goto(findingUrl);
+ const current=page.getByTestId('occurrence-'+run.id);
+ await expect(current.getByTestId('snippet')).toContainText('eval(user_input)');
+ const after=JSON.parse(fs.readFileSync(path.join(root,'.local/serve-state.json'),'utf8'));
+ expect(after.api_pid).not.toBe(before.api_pid);
+ expect(after.orchestrator_pid).not.toBe(before.orchestrator_pid);
+ const sourceFile=path.join(root,'.local/evidence/h1-source-before.json');
+ const source=fs.existsSync(sourceFile)?JSON.parse(fs.readFileSync(sourceFile,'utf8')).source_sha256:null;
+ fs.writeFileSync(path.join(root,'.local/evidence/restart.json'),JSON.stringify({run_id:run.id,finding_id:findingUrl.split('/').pop(),source_sha256:source,before,after,durable_after_control_plane_restart:true,auth_mode:'oidc',independent_verification:'not_attested'},null,2));
+});

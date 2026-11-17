@@ -1,0 +1,65 @@
+{
+  "run": {
+    "pending": [
+      "preparing",
+      "cancelled",
+      "failed"
+    ],
+    "preparing": [
+      "queued",
+      "failed",
+      "cancelled"
+    ],
+    "queued": [
+      "running",
+      "cancelled",
+      "timed_out"
+    ],
+    "running": [
+      "processing",
+      "cancelling",
+      "failed",
+      "timed_out"
+    ],
+    "cancelling": [
+      "cancelled",
+      "timed_out"
+    ],
+    "processing": [
+      "completed",
+      "partial",
+      "failed",
+      "cancelled",
+      "timed_out"
+    ],
+    "completed": [],
+    "partial": [],
+    "failed": [],
+    "cancelled": [],
+    "timed_out": []
+  },
+  "attempt": {
+    "leased": [
+      "running",
+      "cancelled",
+      "timed_out",
+      "failed"
+    ],
+    "running": [
+      "collecting",
+      "failed",
+      "cancelled",
+      "timed_out"
+    ],
+    "collecting": [
+      "succeeded",
+      "failed",
+      "cancelled",
+      "timed_out"
+    ],
+    "succeeded": [],
+    "failed": [],
+    "cancelled": [],
+    "timed_out": []
+  }
+}

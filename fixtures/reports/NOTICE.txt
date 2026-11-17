@@ -1,0 +1,3 @@
+Synthetic parser contract fixtures, version field 1.99.0 is a test value.
+These reports are not output from a real Semgrep run and are not H1 evidence.
+Do not import them into the demo DB as scanner results.

@@ -1,0 +1,421 @@
+ТЕХНИЧЕСКОЕ ЗАДАНИЕ НА ПРОЕКТНУЮ ПЛАТФОРМУ БЕЗОПАСНОСТИ ПРИЛОЖЕНИЙ
+Версия 1.0. Дата подготовки 16 ноября 2026 года.
+Назначение: исходное ТЗ для поэтапной разработки с ИИ и последующей инженерной проверки.
+
+0. РЕШЕНИЕ И ПРЕДПОЛОЖЕНИЯ
+
+Разработать собственную self-hosted платформу управления SAST, SCA, Secrets, SBOM, IaC и DAST. Использовать существующие сканеры; собственные анализаторы не разрабатывать. DefectDojo не является обязательным компонентом и не является источником истины. Предусмотреть отдельный экспортный адаптер в DefectDojo.
+
+Причина: центр продукта — проект, его исходники и окружения, сценарии запуска, изолированные задания, GitLab-подобные права и проверки продвижения кода. DefectDojo полезен прежде всего для импорта, обработки и учета результатов. Его применение не снимает основную работу по реализации оркестрации и runner-инфраструктуры.
+
+Базовое предположение: продукт для внутреннего использования одной организацией, но схема данных содержит organization_id и допускает несколько организаций. Полноценный публичный SaaS и строгая межклиентская изоляция инфраструктуры не входят в первый релиз. Лицензии сканеров и наборов правил проверяются отдельно до их распространения или использования в сервисе для третьих лиц.
+
+Начальный целевой SCM — GitLab Self-Managed. Проверяется конкретная поддерживаемая версия и редакция GitLab, а не абстрактная совместимость со всеми выпусками. Для локальной разработки на Apple Silicon использовать Linux VM/контейнеры с проверкой архитектуры каждого образа. Для реальных сканирований выделить Linux runner-host; не рассчитывать на поддержку ARM64 каждым инструментом и build toolchain.
+
+До реализации оформить ADR по: внутреннему сервису или SaaS; версии и тарифу GitLab; правам использования CodeQL; лицензиям Semgrep rules; первой группе языков; лимитам архивов и репозиториев; масштабу; доверенным сетям DAST; требованиям хранения исходного кода. Если ответов нет, применять указанные здесь defaults и явно фиксировать предположения. Лицензионно ограниченный адаптер не активировать без основания, остальные модули продолжать разрабатывать.
+
+1. ГРАНИЦЫ ПРОДУКТА
+
+Платформа должна:
+— управлять организациями, группами, проектами, участниками и сервисными учетными записями;
+— получать исходники из GitLab или ZIP, принимать образ по digest, принимать готовый SBOM;
+— запускать выбранные сканеры самостоятельно или принимать результаты CI;
+— хранить происхождение каждого результата и доказательства;
+— показывать задания и очищенные логи в реальном времени;
+— поддерживать triage, исправление, повторное открытие, исключения и историю;
+— вычислять security gate для конкретного коммита, образа и окружения;
+— передавать результат проверки в GitLab и предоставлять отчеты;
+— наращивать сценарии DAST без изменения доменного ядра.
+
+Не входит в первый релиз: собственные SAST/DAST движки, автоматическое доказательство всех уязвимостей, произвольное выполнение пользовательских скриптов, автоматический merge, автоматическая эксплуатация по найденным PoC, неограниченный workflow-конструктор, автоматическое исправление исходников, гарантированная проверка бизнес-логики и полного набора OWASP Top 10, Kubernetes как обязательная среда первого запуска, замена GitLab как SCM.
+
+Система обязана различать: ошибка выполнения; успешное выполнение с находками; успешное выполнение без находок; неполное покрытие; неподдерживаемый язык; отключенный по лицензии сканер. Нулевое число findings не означает отсутствие уязвимостей.
+
+2. СТЕК И СТРУКТУРА РАЗВЕРТЫВАНИЯ
+
+Рекомендуемый стек:
+— Backend: Python, Django поддерживаемой LTS-линии, Django REST Framework, ASGI. Бизнес-логика оформлена как сервисный слой вне view и adapter-кода.
+— Frontend: TypeScript, React, Vite, React Router, TanStack Query, Tailwind CSS и доступные UI-компоненты на Radix; Monaco Editor для просмотра кода и конфигураций. SSR не требуется.
+— PostgreSQL: транзакционные сущности, membership, состояния, findings, индексы, JSONB для vendor metadata; полнотекстовый поиск на первом этапе.
+— Temporal self-hosted и Python SDK: длительные workflow, таймеры, retries, ожидание окружений, отмена, зависимости. Детерминированные workflow; сетевые и DB-операции только в activities. В payload/history хранить идентификаторы, не код, токены и большие отчеты. Не внедрять параллельно Celery как второй движок workflow.
+— Redis: необязательный ускоритель live-событий и rate limiting; не источник истины для состояния задания. SSE endpoint работает через ASGI; middleware и нагрузку проверить.
+— S3-compatible object storage, например SeaweedFS S3 либо корпоративный S3: исходные отчеты, snapshots, SBOM, логи, доказательства. Конкретный провайдер проверяется на нужные API, lifecycle и шифрование; код зависит от S3-контракта.
+— Keycloak: OIDC, MFA, управление идентичностями. Приложение хранит проектные разрешения. Browser использует защищенную HttpOnly session cookie; CSRF включен; bearer-токены не хранить в localStorage. CI — отдельные токены/OIDC.
+— OpenBao либо существующий корпоративный secrets manager: GitLab credentials и DAST credentials. В БД только secret_ref. В dev разрешена явно выделенная локальная конфигурация без production секретов.
+— Runner service: Python, изолированный Linux host, rootless OCI/Podman. На production позднее Kubernetes Jobs с отдельными node pools. Engine-клиент доступен только runner service, не web API и не контейнеру сканера.
+— Nginx как TLS/reverse proxy; OpenTelemetry, Prometheus, Grafana; Loki для операционных логов, причем проектные scan logs имеют собственную авторизацию и object-storage retention.
+— uv и lockfile для Python, pnpm и lockfile для frontend, Ruff, mypy, pytest, Vitest, Playwright. Инфраструктура dev через Docker Compose; runner можно подключать отдельно к Linux VM. Production manifests/Helm — отдельный этап.
+
+Точные версии и container digests фиксировать при bootstrap после проверки совместимости и поддержки. Не использовать latest. Создать dependency manifest и автоматические controlled update PR.
+
+Архитектура: модульный backend и отдельные процессы frontend, API/SSE, orchestration workers и runners. Не разбивать домен на множество микросервисов. Отдельный deployment и trust boundary для control plane и исполнения недоверенного кода.
+
+Модули backend: identity, organizations, projects, authorization, sources, integrations.gitlab, profiles, orchestration, runners, scanners, ingestion, findings, evidence, enrichment, policies, reports, audit.
+
+Данные приложения — источник истины. Temporal хранит историю orchestration, object storage — байты артефактов. Переходы состояния и события доставляются через transactional outbox; все consumers идемпотентны.
+
+3. ПРОЕКТНАЯ МОДЕЛЬ
+
+Иерархия: Organization → Group/Subgroup → Project. Группа может быть team или namespace. Проект содержит repositories, source snapshots, environments, DAST targets, auth profiles, API specifications, scan profiles, scan runs, findings, SBOM, policies, members, audit.
+
+В первом релизе один основной GitLab repository на проект; архитектура допускает несколько и monorepo paths/components. Ветки и MR — контекст анализа, окружения — контекст динамической проверки. Нельзя объединять результаты разных веток/окружений без сохранения контекста.
+
+Главная навигация проекта: Обзор; Исходники; Окружения и цели; Сканирования; Находки; Компоненты и SBOM; Политики и исключения; Интеграции; Участники; Аудит; Настройки.
+
+Обзор показывает актуальность последнего анализа, commit/image digest, покрытие сканеров, gate, новые/исправленные/просроченные находки. Глобальный dashboard строится только из доступных пользователю проектов.
+
+4. ПРАВА И РОЛИ
+
+Default deny. Проверки разрешений обязательны в API, list/filter, SSE, artifact downloads, reports, runner callbacks и фоновых задачах. Скрытие кнопки не является проверкой. Membership может быть прямым либо наследоваться из группы. Разрешения складываются из явно назначенных ролей; межорганизационное наследование запрещено. Показывать пользователю effective permissions и источник доступа. При отзыве членства прекращать существующие live-подписки и доступ к файлам в пределах согласованного TTL, максимум 60 секунд для новых событий/запросов.
+
+Базовые роли:
+— Viewer: видеть сводку и findings, скачать очищенный отчет. Отдельные разрешения управляют исходниками, сырыми evidence и raw artifacts.
+— Developer: Viewer + читать код проекта, запускать утвержденные статические профили, просматривать очищенные логи, комментировать и назначать findings. Может запросить исключение, но не утвердить его. Не меняет gate и credentials.
+— Security Analyst: Developer + triage, подтверждение/false positive с причиной, настройка разрешенных scan profiles, запуск DAST на утвержденных целях и сценариях, просмотр контролируемых доказательств. Не получает автоматически управление membership и исключениями.
+— Maintainer: управление repository, environments, targets, профилями, интеграциями и участниками ниже своей роли. Запуск/отмена всех разрешенных проектных заданий. Не может самостоятельно отменить обязательную организационную security policy.
+— Owner: управление проектом, назначение Maintainer, архивирование и удаление с подтверждением. Owner — владелец проекта, не системный суперпользователь. Security policy ограничивает и Owner.
+
+Дополнительные назначения, не ступени одной лестницы:
+— Security Approver: утверждает risk acceptance и разрешенные override для проекта; не утверждает собственный запрос; обязан указать причину, срок и scope.
+— Group/Organization Owner: создает проекты в разрешенном namespace, назначает владельцев, управляет наследованием. Создание проекта задается permission project:create, а не наличием любого аккаунта.
+— Platform Administrator: эксплуатация сервиса, пользователи, runner pools, доверенные scanner images. Чтение содержимого проектов через штатное приложение не выдается автоматически; для аварийного доступа использовать отдельный break-glass с аудитом. Администратор инфраструктуры технически может получить доступ к БД/backup — от него это RBAC не защищает.
+— Service Account: короткоживущий или ротируемый scoped token для run:create, result:upload, gate:read в одном проекте. Не может перечислять чужие проекты, менять роли и политики. У runner свой mTLS/service identity и короткоживущий capability на конкретную job.
+
+Отдельные sensitive permissions: source:read, evidence:sensitive:read, artifact:raw:download, scan:run:static, scan:run:dast, profile:edit, target:approve, authprofile:use, credential:write, policy:edit, waiver:request, waiver:approve, gate:override. Просмотр исходных secrets в UI не предусмотрен; секретные значения всегда маскируются.
+
+Централизованный authorization service вычисляет project/action/resource. Для queryset — обязательный project scope. Покрыть полной отрицательной матрицей endpoint × role × project. При усложнении иерархии можно отдельно рассмотреть OpenFGA, но не внедрять его одновременно со второй самостоятельной моделью разрешений в MVP.
+
+5. ИСТОЧНИКИ ИСХОДНОГО КОДА
+
+GitLab connection содержит instance URL, numeric project ID, secret_ref, разрешенные refs, webhook identity. Указание URL private repository само по себе доступа не дает. Использовать минимально достаточный project/deploy token или иной проверенный тип credential для выбранного GitLab; API и git clone scopes документировать отдельно. Токены не включать в remote URL, process args и логи.
+
+При привязке: проверка прав пользователя, allowlist GitLab instances, test connection, metadata, default branch, languages, сохранение numeric ID. При запуске: resolve ref в immutable SHA, clone/fetch этого SHA в отдельный workspace, определить submodules/LFS policy, checksum snapshot. Submodules/LFS по умолчанию отключены; включение только с отдельным allowlist и лимитами. Не выполнять git hooks и код репозитория при обычном получении исходников.
+
+Каждый запуск привязан к exact SHA, repository ID, MR IID и pipeline ID при наличии. Clone credentials доступны только fetcher, не всем сканерам. Ссылка на строку кода строится на immutable commit, а не default branch.
+
+ZIP: предварительная загрузка в quarantine, лимит сжатого/распакованного размера, файлов, глубины и коэффициента сжатия. Предлагаемые defaults: 250 MiB upload, 1 GiB unpacked, 100000 files; администратор может изменить. Запрет path traversal, абсолютных путей, symlink/hardlink escape, special files, рекурсивной распаковки вложенных архивов и ZIP bomb. Безопасная обработка имен и Unicode. Snapshot имеет SHA256; архив не создает фиктивный git commit. Сканирование истории Gitleaks для ZIP помечается недоступным.
+
+Snapshots immutable; исключения путей и языковые настройки принадлежат версионированному profile. Для monorepo хранить component/path mapping. Не устанавливать зависимости и не запускать build без отдельно разрешенного build profile.
+
+Container input: registry/repository и immutable digest, platform architecture, registry credential_ref. Тег разрешать в digest до старта. SBOM input: формат/version/schema validation, размер и provenance. Для ZIP без deploy соответствия DAST доступен только при явном связывании с окружением.
+
+6. КАТАЛОГ СКАНЕРОВ И АДАПТЕРЫ
+
+Обязательные адаптеры:
+1) CodeQL: SAST; source snapshot + language/build profile; SARIF и diagnostics. Языки и build mode зависят от версии, не обещать анализ любого языка. Учитывать подготовку базы и build execution. Право использования CLI для приватного GitLab-кода проверяется до активации; свободная доступность query packs не равна свободной лицензии CLI.
+2) Semgrep: SAST; source + проверенный rule pack; JSON/SARIF. OSS/CE и коммерческие возможности различать. Лицензии движка и каждого rule pack учитывать раздельно; не скачивать незафиксированные registry rules при каждом запуске.
+3) Trivy: SCA по repo/filesystem/image/SBOM при поддержке выбранной версии. В базовом профиле включен vuln scanner; дублирование secrets/IaC с другими инструментами отключено или отдельно маркировано.
+4) OSV-Scanner: SCA по поддержанным lockfiles/manifests/SBOM; JSON. Поддержку экосистем, offline mode и полноту dependency graph показывать явно.
+5) Grype: SCA для image/filesystem/SBOM; native JSON. Предпочтительно использовать Syft SBOM для повторного анализа одного состава, но сохранять специфичные возможности каждого источника.
+6) Gitleaks: secrets; working tree либо git history; redacted JSON/SARIF. Хранить правило, файл, координаты, commit и необратимый HMAC fingerprint секрета с project-scoped key, не сам секрет. Если scanner output содержит секрет, очистить до загрузки. HMAC не использовать для восстановления значений.
+7) Syft: SBOM/inventory; CycloneDX JSON и при необходимости SPDX/Syft JSON. SBOM сам по себе не уязвимость и не должен создавать фиктивные findings. Сохранять format version, components, purl, licenses и dependency edges только если они действительно известны.
+8) Checkov: IaC; native JSON/SARIF; resource, file, lines, check ID и remediation. Скачать внешние modules разрешено только по policy. Не передавать внешним SaaS source/IaC по умолчанию.
+9) OWASP ZAP: DAST; versioned Automation Framework plan, context, scope, auth profile, API docs; JSON report и очищенные HTTP evidence. Add-ons и их версии закреплены.
+10) Nuclei: DAST/template checks; scoped targets и закрепленный templates pack; JSONL и evidence. Code/headless/fuzzing/network capabilities — отдельные разрешенные профили; не включать неограниченные templates и arbitrary code execution по умолчанию. Внешние OAST сервисы выключены по умолчанию; при необходимости использовать утвержденный внутренний сервер.
+
+Каждый scanner adapter предоставляет:
+— descriptor(): scanner ID, category, version, image digest, input capabilities, supported config schema, outputs, license requirements;
+— validate(profile, inputs): ошибки/предупреждения и объяснение неподдерживаемых возможностей;
+— plan(context): декларативный JobSpec с argument vector, mounts, resource limits, egress policy, timeouts и outputs;
+— collect(attempt): exit status, artifacts, diagnostics, coverage summary;
+— parse(artifacts): schema-validated observations, evidence, components, warnings;
+— cancellation/progress mapping через runner contract.
+
+Web API не принимает произвольный command или shell. Разрешенные options валидируются JSON Schema/Pydantic. Вызовы CLI — argv, без shell=True. Пути, имена образов и output paths не задаются произвольно обычным пользователем. Новые adapters подключаются через registry и contract tests; исполняемые plugins устанавливает только Platform Administrator.
+
+Для каждого адаптера поддерживать минимум один закрепленный формат/version, parser fixtures для уязвимого, чистого, пустого, большого, поврежденного и частичного отчета. Неподдерживаемая версия отчета дает parse error, а не тихий нулевой результат. Exit code интерпретируется адаптером: findings exit code не равен infrastructure failure.
+
+7. SCAN PROFILE И WORKFLOW
+
+ScanProfile versioned и immutable после использования. Изменение создает новую версию. В run фиксируется эффективная конфигурация с наследованием organization → group → project → разрешенный override запуска. Организационные mandatory scanners и gate не ослабляются нижним уровнем.
+
+Profile включает: scope, типы анализов, scanners, rule packs и hashes, language/build config, исключения путей, timeouts, CPU/RAM/disk, priority, concurrency, network policy, severity filters отображения, required/optional scanners, freshness limits, artifact retention, DAST auth/context/API/scenario, retry policy. Фильтры UI не должны удалять обязательные данные gate.
+
+MVP — типизированные заранее определенные DAG-шаблоны: static-fast; static-full; sbom-and-sca; dast-baseline; dast-authenticated-api; release-full. Позже — редактор декларативных шагов с schema validation и проверкой циклов. Произвольные пользовательские Python/Bash/JS в workflow не поддерживаются.
+
+ScanRun — логический запуск; ScannerJob — отдельный scanner/language/target; JobAttempt — попытка исполнения; ProcessingJob — parse/enrich/gate/report. Не путать повторную попытку и новый запуск.
+
+Статусы run: pending, preparing, queued, running, processing, completed, partial, failed, cancelling, cancelled, timed_out. Статусы job: pending, blocked, queued, starting, running, collecting, succeeded, failed, cancelled, timed_out, skipped, unsupported. Каждый skipped/blocked/unsupported имеет reason. Gate имеет отдельные статусы pending/pass/fail/error/expired и не выводится из слова completed.
+
+Workflow сохраняет зависимости. Независимые scanners идут параллельно, Grype от общего SBOM ждет Syft, guided DAST ждет подготовленные hints и deployment mapping. При ошибке optional scanner остальные продолжаются; при required scanner failure запуск partial/failed и gate error. Устанавливать лимиты по организации, проекту, scanner pool и DAST target. Сериализовать конфликтующие active scans одного окружения.
+
+Retries: только временные ошибки, максимум 2 повтора с backoff по умолчанию. DAST может менять состояние цели: автоматический повтор активных сценариев запрещен без replay-safe признака и reset/cleanup механизма. Потеря heartbeat дает lost attempt, reconciliation ищет фактический контейнер по job/attempt ID. Идемпотентное создание исполнения и fencing token защищают от двух одновременно активных attempts.
+
+Отмена останавливает scheduler, дочерние процессы и контейнеры, отзывает credentials/capabilities и выполняет cleanup. После отмены не выполнять gate pass и не закрывать findings по частичному отчету. TTL-reaper удаляет забытые workspaces. Удаление проекта сначала прекращает задания, затем делает управляемый purge по retention.
+
+8. DAST И АВТОРИЗАЦИЯ
+
+Environment: имя, classification dev/stage/prod, base URL, approved hosts/ports/path prefixes, доступный runner pool, release/commit/image mapping, network boundary, владелец, разрешенный active scan window, max RPS, concurrency, excluded destructive operations.
+
+Нельзя автоматически считать, что URL соответствует последнему git commit. Сохранять declared/verified deployment provenance. При неизвестном mapping показывать unknown; выводы о подтверждении конкретной SAST/SCA находки не делать.
+
+Режимы:
+— независимый DAST: ничего не знает о статическом анализе;
+— guided DAST: получает inventory endpoints/technologies, SAST locations, suspected weakness classes и SCA versions как подсказки;
+— authenticated DAST: использует разрешенный auth profile;
+— API-driven DAST: импортирует спецификации и выполняет checks в scope;
+— scenario DAST: выполняет утвержденную последовательность шагов и assertions.
+
+Режимы комбинируются. Guided не заменяет базовый crawl/API inventory: ошибочный hint не должен скрыть остальную разрешенную поверхность. Сохранять происхождение hint, score уверенности и mapping. Связи SAST↔DAST имеют confidence и analyst confirmation. Наличие SAST finding и HTTP 200 не подтверждает эксплуатацию. Для сильной связи нужны совпадение deployment, route/parameter и релевантное evidence. Отсутствие DAST подтверждения не закрывает SAST finding.
+
+Auth profiles: none, Basic, API key/header, bearer token, cookie, form login; последующие этапы — OAuth2/OIDC, browser login, CSRF/session refresh и несколько пользователей с разными ролями. Credentials — только secret_ref. Profile имеет allowed targets и auth success/failed indicators.
+
+Перед scan выполняется auth preflight с проверкой ожидаемой identity/защищенного endpoint, не только status code. На протяжении scan проверять session validity; при logout/expiry refresh либо явная остановка/partial. Никогда молча не продолжать authenticated scan анонимно. Cookies/headers отправляются только разрешенным host; redirect на чужой host не переносит credentials.
+
+API docs: OpenAPI 3.x JSON/YAML и Postman Collection v2.1 + environment в первых API-релизах; Swagger 2.0/GraphQL/WSDL — по отдельным capabilities. Для каждого формата явно показывать supported features. Не обещать эквивалентность Postman runtime: dynamic variables, pre-request/test scripts и custom JS сначала отклонять с сообщением. Полное исполнение Postman-скриптов позже возможно только в отдельной sandbox с отдельным ТЗ.
+
+Валидация API: ограничения размера/структуры, локальные $ref; remote refs по умолчанию запрещены либо только через allowlisted fetcher. Все server/baseUrl заменять утвержденным target; URL из документации не расширяют scope. Разрешенные переменные и secrets подставляются из auth profile. Показывать import coverage: сколько операций распознано, сколько исключено, какие причины. Неизвестные schemas и неподдержанные операции не игнорировать молча.
+
+Scenario состоит из конечного набора декларативных действий: login; request с разрешенными method/path; extract token; assert identity/status/schema; wait; scan route/sequence; logout/cleanup. Зависимости данных и redaction задаются явно. Сценарии проверок доступа могут использовать две тестовые роли/учетки и безопасные тестовые объекты; результаты остаются проверкой конкретного сценария, а не обещанием полного тестирования бизнес-логики.
+
+DAST scope обеспечивается не только параметрами ZAP/Nuclei, но и сетевым enforcement: approved egress proxy/firewall, DNS resolution и redirect validation, защита от DNS rebinding, запрет metadata endpoints, loopback и control-plane addresses. Разрешенные внутренние RFC1918 адреса можно сканировать в dedicated pool — blanket-запрет всех private IP не подходит внутреннему AppSec. Out-of-scope запрос блокируется даже из template или импортированной спецификации. Rate limit применяется глобально на target, не отдельно в каждом worker.
+
+Active scans production по умолчанию выключены; разрешаются через установленную проектную процедуру и профиль с ограничениями. Baseline/passive тоже имеет сетевую активность для получения трафика. Операции удаления/оплаты/logout и другие state-changing endpoints исключать либо тестировать в отдельном stage с reset. Остановку по росту ошибок/latency реализовать как circuit breaker с объяснимым статусом.
+
+9. НОРМАЛИЗАЦИЯ И УЧЕТ НАХОДОК
+
+Разделить сущности:
+— Observation: конкретный результат конкретного scanner job с неизменным provenance;
+— Finding: устойчивое место/проблема, объединяющая observations между запусками;
+— Occurrence: наличие Finding в snapshot/ref/environment/component;
+— Evidence: код, trace, HTTP exchange, package path, resource и raw artifact reference;
+— CorrelationLink: гипотеза или подтвержденная связь findings разных классов;
+— TriageDecision и RiskAcceptance: отдельные аудируемые решения.
+
+Общие поля: UUID, project/organization, category, title, scanner/rule ID, scanner version/digest, ruleset hash, parser version, run/job/attempt, source SHA/archive hash/image digest, environment/deployment, original severity, normalized severity, confidence, CVSS vector/version/source при наличии, CWE[], CVE/GHSA/OSV aliases[], description, impact, prerequisites, remediation, references[], status, assignee, first/last seen, due_at/SLA, evidence links, provenance и timestamps.
+
+CVE и CWE необязательны. SQL injection в собственном коде часто имеет CWE без CVE; secret/IaC finding может не иметь CVE/CVSS. Не придумывать missing metadata. Severity normalization имеет явную таблицу на адаптер; original severity сохраняется. EPSS и KEV — отдельные indicators с датой и источником, не замена CVSS. Report должен отличать observed, scanner-claimed, analyst-verified и inferred сведения.
+
+SAST evidence: repository/ref/SHA, path, start/end line/column, code snippet с redaction, source/sink и taint trace если scanner действительно выдал их, rule message, remediation и immutable source permalink. Код показывается из соответствующего snapshot; нет прав source:read — скрыть snippet и source artifacts.
+
+SCA evidence: package name/ecosystem/version/purl, component identity, direct/transitive/unknown, dependency path если известен, manifest/lockfile, affected ranges, fixed versions и source advisory, image digest/layer/OS/package type при наличии. Не утверждать reachability без реального reachability analysis. Несовпадения баз разных scanners показывать, не выбирать молча самый низкий severity.
+
+Secrets evidence: masked preview, rule, file/line/commit, HMAC fingerprint, secret type, remediation/rotation advice. Не проверять действительность секрета внешним API без отдельного утвержденного сценария. Удаление строки из файла не отменяет необходимость ротации.
+
+IaC evidence: resource/provider, check ID, file/lines, observed setting и expected setting, remediation, mapping к framework только если предоставлен надежным источником.
+
+DAST evidence: environment/deployment, method/URL/normalized route, parameter/location, sanitized request/response headers и body, status/content type, highlighted evidence, scanner/template ID/version, auth profile alias и проверенная role без secrets, timestamp, confidence, reproduction prerequisites, remediation, relevant CWE/CVE. Для browser/sequence checks — порядок шагов и screenshots только при необходимости и с ограниченным доступом. Curl/reproduction example всегда очищен от cookies/tokens/PII; raw response не встраивать как исполняемый HTML.
+
+Все arbitrary HTML/Markdown из отчетов санитизируется, ссылки проверяются, source code и responses рендерятся как текст. Отчеты сканеров сами являются недоверенным вводом и могут содержать XSS, traversal и огромные payloads.
+
+10. ДЕДУПЛИКАЦИЯ И ЖИЗНЕННЫЙ ЦИКЛ
+
+Не использовать один hash(title+severity) и не объединять все по CVE.
+— SAST: project/repository/component + rule semantic identity + normalized path + stable location/context fingerprint. Номер строки помогает навигации, но сдвиг строк не должен всегда создавать новую finding. Версионировать алгоритм; сохранять ambiguous matches отдельно для review.
+— SCA: component/ecosystem/purl identity/version + vulnerability alias group + artifact/context. CVE↔GHSA↔OSV aliases объединять только по подтвержденным данным. Одинаковый CVE в разных пакетах и независимых артефактах — разные occurrences.
+— Secrets: project/repository + rule family + HMAC(secret) + location context, с политикой для многократного использования одного секрета.
+— IaC: check identity + resource identity + path/context.
+— DAST: environment + origin + normalized route/method + parameter/location + weakness/template identity + auth context. Не схлопывать проверки разных ролей и разных deployment без контекста.
+
+Cross-tool correlation не должна терять observations. Semgrep и CodeQL могут описывать разные участки одного потока, но совпадение CWE недостаточно для автоматического merge. Все ручные merge/split сохраняют историю и reversible mapping.
+
+Lifecycle: open → confirmed → in_progress → resolved; resolved → reopened при повторном обнаружении в сравнимом контексте. false_positive и accepted_risk — triage disposition с причиной/автором/сроком и scope, не физическое удаление. По истечении исключения finding снова влияет на gate.
+
+Автозакрытие допустимо только после успешного полного сравнимого анализа тем же обязательным scanner/ruleset scope, где finding более не обнаружен. Ошибка scanner, timeout, partial output, отключенное правило, смена области, diff-only scan и отсутствие deployment mapping не доказывают исправление. Состояния по default branch, feature branch и environment независимы. Удаление ветки не означает исправление в основной ветке.
+
+Хранить baseline на ref/artifact lineage, first-seen, last-seen, fixed-in и reopen history. New findings в MR вычисляются относительно выбранного target/base SHA и покрытия, а не по глобальному first_seen timestamp. При недоступном baseline выполнять консервативный full scan/показывать unknown, не объявлять все старые результаты новыми без пояснения.
+
+11. ОБОГАЩЕНИЕ И ВОСПРОИЗВЕДЕНИЕ
+
+Источники: scanner/rule metadata, OSV/GHSA/vendor advisories, CVE/NVD, CWE, CISA KEV, FIRST EPSS и заранее утвержденные базы публичных PoC. Хранить source URL, fetched_at, version/hash, confidence и license/usage constraints. Feed update идет отдельно от scan, с rate limiting и cache; недоступность enrichment не уничтожает основной отчет. Для gate, зависящего от KEV/EPSS, соблюдать freshness и явно возвращать error/unknown при отсутствии обязательных данных.
+
+Отдельные поля: публичный PoC существует; эксплуатация отмечена в KEV; уязвимость воспроизведена на нашей цели. Эти факты не равнозначны. PoC links не исполняются автоматически. Алгоритм воспроизведения включает предусловия, разрешенный тестовый контекст, минимальные безопасные шаги, ожидаемый результат и remediation. Если scanner не дает достоверного алгоритма для конкретной finding, показывать типовой способ верификации как hypothesis, без выдуманных endpoint/parameter/payload.
+
+LLM enrichment необязателен и не входит в критический gate path. Если добавлен: source/evidence считаются недоверенными данными, не инструкциями; запрет tools/command execution из текста finding; redaction; выбор self-hosted model либо явная политика отправки наружу; хранить model/version/prompt version и provenance; пометка AI-generated. LLM не меняет severity, не утверждает false positive, не принимает риск и не заявляет успешную эксплуатацию без evidence/аналитика.
+
+12. GITLAB И CI/CD
+
+Два режима:
+A. Platform-managed: webhook/pipeline API создает run, платформа получает exact SHA и исполняет scanners.
+B. CI-managed: доверенный runner GitLab исполняет закрепленные scanners, загружает schema-validated artifacts и provenance; платформа нормализует и вычисляет gate.
+
+Для MVP сначала режим A плюс обязательный GitLab job, ожидающий gate. Режим B расширяет решение, но не позволяет объявить произвольную клиентскую находку доверенной.
+
+Webhook: проверка GitLab webhook secret token в constant time с учетом поддерживаемого instance contract, HTTPS, instance/project ID mapping, event UUID dedup, MR/source/target SHA, event type allowlist. Где GitLab использует secret header, не выдумывать HMAC-подпись тела. Внутренние callback подписи/mTLS — свой отдельный контракт. Повтор одного webhook не порождает дубликаты run. Ответ быстрый, работа асинхронная. Push, MR update, pipeline/release события обрабатываются раздельно. Защита от петли собственных status callbacks.
+
+CI template содержит обязательный security-gate job с allow_failure:false, явными rules для push/MR/release и конечным timeout. Gate использует точный project/repository/SHA/pipeline/MR, profile/policy version и требуемые artifacts. Для duplicate branch/MR pipelines установить workflow rules. Когда нужен merged-result analysis/merge train, отдельно привязать проверку к синтетическому merge SHA, а не повторно использовать результат source SHA.
+
+GitLab constraints: настройка Pipelines must succeed, protected branches, запрет прямого push и согласованная защита конфигурации CI. Если developer может убрать gate job из .gitlab-ci.yml, блокировка обходится; нужны enforced includes/policies доступной редакции либо защищенный источник pipeline configuration и процесс контроля его изменений. Документировать достижимый уровень защиты для конкретного тарифа. Платформа не может дать более сильную гарантию merge blocking, чем реально настроено на стороне GitLab.
+
+Free-compatible minimum: job log, artifacts HTML/JSON/SARIF и ссылка на платформу; опциональный идемпотентно обновляемый MR comment, status API после проверки соответствия pipeline semantics. Native security widgets/dashboards, approval policies и external status checks реализуются capability-based с учетом версии/тарифа. SARIF не считать универсальным форматом, который любая редакция GitLab всегда покажет как security findings. Для native reports валидировать поддержанную GitLab schema, не переименовывать произвольный JSON в gl-sast-report.json.
+
+Разделить scanner-report job и gate job. По текущему контракту GitLab security ingestion может зависеть от успешности producer job; scanner job успешно сохраняет корректный отчет даже с findings, а отдельный gate job блокирует pipeline. Ошибка scanner execution остается ошибкой/неполным покрытием и обрабатывается явно. Для artifacts использовать when:always и очистку secrets до upload.
+
+GitLab OIDC: предпочтительный путь для выдачи короткоживущего platform token после проверки issuer/JWKS/audience/expiry/project и разрешенных refs. Не считать CI_JOB_TOKEN автоматически пригодным для произвольного стороннего API. Fallback — masked protected scoped service token; секреты не выдаются untrusted fork MR. Доступ к DAST credentials и release gate для непроверенного MR ограничен.
+
+13. ПОЛИТИКИ И РУЧНЫЕ РЕШЕНИЯ
+
+Policy version включает required scanners/capabilities, freshness, минимальное покрытие, severity/confidence thresholds, new-only/all/scope, CVE/KEV/EPSS условия при наличии данных, expiry и допустимые исключения. Example default: новые confirmed High/Critical findings, secrets и KEV блокируют release; exact критерии подтверждения и severity настраиваются. Нельзя исключить все неподтвержденные scanner findings только потому, что аналитик еще не успел их посмотреть: для каждого класса определить blocking confidence/verification policy.
+
+Gate evaluation — воспроизводимая функция набора observations/triage/waivers, snapshot, policy version, context и момента оценки. Сохранять input references, output, причины по каждой finding, missing coverage и timestamps. GateResult подписан/доступен через authenticated API; promotion привязана к immutable artifact, а не названию ветки.
+
+Outcomes: pending; pass; fail (нарушение policy либо ручной security hold); error (невозможно оценить обязательное покрытие); expired. При pending/error/expired обязательный CI job не проходит. Истечение исключения, новый commit, новый image digest и manual hold инвалидируют соответствующий verdict. Фиксировать TTL; не переиспользовать pass от предыдущего SHA.
+
+Security hold — отдельное проектное действие Security Approver/уполномоченного Analyst по permission gate:hold с причиной, сроком и scope. Это реализует ручной запрет продвижения; закрывать MR автоматически не требуется. Снятие hold — аудируемое действие назначенного approver. Разрешение pipeline не равно автоматическому merge: merge делает пользователь с правами GitLab.
+
+Risk waiver: finding/rule/context, requestor, independent approver, rationale, compensating controls, expiry. Project Owner не снимает обязательную org policy простым редактированием profile. Override — отдельный ограниченный механизм, включается организационной политикой, с audit и запретом self-approval.
+
+14. REAL TIME, ЛОГИ И НАБЛЮДАЕМОСТЬ
+
+Для run/job: состояние, стадия, очередь, зависимости, runner, created/started/finished, elapsed, heartbeat, попытки, timeout, coverage, обнаруженное количество observations и warnings. Progress percentage показывать только при надежном измерении; иначе phase/processed count/elapsed. UI не рисует выдуманные проценты.
+
+SSE события содержат event_id, run/job/attempt, sequence, type, timestamp, sanitized payload. Last-Event-ID и replay поддерживают reconnect. Источник durable state — PostgreSQL/outbox и архив логов, live bus допускает потери без потери итоговых данных. Дубликаты допустимы с client dedup. Project authorization проверяется при подключении и регулярно; при revoke поток закрывается. Устанавливать bounded buffers/backpressure.
+
+Scanner stdout/stderr очищаются runner-ом ДО передачи/хранения: credentials, auth headers/cookies, known secret values, Gitleaks findings. Masking учитывает разбиение значения между chunks, ограниченную буферизацию и structured outputs; одного regex по строке недостаточно. Если нельзя надежно очистить поток secrets scanner, транслировать только structured progress и redacted report. Raw unredacted logs не хранить по умолчанию.
+
+Логи имеют уровни, поиск, live tail, download redacted, truncation marker и retention. Предлагаемый предел 100 MiB/job с явной отметкой truncation, без остановки основного scan по заполнению UI-буфера. Состояние и полезные diagnostics сохраняются даже после удаления log blobs по retention.
+
+Metrics: queue wait, execution duration по scanner/language/size, success/failure/timeout rate, runner saturation, parser errors, feed freshness, auth failures, SSE lag, gate latency, normalization volume. Alerts не содержат secrets и source snippets.
+
+15. RUNNER И БЕЗОПАСНОСТЬ ПЛАТФОРМЫ
+
+Scan input, repo dependencies/build scripts, templates, scanner binaries, reports и API docs — разные недоверенные поверхности. Изоляция обязательна, поскольку build CodeQL/языковых зависимостей может исполнять произвольный код.
+
+Разделить pools: source fetch; static no-build; build-enabled; DAST internet; DAST internal. Не выдавать scanners DB credentials/control-plane secrets/GitLab write token. Runtime images immutable, allowlisted и проверенные; artifacts шифруются, логика доступа project-scoped. Cache packages/DB допускается только без утечки исходников между проектами; writable cache build jobs не должен отравлять shared trusted dependencies.
+
+Каждая job: non-root, read-only rootfs, отдельный workspace, drop capabilities, no-new-privileges, seccomp, PID/CPU/RAM/disk/time limits, no host mounts, no privileged mode, no host network, no Docker/Podman socket внутри scanner. Runner host не совмещать с production API/DB. Container isolation не считать полной защитой от kernel escape; для hostile multi-tenant workloads нужны отдельные VM/microVM или отдельные hosts, а не только namespaces.
+
+Scanners получают short-lived upload/download capabilities на конкретные object keys; storage network не дает доступа к другим проектам. URL artifacts короткоживущий, выдача после проверки прав; срок ссылки и window revocation документируются. Sensitive evidence предпочтительно отдавать через auth proxy. Архивы, source, HTTP evidence и reports имеют отдельные retention/access policies.
+
+Egress default deny, исключения для approved DB mirrors/package registries/git targets/DAST scope. Обновления vulnerability feeds централизованы, снапшоты и freshness пишутся в provenance. Air-gapped mode — позднее отдельный профиль с предварительно импортированными rules/images/DB и честной датой актуальности.
+
+Web security: TLS, CSP, CSRF, HttpOnly/Secure cookies, rate limiting, upload limits, audit входов, encrypted credentials, sanitized rendering, SSRF protection во всех fetchers, не только DAST. Repo URLs ограничены поддержанными schemes/instances, локальные пути/file:// запрещены. Audit append-only для приложения, экспорт во внешнее защищенное хранилище. Одна только таблица в той же БД не дает защиту от администратора инфраструктуры.
+
+16. ОСНОВНЫЕ СУЩНОСТИ И КОНТРАКТЫ API
+
+Entities: Organization, Group(parent), User(identity_sub), GroupMembership, ProjectMembership, Project, RepositoryConnection, SourceSnapshot, Component, Environment, Deployment, DastTarget, AuthProfile(secret_ref), ApiSpecification, ScenarioVersion, ScanProfileVersion, ScanRun, ScannerJob, JobAttempt, RunnerPool, RunnerLease, Artifact, Observation, Finding, Occurrence, Evidence, CorrelationLink, Advisory, EnrichmentRecord, TriageDecision, RiskAcceptance, SecurityHold, PolicyVersion, GateEvaluation, IntegrationEvent, OutboxEvent, AuditEvent.
+
+В каждом project-owned row обязательны project_id/organization_id либо проверенная FK-цепочка; хранение tenant identifiers валидируется в constraints/service layer. Foreign keys не позволяют привязать чужой artifact к своей finding. Индексы project+status/severity, run+job, finding+occurrence, package+advisory, context+fingerprint; уникальные webhook IDs и idempotency keys. Большие отчеты не хранить base64 в Postgres.
+
+REST /api/v1, OpenAPI schema и generated TS client. Pagination cursor/limit, stable sort, filter allowlist, request_id и structured errors. Idempotency-Key для создания run/import; ETag/version для конкурентного triage. Сервер сам выбирает authorized organization/project, не доверяет project_id из client payload без проверки.
+
+Минимальные endpoints:
+— GET/POST /projects; GET/PATCH /projects/{id}; membership endpoints;
+— POST /projects/{id}/repositories/test-connection и /repositories;
+— POST /projects/{id}/uploads; POST /projects/{id}/snapshots;
+— CRUD versioned /scan-profiles, /environments, /targets, /auth-profiles, /api-specs, /scenarios;
+— POST /projects/{id}/scan-runs; GET /scan-runs/{id}; POST /scan-runs/{id}/cancel;
+— GET /scan-runs/{id}/jobs; GET /jobs/{id}/logs; GET /scan-runs/{id}/events;
+— POST /projects/{id}/imports для CI-managed artifacts и trusted provenance;
+— GET /projects/{id}/findings; GET /findings/{id}; PATCH triage через dedicated action с optimistic lock;
+— POST /findings/{id}/waivers; POST /waivers/{id}/approve; POST /projects/{id}/holds;
+— GET /projects/{id}/sboms; GET /artifacts/{id}/download;
+— GET /projects/{id}/gates?sha=...&context=...; POST /gates/evaluate для authorized CI identity;
+— POST /integrations/gitlab/{connection_id}/webhook;
+— GET /projects/{id}/audit; POST /projects/{id}/reports.
+
+Runner protocol — отдельный internal API: lease, heartbeat, event batch, artifact manifest, finalize, revoke. Привязка к job/attempt и fencing token, mutual authentication, signed hashes и size limits. Повтор finalize безопасен; late callback от отозванного attempt не перезаписывает новую попытку.
+
+17. ОТЧЕТЫ И ЭКСПОРТ
+
+JSON — полный машинный контракт с schema version; SARIF 2.1.0 для применимых findings; CycloneDX и при необходимости SPDX для SBOM; очищенный HTML/PDF для людей; CSV только для сводки, с защитой от spreadsheet formula injection. Не пытаться представить весь SBOM или HTTP evidence в SARIF без потерь.
+
+Отчет содержит project, scope, snapshot/SHA/image, deployment mapping, profile/policy versions, scanner/rules/database versions и freshness, coverage/missing/unsupported, timeline, результаты gate, findings с provenance, triage/waivers и ограничения. Разделять новые findings и полный baseline. Возможность скачивания зависит от project и evidence permissions; экспорт не обходит source restrictions.
+
+DefectDojo adapter — этап после основного MVP: асинхронный экспорт с external_id mapping project→product/asset, run/context→engagement/test с учетом версии API. Повторный export/reimport идемпотентен. Не выдавать service token пользователям. Triage остается в платформе; обратная синхронизация не входит в первый connector. Ошибка экспорта не меняет локальный gate и не теряет findings. Использовать public API, не общую БД и не копирование внутреннего parser-кода без проверки лицензии.
+
+18. ХРАНЕНИЕ И НАДЕЖНОСТЬ
+
+Defaults, уточняемые организационной политикой: source snapshots 7 дней; redacted logs 30 дней; raw redacted scanner reports 90 дней; SBOM/evidence/finding history 365 дней; audit 365 дней. Для code evidence можно сохранить минимальный redacted snippet отдельно от полного snapshot. После удаления snapshot UI честно показывает ограничение и immutable GitLab link, а не подгружает текущий код как исторический.
+
+Удаление источника или истечение retention не ломает metadata/findings/gate history; фиксируется tombstone. Личные данные в HTTP evidence минимизировать и очищать. Шифрование at rest и backup, secret rotation, lifecycle объектов, data deletion procedure.
+
+Начальные проверяемые цели, не обещание для любого оборудования: 50 проектов, 100 пользователей, 10 одновременно исполняемых jobs; p95 обычных list/detail API <500 ms на согласованном датасете без blob/download; доставка live log/status p95 <3 s при нормальном подключении; новый run регистрируется <2 s без ожидания clone. Сканирование зависит от размера проекта и scanner и не имеет универсального SLA длительности.
+
+Ориентир control plane 4–8 vCPU и 16 GiB RAM для пилота без тяжелых scanners; runner capacity отдельно. CodeQL builds, ZAP browser и большие monorepo могут требовать существенно больше; до закупки сделать benchmark на реальных репозиториях. Performance fixture: 100000 findings и 1000000 observations с проектными индексами; измерить и пересмотреть требования при фактических объемах.
+
+Цели восстановления для пилота: RPO 24 часа, RTO 4 часа при подготовленных backup и инфраструктуре; перед production подтвердить restore drill. Backup PostgreSQL приложения/Temporal/identity и S3 metadata+objects согласовать; credentials/config/secrets восстанавливаются по защищенной процедуре. При сбое API scanners продолжают только в пределах lease/expiry и runner policy; после восстановления reconciliation восстанавливает состояние, не создает повторные результаты.
+
+19. ОБЯЗАТЕЛЬНЫЕ ПРИЕМОЧНЫЕ СЦЕНАРИИ
+
+AC01. Viewer проекта A не видит проект B через list, direct ID, search, SSE, report, object download и runner callbacks. Архив/отзыв доступа прерывает подписки. Developer не утверждает waiver и не меняет org policy.
+AC02. Разрешенный Group Owner создает проект, привязывает private GitLab и получает snapshot точного SHA. Токен отсутствует в UI/logs/artifacts. Push второго SHA не меняет snapshot первого run.
+AC03. ZIP traversal, symlink escape, bomb, excessive files и malformed archive отклоняются до scanner execution. Безопасный ZIP работает, git-history capabilities marked unavailable.
+AC04. У каждого из 10 адаптеров есть запуск на разрешенной fixture, валидный parser, корректная обработка clean/findings/error/partial/unsupported и закрепленная version. CodeQL execution тестируется только при наличии права; отсутствие лицензии дает понятный unavailable, не фиктивный pass.
+AC05. Syft создает валидный SBOM, Grype обрабатывает его; CVE из трех SCA scanners не дает три одинаковых findings для одной occurrence, но сохраняет три observations. Разные packages/artifacts не сливаются.
+AC06. SAST finding показывает snippet из exact SHA; line shift не всегда создает новую finding. Path из scanner report не дает прочитать произвольный host file. Неподдерживаемый trace не выдумывается.
+AC07. Gitleaks secret не попадает в stdout stream, report storage, UI и экспорт. Тест включает secret между log chunks. При невозможности safe raw streaming выдаются structured progress events.
+AC08. Live status/logs восстанавливаются после reconnect; duplicate event не дублирует строку; revoke закрывает поток. Нет фиктивного progress percentage.
+AC09. Kill runner/worker/API не приводит к двойному активному scan, потере финального результата или вечному running. Cancel останавливает process tree; late callback fenced. Retry ограничен и различает безопасные и stateful DAST activities.
+AC10. Ошибка обязательного scanner/parse/auth дает partial/error и gate не проходит. Наличие findings при успешном scanner execution корректно отделено от runtime error.
+AC11. ZAP авторизуется тестовой ролью, preflight проверяет identity. Session expiry обнаруживается; продолжение анонимно не допускается. Secrets не утекают на redirect.
+AC12. OpenAPI и Postman импорт показывают количество принятых/исключенных операций. Remote ref или server URL за пределами scope не порождает запрос. Неподдержанные scripts дают понятное сообщение.
+AC13. Nuclei не запускает непредусмотренный code/headless template. Scope enforcement блокирует metadata/control plane, DNS rebinding и redirect escape; явно утвержденный внутренний target работает только через нужный pool.
+AC14. Guided DAST получает hints для соответствующего deployment, сохраняет источник и уверенность. Неподтвержденный SAST finding не исчезает после чистого DAST. Независимый DAST работает без исходников.
+AC15. Gate pass одного SHA не разрешает merge другого SHA. Недоступный сервис/timeout/expired mandatory coverage блокируют job. New-only сравнение использует правильный target baseline. Manual hold и waiver expiry меняют verdict с аудитом.
+AC16. GitLab pipeline сохраняет корректный security report в producer job, отдельный gate job блокирует при finding. Результат виден минимум в artifacts/log/link. Тест попытки удалить gate job документирует реально действующее enforcement для выбранной редакции GitLab.
+AC17. Повтор webhook/import/finalize не создает дубликаты. Untrusted fork MR не получает protected secrets и не может подменить trusted release verdict.
+AC18. Failed/partial/diff-only scan не закрывает baseline findings. Полный сравнимый успешный scan закрывает исчезнувшую finding только в нужном контексте; повторное появление открывает ее снова.
+AC19. XSS/HTML из source/report/HTTP body не исполняется. CSV export безопасен. ИИ-описание не получает системных полномочий из prompt injection в исходниках.
+AC20. Restore drill возвращает доступные проекты, историю и artifacts в пределах RPO/RTO; retention delete не повреждает foreign keys. Нагрузочные цели измерены на описанном стенде, результаты приложены.
+
+20. ЭТАПЫ РЕАЛИЗАЦИИ
+
+Этап 0. Discovery и архитектурный spike: лицензии/версии, GitLab enforcement, threat model, ADR, data model, OpenAPI contracts, protocol runner, один vertical slice ZIP→Semgrep→observation→finding→UI. Критерий: реальный безопасный scanner run и сохраненный результат, не mock-only dashboard.
+
+Этап 1. Foundation: identity/OIDC, hierarchy/projects, RBAC и отрицательные тесты, object storage, snapshots/ZIP, runner isolation, Temporal workflow, job state/attempts, redacted SSE, audit. Добавить GitLab clone exact SHA.
+
+Этап 2. Static MVP: Semgrep, Gitleaks, Syft, Grype, минимальная нормализация/дедуп/lifecycle, code evidence, SBOM UI, GitLab обязательный gate, findings policy. Пилот end-to-end. Trivy/OSV/Checkov и CodeQL пока честно помечены planned, а не представлены как работающие.
+
+Этап 3. Полный статический набор: Trivy, OSV-Scanner, Checkov, CodeQL после license gate; language/build profiles, межсканерная SCA дедупликация, enrichment, risk acceptance, CI-managed imports, reports/native GitLab adapters. Критерий: все заявленные static adapters с fixtures и реальными runs.
+
+Этап 4. DAST: сначала ZAP baseline/active на stage и Nuclei HTTP allowlisted templates, scope enforcement, затем bearer/form auth и OpenAPI/Postman. Добавить deployment provenance, auth expiry, target quotas, evidence. Потом browser/OAuth/sequence/multi-role scenarios.
+
+Этап 5. Guided DAST и эксплуатационная готовность: verified source↔deployment mapping, hints/correlation, advanced profiles, restore/load/security tests, operational runbooks, optional DefectDojo export. Расширение production DAST требует отдельной проверки сценариев и ограничений.
+
+Каждый этап заканчивается работающим релизом, миграциями, воспроизводимой установкой, демонстрационными fixtures и отчетом о проверках. Не ждать подключения всех десяти scanners, чтобы проверить GitLab gate и права.
+
+21. ИНСТРУКЦИЯ ДЛЯ ИИ РАЗРАБОТЧИКА
+
+Ты реализуешь описанную платформу как инженерный продукт. Сначала прочитай это ТЗ целиком, затем составь requirement traceability matrix: требование → модуль → endpoint/UI → тест → этап. Не объявляй незавершенную заглушку готовым scanner adapter.
+
+Первым результатом подготовь: список допущений и требующих решения вопросов; ADR по стеку/оркестрации/изоляции/лицензиям/GitLab enforcement; threat model; ERD; state machines; OpenAPI draft; scanner and runner contracts; структурированный backlog с acceptance criteria. После этого реализуй этап 0 и проверяй каждый следующий этап отдельно. Не генерируй весь продукт одним большим непроверенным изменением.
+
+Используй monorepo: apps/api, apps/web, services/orchestrator, services/runner, packages/contracts, scanners/adapters, infra/dev, infra/prod, fixtures, tests/integration, tests/e2e, docs/adr, docs/runbooks. Если принято более простое расположение в модульном backend, зафиксируй его ADR без дублирования доменных моделей.
+
+Обязательные deliverables: рабочий код, lockfiles, миграции, sample configuration без secrets, dev bootstrap, health/readiness, seed/demo data, API spec, configuration schemas, parser fixtures, CI pipeline, backup/restore и upgrade runbooks, инструкции подключения GitLab и runners, dependency/license inventory, тестовый отчет, перечень ограничений и еще не реализованных capabilities.
+
+Разрабатывай вертикальными slices: схема → авторизация → API → реальный scanner runner → parser → UI → integration/e2e. Для новых функций пиши тесты важных инвариантов, а не только happy path. Запрещены fake progress, fake findings, silent success на parser errors, plaintext credentials, shell interpolation пользовательского ввода, authz только во frontend, auto-close по неполному scan и pass на неизвестном commit.
+
+Любое отклонение от ТЗ оформляй как явное предложение: причина, влияние, решение и проверка. Нельзя молча заменять безопасную изоляцию запуском scanners внутри API process. При отсутствии license/network/infrastructure реализуй валидируемый контракт и fixtures, отметь реальное ограничение и продолжай независимую работу; не заявляй внешний интеграционный тест выполненным.
+
+22. ОЦЕНКА ВЫБОРА DEFECTDOJO
+
+Вариант A — настроить DefectDojo и внешние CI scanners: быстрый путь, если центральная задача — учет уже получаемых результатов. Сохраняются его готовые importers, triage, дедуп, история и reports. Разработку runner/orchestrator/auth DAST/GitLab gate он полностью не заменяет. Модель данных и UI адаптируются к его workflow. В текущей официальной документации Open Source 3.x использует Authorized Users, а расширенные роли/группы/SSO описываются как Pro; необходимо проверять точную выбранную версию. Старые статьи могут отражать другое распределение возможностей.
+
+Вариант B — собственный portal/orchestrator поверх DefectDojo API: экономит часть разработки finding management, но добавляет два набора membership, mapping сущностей, синхронизацию triage и совместимость API. Допустим, если DefectDojo уже используется в организации и нужен быстрый pilot. Не давать пользователям прямой доступ к backend DefectDojo, если его права слабее внешнего portal. Заранее выбрать единственный источник истины для каждого типа состояния. Не подключать общую БД и не fork-ать ядро ради каждого UI-требования.
+
+Вариант C — собственное ядро + готовые scanners: наибольшая начальная стоимость, но точное соответствие project-centric UX, RBAC, workflows, evidence и provenance. Нужно самостоятельно качественно реализовать дедуп, lifecycle, безопасную ingestion, upgrades и эксплуатацию. Рекомендуется для полного продукта данного ТЗ при готовности развивать его длительно.
+
+Вариант D — глубокий fork DefectDojo: не рекомендован как default. Выгода готовой системы уменьшается по мере переписывания ACL, project hierarchy, orchestration и интерфейса; растет стоимость upstream upgrades и security fixes. Его следует выбирать лишь при явной готовности сопровождать fork и доказанном преимущественном совпадении требований с текущим ядром.
+
+Оценка труда — ориентир, не измеренная смета: для команды 3–5 опытных инженеров с backend/infra/AppSec/frontend/testing компетенциями discovery 2–4 недели; static pilot 8–12 недель после discovery; полный static+базовый DAST контур суммарно 4–6 месяцев; расширенные auth/scenarios/guided DAST и production hardening 6–12+ месяцев суммарно. Один разработчик с ИИ имеет существенно больший риск и срок; ИИ ускоряет рутину, но не заменяет проверку permissions, scanner behavior, CI enforcement и isolation. Оценку пересчитать после этапа 0 на собственных репозиториях. Узкий pilot с внешними scanners и DefectDojo может занять недели, но это не полное соответствие данному ТЗ.
+
+23. ЛОГИКА СИСТЕМЫ
+
+Создание проекта и выдача membership → привязка GitLab/ZIP и утвержденных environments → выбор profile → фиксация snapshot/policy → preflight прав/лицензий/targets/auth → workflow DAG → isolated scanner jobs → redacted logs/events и artifacts → schema validation/observations → normalization/dedup/occurrences → enrichment и correlation → triage/waivers → gate evaluation exact SHA/artifact → GitLab pipeline enforcement и reports.
+
+Независимый DAST ответвляется от утвержденного Environment/Target, не требует исходников. Guided DAST добавляет зависимость от static hints и deployment mapping. Все paths сходятся в observations/findings, но сохраняют разные evidence и контексты.
+
+24. ПЕРВОИСТОЧНИКИ И ОГРАНИЧЕНИЯ ДОКУМЕНТА
+
+Документ содержит проектные рекомендации, а не утверждение, что перечисленные продукты предоставляют все функции без разработки. Возможности и лицензии меняются; ниже официальные источники для фиксации выбранных версий:
+— DefectDojo parsers: https://docs.defectdojo.com/supported_tools/parsers/
+— DefectDojo Open Source permissions: https://docs.defectdojo.com/admin/user_management/os__authorized_users/
+— DefectDojo Pro roles: https://docs.defectdojo.com/admin/user_management/about_perms_and_roles/
+— DefectDojo import comparison: https://docs.defectdojo.com/import_data/import_intro/comparison/
+— DefectDojo FAQ: https://docs.defectdojo.com/get_started/about/faq/
+— CodeQL CLI availability: https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-cli
+— Semgrep rules license: https://semgrep.dev/legal/rules-license/
+— ZAP Automation Framework: https://www.zaproxy.org/docs/automate/automation-framework/
+— ZAP OpenAPI: https://www.zaproxy.org/docs/desktop/addons/openapi-support/automation/
+— Nuclei execution/capabilities: https://docs.projectdiscovery.io/opensource/nuclei/running
+— OSV-Scanner current usage: https://google.github.io/osv-scanner/usage/
+— Syft/Grype: https://oss.anchore.com/docs/projects/
+— GitLab reports and tiers: https://docs.gitlab.com/ci/yaml/artifacts_reports/
+— GitLab external checks: https://docs.gitlab.com/user/project/merge_requests/status_checks/
+— GitLab pipeline merge checks: https://docs.gitlab.com/user/project/merge_requests/auto_merge/
+— GitLab pipeline policies: https://docs.gitlab.com/user/application_security/policies/pipeline_execution_policies/
+— Temporal workflows: https://docs.temporal.io/workflow-execution
+
+Начальные defaults масштаба/retention/ролей/сроков — предложения автора ТЗ, а не исходные требования заказчика и не характеристики DefectDojo. Перед production требуется review на собственных языках, репозиториях, GitLab edition и целевых окружениях.

@@ -1,0 +1,92 @@
+"""Semgrep JSON to bounded observations; source context always comes from snapshot."""
+
+import hashlib
+import json
+
+MAX_REPORT = 20 * 1024 * 1024
+PARSER_VERSION = "semgrep-json-v1"
+RULES = {
+    "appsec.python.eval": ("Avoid eval on untrusted input", "high", "CWE-95"),
+    "appsec.python.shell": ("Review shell execution", "medium", "CWE-78"),
+}
+
+
+class ParseError(ValueError):
+    pass
+
+
+def parse(report, sources, scanner_version):
+    if len(report) > MAX_REPORT:
+        raise ParseError("report_size")
+    try:
+        data = json.loads(report)
+        if not isinstance(data, dict) or data.get("version") != scanner_version:
+            raise ParseError("report_version")
+        if data.get("engine_requested") != "OSS":
+            raise ParseError("unsupported_engine")
+        results, errors = data["results"], data["errors"]
+        if not isinstance(results, list) or not isinstance(errors, list) or len(results) > 100000:
+            raise ParseError("report_shape")
+        scanned = data["paths"]["scanned"]
+        if not isinstance(scanned, list) or not all(isinstance(p, str) for p in scanned):
+            raise ParseError("coverage_shape")
+
+        def relative(path):
+            if path.startswith("/input/"):
+                path = path[len("/input/") :]
+            if path.startswith("./"):
+                path = path[2:]
+            if path not in sources:
+                raise ParseError("path_outside_snapshot")
+            return path
+
+        scanned = {relative(path) for path in scanned}
+        expected = {path for path in sources if path.endswith(".py")}
+        coverage = "partial" if errors or not expected <= scanned else "complete"
+        if not expected:
+            return [], "unsupported"
+        parsed = []
+        for index, item in enumerate(results):
+            if item["extra"].get("engine_kind") != "OSS":
+                raise ParseError("unsupported_engine")
+            rule = item["check_id"]
+            # Semgrep prefixes config-relative rule IDs; accept only exact known suffix.
+            matches = [known for known in RULES if rule == known or rule.endswith("." + known)]
+            if len(matches) != 1:
+                raise ParseError("unknown_rule")
+            rule = matches[0]
+            path = relative(item["path"])
+            start, end = item["start"]["line"], item["end"]["line"]
+            lines = sources[path].decode("utf-8").replace("\r\n", "\n").split("\n")
+            if (
+                type(start) is not int
+                or type(end) is not int
+                or not 1 <= start <= end <= len(lines)
+            ):
+                raise ParseError("coordinates")
+            original = item["extra"]["severity"]
+            if original not in ("ERROR", "WARNING", "INFO"):
+                raise ParseError("severity")
+            snippet = "\n".join(lines[start - 1 : end])
+            context = "\n".join(line.rstrip() for line in lines[start - 1 : end])
+            title, severity, cwe = RULES[rule]
+            parsed.append(
+                {
+                    "result_index": index,
+                    "rule_id": rule,
+                    "path": path,
+                    "start_line": start,
+                    "end_line": end,
+                    "snippet": snippet[:16000],
+                    "context_sha256": hashlib.sha256(context.encode()).hexdigest(),
+                    "title": title,
+                    "severity": severity,
+                    "original_severity": original,
+                    "cwe": cwe,
+                }
+            )
+        return parsed, coverage
+    except (KeyError, TypeError, UnicodeError, ValueError, AttributeError) as exc:
+        if isinstance(exc, ParseError):
+            raise
+        raise ParseError("malformed_report") from exc

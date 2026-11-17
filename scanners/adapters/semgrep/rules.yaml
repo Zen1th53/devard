@@ -1,0 +1,16 @@
+# Original demo rules for this project; SPDX-License-Identifier: MIT
+rules:
+  - id: appsec.python.eval
+    languages: [python]
+    severity: ERROR
+    message: Avoid eval on untrusted input.
+    pattern: eval($X)
+    metadata:
+      cwe: CWE-95
+  - id: appsec.python.shell
+    languages: [python]
+    severity: WARNING
+    message: Review shell execution with shell=True.
+    pattern: subprocess.run(..., shell=True, ...)
+    metadata:
+      cwe: CWE-78

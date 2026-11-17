@@ -1,0 +1,86 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "attempt_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "job_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "fencing_token": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "capability": {
+      "type": "string"
+    },
+    "hard_deadline": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "archive_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$"
+        },
+        "scanner_version": {
+          "type": "string"
+        },
+        "rules_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "platform": {
+          "enum": [
+            "linux/amd64",
+            "linux/arm64"
+          ]
+        },
+        "license_reviewed": {
+          "const": true
+        },
+        "parser_version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "image",
+        "scanner_version",
+        "rules_sha256",
+        "platform",
+        "license_reviewed",
+        "parser_version"
+      ]
+    }
+  },
+  "required": [
+    "attempt_id",
+    "job_id",
+    "run_id",
+    "fencing_token",
+    "capability",
+    "hard_deadline",
+    "archive_sha256",
+    "profile"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "job"
+}

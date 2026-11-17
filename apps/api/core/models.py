@@ -1,0 +1,219 @@
+import uuid
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+
+
+class Entity(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True
+
+
+class Organization(Entity):
+    name = models.CharField(max_length=200)
+
+
+class Group(Entity):
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT)
+    name = models.CharField(max_length=200)
+
+    def clean(self):
+        seen = {self.id}
+        parent = self.parent
+        while parent is not None:
+            if parent.id in seen or len(seen) > 32:
+                raise ValidationError("Group cycle or depth limit")
+            if parent.organization_id != self.organization_id:
+                raise ValidationError("Cross-organization parent forbidden")
+            seen.add(parent.id)
+            parent = parent.parent
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+
+class Project(Entity):
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
+    group = models.ForeignKey(Group, null=True, blank=True, on_delete=models.PROTECT)
+    name = models.CharField(max_length=200)
+
+    def clean(self):
+        if self.group_id and self.group.organization_id != self.organization_id:
+            raise ValidationError("Project group belongs to another organization")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+
+class Membership(models.Model):
+    class Role(models.TextChoices):
+        VIEWER = "viewer"
+        DEVELOPER = "developer"
+        SECURITY_ANALYST = "security_analyst"
+        MAINTAINER = "maintainer"
+        OWNER = "owner"
+        SECURITY_APPROVER = "security_approver"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    role = models.CharField(max_length=20, choices=Role.choices)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "user", "role"], name="membership_role_unique"
+            )
+        ]
+
+
+class OrganizationMembership(models.Model):
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    role = models.CharField(max_length=20, choices=[("owner", "Owner"), ("member", "Member")])
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "user"], name="org_membership_unique")
+        ]
+
+
+class GroupMembership(models.Model):
+    group = models.ForeignKey(Group, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    role = models.CharField(
+        max_length=32, choices=[*Membership.Role.choices, ("group_owner", "Group Owner")]
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "user", "role"], name="group_membership_role_unique"
+            )
+        ]
+
+
+class SourceSnapshot(Entity):
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    archive_sha256 = models.CharField(max_length=64)
+    object_key = models.CharField(max_length=200)
+    manifest = models.JSONField()
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+
+
+class ScanRun(Entity):
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    snapshot = models.ForeignKey(SourceSnapshot, on_delete=models.PROTECT)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    idempotency_key = models.CharField(max_length=128)
+    request_sha256 = models.CharField(max_length=64)
+    profile = models.JSONField()
+    status = models.CharField(max_length=20, default="pending")
+    coverage = models.CharField(max_length=20, default="unknown")
+    started_at = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["project", "idempotency_key"], name="run_idempotency")
+        ]
+        indexes = [models.Index(fields=["project", "status"])]
+
+
+class ScannerJob(Entity):
+    run = models.OneToOneField(ScanRun, on_delete=models.PROTECT)
+    scanner = models.CharField(max_length=40, default="semgrep")
+    status = models.CharField(max_length=20, default="queued")
+    fencing_token = models.PositiveBigIntegerField(default=0)
+
+
+class JobAttempt(Entity):
+    job = models.OneToOneField(ScannerJob, on_delete=models.PROTECT)
+    runner_id = models.CharField(max_length=200)
+    fencing_token = models.PositiveBigIntegerField()
+    lease_expires_at = models.DateTimeField()
+    hard_deadline = models.DateTimeField()
+    status = models.CharField(max_length=20, default="leased")
+    finalize_sha256 = models.CharField(max_length=64, blank=True)
+    exit_code = models.IntegerField(null=True)
+    diagnostic_code = models.CharField(max_length=100, blank=True)
+    finished_at = models.DateTimeField(null=True)
+
+
+class OutboxEvent(Entity):
+    run = models.ForeignKey(ScanRun, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=100)
+    payload = models.JSONField(default=dict)
+    delivered_at = models.DateTimeField(null=True)
+
+
+class AuditEvent(Entity):
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    action = models.CharField(max_length=100)
+    resource_id = models.UUIDField()
+
+
+class Artifact(Entity):
+    attempt = models.ForeignKey(JobAttempt, on_delete=models.PROTECT)
+    object_key = models.CharField(max_length=200)
+    sha256 = models.CharField(max_length=64)
+    size = models.PositiveBigIntegerField()
+    source_sensitive = models.BooleanField(default=True)
+
+
+class Finding(Entity):
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    title = models.CharField(max_length=200)
+    rule_id = models.CharField(max_length=200)
+    path = models.TextField()
+    severity = models.CharField(max_length=20)
+    fingerprint = models.CharField(max_length=64, db_index=True)
+    fingerprint_version = models.CharField(max_length=20, default="sast-v1")
+    ambiguous = models.BooleanField(default=False)
+    last_seen = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["project", "severity"])]
+
+
+class Observation(Entity):
+    attempt = models.ForeignKey(JobAttempt, on_delete=models.PROTECT)
+    artifact = models.ForeignKey(Artifact, on_delete=models.PROTECT)
+    result_index = models.PositiveIntegerField()
+    provenance = models.JSONField()
+    location = models.JSONField()
+    original_severity = models.CharField(max_length=20)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["attempt", "result_index"], name="observation_result")
+        ]
+
+
+class Occurrence(Entity):
+    finding = models.ForeignKey(Finding, on_delete=models.PROTECT)
+    observation = models.OneToOneField(Observation, on_delete=models.PROTECT)
+    snapshot = models.ForeignKey(SourceSnapshot, on_delete=models.PROTECT)
+
+
+class Evidence(Entity):
+    observation = models.OneToOneField(Observation, on_delete=models.PROTECT)
+    snippet = models.TextField()
+
+
+class ExternalIdentity(Entity):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    issuer = models.URLField(max_length=500)
+    subject = models.CharField(max_length=255)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["issuer", "subject"], name="oidc_identity_unique")
+        ]

@@ -1,0 +1,21 @@
+# Состояния и протокол
+
+Машиночитаемый источник: ../../packages/contracts/states.json.
+Job в этапе 0 следует attempt, queued до lease; succeeded означает успешное
+исполнение, а не отсутствие findings. Coverage: complete/partial/unsupported/error;
+clean только при complete и нуле observations. Unsupported не clean, run partial.
+Ошибки parser дают failed, валидные partial observations сохраняются как partial.
+Gate этапа 0 не существует; completed не означает gate pass.
+
+Lease атомарно выбирает queued job (row lock/skip locked), создаёт attempt и
+увеличивает fencing token. Heartbeat не продлевает hard_deadline. Один runner,
+одна попытка; expiry завершает timed_out без retry. Reaper при старте и периодически
+сверяет labels и deadline, не доверяет живости runner процесса.
+
+Каждый callback проверяет runner identity, capability, job/attempt/fence и lease.
+Finalize атомарно проверяет artifacts/hash/schema и сохраняет observations,
+findings/occurrences, terminal state и outbox. Сначала storage quarantine, затем
+проверка, затем DB commit; orphan blobs убирает cleanup. Одинаковый finalize hash
+у уже завершённого attempt возвращает прежний receipt; другой hash — 409.
+Expired/revoked attempt никогда не меняет результат. Cancel отзывает capability и
+останавливает runtime; terminal states immutable. Raw stdout не хранить/стримить.

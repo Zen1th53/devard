@@ -1,0 +1,77 @@
+"""Local stage-0 configuration. No automatic SQLite fallback."""
+
+import os
+import sys
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(BASE_DIR))
+SECRET_KEY = os.environ.get("APPSEC_SECRET_KEY", "local-demo-only-never-use-in-production")
+DEBUG = False
+ALLOWED_HOSTS = os.environ.get("APPSEC_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",")
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "rest_framework",
+    "core",
+]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+]
+ROOT_URLCONF = "config.urls"
+ASGI_APPLICATION = "config.asgi.application"
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("POSTGRES_DB", "appsec"),
+        "USER": os.environ.get("POSTGRES_USER", "appsec"),
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "local-demo-only"),
+        "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
+        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+    }
+}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+USE_TZ = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = os.environ.get("APPSEC_SECURE_COOKIES", "0") == "1"
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
+ARTIFACT_ROOT = Path(os.environ.get("APPSEC_ARTIFACT_ROOT", BASE_DIR / ".local/artifacts"))
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["core.authentication.PlatformSessionAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+}
+FILE_UPLOAD_HANDLERS = [
+    "core.uploads.BoundedUploadHandler",
+    "django.core.files.uploadhandler.MemoryFileUploadHandler",
+    "django.core.files.uploadhandler.TemporaryFileUploadHandler",
+]
+SCANNER_PROFILE = os.environ.get("APPSEC_SCANNER_PROFILE", "")
+RUNNER_TOKEN = os.environ.get("APPSEC_RUNNER_TOKEN", "")
+# Explicit deployment auth mode. Local password login is a dev-only option.
+AUTH_MODE = os.environ.get("APPSEC_AUTH_MODE", "local")
+OIDC_ISSUER = os.environ.get("APPSEC_OIDC_ISSUER", "").rstrip("/")
+OIDC_CLIENT_ID = os.environ.get("APPSEC_OIDC_CLIENT_ID", "")
+OIDC_CLIENT_SECRET = os.environ.get("APPSEC_OIDC_CLIENT_SECRET", "")
+OIDC_CALLBACK_URL = os.environ.get(
+    "APPSEC_OIDC_CALLBACK_URL", "http://127.0.0.1:5173/api/v1/auth/oidc/callback"
+)
+OIDC_ALLOW_LOCAL_HTTP = os.environ.get("APPSEC_OIDC_LOCAL_HTTP", "0") == "1"
+OIDC_JIT_PROVISIONING = os.environ.get("APPSEC_OIDC_JIT", "0") == "1"
+FRONTEND_URL = os.environ.get("APPSEC_FRONTEND_URL", "http://127.0.0.1:5173/")
+
+SESSION_COOKIE_AGE = int(os.environ.get("APPSEC_SESSION_TTL_SECONDS", "3600"))
+STORAGE_BACKEND = os.environ.get("APPSEC_STORAGE_BACKEND", "local")
+S3_ENDPOINT = os.environ.get("APPSEC_S3_ENDPOINT", "")
+S3_BUCKET = os.environ.get("APPSEC_S3_BUCKET", "appsec-artifacts")
+S3_ACCESS_KEY = os.environ.get("APPSEC_S3_ACCESS_KEY", "")
+S3_SECRET_KEY = os.environ.get("APPSEC_S3_SECRET_KEY", "")
+S3_LOCAL_HTTP = os.environ.get("APPSEC_S3_LOCAL_HTTP", "0") == "1"

@@ -1,0 +1,47 @@
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from django.conf import settings
+from rest_framework.exceptions import APIException
+
+RULES_PATH = settings.BASE_DIR / "scanners/adapters/semgrep/rules.yaml"
+
+
+class ProfileUnavailable(APIException):
+    status_code = 503
+    default_detail = "Verified scanner profile is not configured"
+
+
+def active_profile():
+    path = settings.SCANNER_PROFILE
+    if not path or not Path(path).is_file():
+        return None
+    try:
+        profile = json.loads(Path(path).read_text())
+        valid = (
+            re.fullmatch(r"[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}", profile["image"])
+            and re.fullmatch(r"\d+\.\d+\.\d+", profile["scanner_version"])
+            and profile["rules_sha256"] == hashlib.sha256(RULES_PATH.read_bytes()).hexdigest()
+            and profile["platform"] in ("linux/amd64", "linux/arm64")
+            and profile["license_reviewed"] is True
+        )
+        if not valid:
+            raise ValueError("Invalid profile")
+        return {
+            **{
+                key: profile[key]
+                for key in (
+                    "image",
+                    "platform",
+                    "license_reviewed",
+                    "rules_sha256",
+                    "scanner_version",
+                )
+            },
+            "id": "python-semgrep-local-v1",
+            "parser_version": "semgrep-json-v1",
+        }
+    except (ValueError, KeyError, TypeError, OSError):
+        raise ProfileUnavailable() from None
