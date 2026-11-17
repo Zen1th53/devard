@@ -1,0 +1,10 @@
+check-for-app-update: false
+package:
+  search-indexed-archives: false
+  search-unindexed-archives: false
+  java:
+    use-network: false
+  javascript:
+    search-remote-licenses: false
+log:
+  level: warn

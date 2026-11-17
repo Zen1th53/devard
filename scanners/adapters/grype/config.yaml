@@ -1,0 +1,6 @@
+check-for-app-update: false
+db:
+  auto-update: false
+  validate-age: true
+  max-allowed-built-age: 72h
+  validate-by-hash-on-start: true

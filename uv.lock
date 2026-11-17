@@ -20,6 +20,7 @@ dependencies = [
     { name = "boto3" },
     { name = "django" },
     { name = "djangorestframework" },
+    { name = "jsonschema" },
     { name = "psycopg", extra = ["binary"] },
     { name = "requests" },
     { name = "temporalio" },
@@ -28,7 +29,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "jsonschema" },
     { name = "openapi-spec-validator" },
     { name = "pytest" },
     { name = "pytest-django" },
@@ -41,6 +41,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.40,<2" },
     { name = "django", specifier = ">=5.2,<5.3" },
     { name = "djangorestframework", specifier = ">=3.16,<3.17" },
+    { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
     { name = "requests", specifier = ">=2.32,<3" },
     { name = "temporalio", specifier = ">=1.20,<2" },
@@ -49,7 +50,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "openapi-spec-validator", specifier = ">=0.7,<0.9" },
     { name = "pytest", specifier = ">=8,<9" },
     { name = "pytest-django", specifier = ">=4.11,<5" },
