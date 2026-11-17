@@ -10,7 +10,19 @@ from pathlib import PurePosixPath
 
 
 class InvalidArchive(ValueError):
-    pass
+    def __init__(self, message, *, code=None, path=None, limit=None, observed=None):
+        super().__init__(message)
+        self.details = (
+            None
+            if code is None
+            else {
+                "detail": message,
+                "code": code,
+                "path": path,
+                "limit": str(limit),
+                "observed": str(observed),
+            }
+        )
 
 
 @dataclass(frozen=True)
@@ -73,11 +85,28 @@ def inspect_zip(path, limits=Limits()):
                     while chunk := source.read(64 * 1024):
                         actual += len(chunk)
                         total += len(chunk)
-                        if (
-                            total > limits.unpacked
-                            or actual > max(1, entry.compress_size) * limits.ratio
-                        ):
-                            raise InvalidArchive("Expansion limit exceeded")
+                        if total > limits.unpacked:
+                            raise InvalidArchive(
+                                f"Объём распакованных данных превысил {limits.unpacked} байт "
+                                f"при чтении файла «{name}» (прочитано {total} байт). "
+                                "Исключите зависимости, сборки и логи из архива.",
+                                code="archive_unpacked_limit",
+                                path=name,
+                                limit=limits.unpacked,
+                                observed=total,
+                            )
+                        if actual > max(1, entry.compress_size) * limits.ratio:
+                            ratio = round(actual / max(1, entry.compress_size), 2)
+                            raise InvalidArchive(
+                                f"Файл «{name}» превысил допустимое сжатие {limits.ratio}:1 "
+                                f"(при проверке — {ratio}:1; прочитано {actual} байт, "
+                                f"сжатый размер {entry.compress_size} байт). "
+                                "Проверьте содержимое файла; лимит защищает от ZIP-бомб.",
+                                code="archive_ratio_limit",
+                                path=name,
+                                limit=limits.ratio,
+                                observed=ratio,
+                            )
                         digest.update(chunk)
                 manifest.append({"path": name, "bytes": actual, "sha256": digest.hexdigest()})
             for name in seen:

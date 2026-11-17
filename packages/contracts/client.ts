@@ -7,3 +7,4 @@ export type Detail = { id: string; title: string; severity: string; rule_id: str
 export type Attempt = { id: string; status: string; exit_code: number | null; diagnostic_code: string; lease_expires_at: string | null; hard_deadline: string | null; finished_at: string | null };
 export type Job = { id: string; scanner: string; status: string; attempt: Attempt | null };
 export type JobList = { results: (Job)[] };
+export type ArchiveValidationError = { detail: string; code: string; path: string; limit: string; observed: string };

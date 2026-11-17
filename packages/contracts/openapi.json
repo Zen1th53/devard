@@ -200,7 +200,24 @@
             "description": "Success; project-scoped safe metadata unless source:read"
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid ZIP; expansion errors include file, limit and observed size/ratio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ArchiveValidationError"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           },
           "403": {
             "description": "Permission or CSRF denied"
@@ -1697,6 +1714,34 @@
         "required": [
           "results"
         ]
+      },
+      "ArchiveValidationError": {
+        "type": "object",
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "string"
+          },
+          "observed": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail",
+          "code",
+          "path",
+          "limit",
+          "observed"
+        ],
+        "additionalProperties": false
       }
     }
   }

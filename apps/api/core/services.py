@@ -50,7 +50,7 @@ def upload_snapshot(user, project_id, upload):
         try:
             manifest = inspect_zip(temporary)
         except InvalidArchive as exc:
-            raise ValidationError(str(exc)) from exc
+            raise ValidationError(exc.details or str(exc)) from exc
         store().put_file(key, temporary)
         stored = True
         with transaction.atomic():

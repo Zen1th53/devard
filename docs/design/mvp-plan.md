@@ -60,3 +60,13 @@ read-only и invalid ZIP; 27 PostgreSQL tests + 21 unit + 6 web tests.
 Отдельная навигация `/groups` реализована: org/group selection, ancestry path и
 permission-based members UI; real Owner grant/revoke проверен в браузере.
 Более полная accessibility проверка остаётся.
+
+## ZIP diagnostics
+
+Expansion rejection distinguishes archive_unpacked_limit from archive_ratio_limit;
+HTTP 400 includes detail/code/path/limit/observed (strings) and UI shows the readable
+message. Limits unchanged: 250 MiB ZIP, 1 GiB unpacked, per-file ratio 100:1.
+Juice Shop source commit 266448aba68cd8ba5915f526a128da4fa7bc3f9f reproduces ratio
+rejection at test/files/invalidSizeForClient.pdf. This is a legitimate highly
+compressible test fixture, not evidence of an attack. Content-preserving ZIP_STORED
+repacking is suitable for testing under the same bounds; never silently drop files.

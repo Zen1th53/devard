@@ -52,6 +52,22 @@ class ArchiveTests(unittest.TestCase):
             with self.subTest(limits=limits), self.assertRaises(InvalidArchive):
                 self.archive(entries, limits)
 
+    def test_expansion_diagnostics_distinguish_total_and_file_ratio(self):
+        cases = [
+            ([("src/data.txt", "abcd")], Limits(unpacked=3), "archive_unpacked_limit", "3"),
+            ([("test/large.pdf", "x" * 10000)], Limits(ratio=2), "archive_ratio_limit", "2"),
+        ]
+        for entries, limits, code, limit in cases:
+            with self.subTest(code=code):
+                with self.assertRaises(InvalidArchive) as raised:
+                    self.archive(entries, limits)
+                details = raised.exception.details
+                self.assertEqual(details["code"], code)
+                self.assertEqual(details["path"], entries[0][0])
+                self.assertEqual(details["limit"], limit)
+                self.assertGreater(float(details["observed"]), float(limit))
+                self.assertIn(entries[0][0], details["detail"])
+
     def test_malformed(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bad.zip"

@@ -14,7 +14,7 @@ async function readResponse<T>(response:Response):Promise<T>{
   if(!response.ok){
     const fallback:Record<number,string>={401:'Сессия истекла. Войдите снова.',403:'Действие недоступно. Проверьте права доступа и обновите страницу.',404:'Объект не найден или доступ отозван.',409:'Запрос конфликтует с текущим состоянием. Обновите данные.',413:'Размер загрузки превышает допустимый лимит.'};
     const body=await response.json().catch(()=>null);
-    const details=response.status<500?messages(body).slice(0,8).join(' · '):'';
+    const details=response.status<500?messages(body&&typeof body.detail==='string'?body.detail:body).slice(0,8).join(' · '):'';
     throw new ApiError(details||fallback[response.status]||'Сервис недоступен. Повторите запрос позже.',response.status);
   }
   return response.status===204?undefined as T:response.json();

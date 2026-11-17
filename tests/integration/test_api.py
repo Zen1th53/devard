@@ -117,3 +117,31 @@ def test_login_requires_csrf(context):
     token = client.get("/api/v1/session").data["csrf_token"]
     assert client.post("/api/v1/session/login", payload, HTTP_X_CSRFTOKEN=token).status_code == 200
     assert client.post("/api/v1/session/logout").status_code == 403
+
+
+def test_zip_expansion_error_is_actionable(context):
+    import json
+    from pathlib import Path
+
+    from jsonschema import Draft202012Validator
+
+    user, _, project, _ = context
+    client = APIClient()
+    client.force_authenticate(user)
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("test/large.pdf", b"x" * 200000)
+    data.seek(0)
+    data.name = "source.zip"
+    response = client.post(
+        f"/api/v1/projects/{project.id}/snapshots", {"archive": data}, format="multipart"
+    )
+    assert response.status_code == 400
+    body = json.loads(response.content)
+    schema = json.loads(Path("packages/contracts/openapi.json").read_text())["components"][
+        "schemas"
+    ]["ArchiveValidationError"]
+    Draft202012Validator(schema).validate(body)
+    assert body["code"] == "archive_ratio_limit"
+    assert body["path"] == "test/large.pdf"
+    assert not SourceSnapshot.objects.exists()
