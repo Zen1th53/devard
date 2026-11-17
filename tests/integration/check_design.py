@@ -28,6 +28,7 @@ def main():
         "artifact.schema",
         "observation.schema",
         "finalize.schema",
+        "gitleaks-report.schema",
     }
     for schema in schemas.values():
         Draft202012Validator.check_schema(schema)

@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "scanner": {
+      "const": "gitleaks"
+    },
+    "scanner_version": {
+      "type": "string"
+    },
+    "key_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule_id": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "start_line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "end_line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "secret_hmac": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "secret": {
+            "const": "[REDACTED]"
+          }
+        },
+        "required": [
+          "rule_id",
+          "path",
+          "start_line",
+          "end_line",
+          "secret_hmac",
+          "secret"
+        ]
+      }
+    }
+  },
+  "required": [
+    "scanner",
+    "scanner_version",
+    "key_id",
+    "findings"
+  ]
+}
