@@ -118,6 +118,7 @@ class SourceSnapshot(Entity):
 
 
 class ScanRun(Entity):
+    orchestration = models.CharField(max_length=20, default="legacy")
     project = models.ForeignKey(Project, on_delete=models.PROTECT)
     snapshot = models.ForeignKey(SourceSnapshot, on_delete=models.PROTECT)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

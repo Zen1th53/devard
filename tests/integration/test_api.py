@@ -13,6 +13,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def context(settings, tmp_path):
+    settings.ORCHESTRATION = "legacy"
     settings.STORAGE_BACKEND = "local"
     settings.ARTIFACT_ROOT = tmp_path
     # These cases exercise an unconfigured scanner, independent of the live dev environment.

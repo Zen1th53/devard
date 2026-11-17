@@ -36,7 +36,8 @@ erDiagram
 ```
 
 Snapshot: archive_sha256, artifact key, immutable manifest, created_at.
-Run: snapshot, immutable profile/rules hash, status, coverage, timestamps.
+Run: snapshot, immutable profile/rules hash, orchestration (legacy/temporal),
+status, coverage, timestamps.
 Attempt: lease_expires_at, monotonic fencing_token, runner, hard_deadline,
 finalize_hash. Сейчас OneToOne(job): не более одной попытки на job, без attempt_number/retry.
 Artifact: server-generated key, sha256, size, source_sensitive; media_type отдельным полем пока не хранится.
@@ -56,5 +57,5 @@ project и canonical payload hash: тот же payload возвращает пр
 другой — 409. Индексы project/status/severity, run/job, finding/occurrence.
 Большие отчёты в storage, не base64 в БД. Metadata переживают удаление blob.
 
-Связи соответствуют `apps/api/core/models.py`, migrations 0001–0006.
+Связи соответствуют `apps/api/core/models.py`, migrations 0001–0007.
 [Архитектура и развитие](architecture.md) · [Бизнес-логика](business-logic.md).

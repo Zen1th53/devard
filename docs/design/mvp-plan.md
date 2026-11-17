@@ -27,7 +27,9 @@
 1. S3-compatible storage — выполнено: 18 старых объектов скопированы и сверены по
    SHA256; новый реальный scan хранит snapshot/report только в S3, без local fallback.
    Conditional PUT=412 и anonymous GET=403 проверены, local originals сохранены.
-2. Temporal orchestration вместо временного stage0 dispatcher; runner identity/recovery.
+2. Temporal single-scanner workflow/admission и outbox dispatcher реализованы;
+   реальные worker/server restart, history replay, duplicate delivery проверены.
+   Runner identity/revocation и multi-job/retry остаются.
 3. GitLab exact SHA, approved instances/refs и credentials через secret_ref.
 4. Gitleaks, Syft→Grype, immutable versions/digests/feed provenance, real runs.
 5. Finding lifecycle/triage, SBOM UI, воспроизводимый exact-SHA security gate.

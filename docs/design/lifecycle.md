@@ -22,3 +22,7 @@ Expired/revoked attempt никогда не меняет результат. Can
 
 [Бизнес-процессы и конкретные функции](business-logic.md) ·
 [Текущая архитектура и planned Temporal](architecture.md).
+
+В Temporal mode новый verified run начинает preparing/blocked. Только
+advance_scan activity переводит его в queued; история workflow хранит UUID/status.
+Повторная activity не создаёт вторую задачу. Legacy mode сохранён явно.

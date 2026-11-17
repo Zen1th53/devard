@@ -27,6 +27,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def job(settings, tmp_path):
+    settings.ORCHESTRATION = "legacy"
     settings.STORAGE_BACKEND = "local"
     settings.ARTIFACT_ROOT = tmp_path / "artifacts"
     settings.RUNNER_TOKEN = "test-runner-token"

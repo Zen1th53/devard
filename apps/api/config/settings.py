@@ -55,6 +55,9 @@ FILE_UPLOAD_HANDLERS = [
     "django.core.files.uploadhandler.TemporaryFileUploadHandler",
 ]
 SCANNER_PROFILE = os.environ.get("APPSEC_SCANNER_PROFILE", "")
+ORCHESTRATION = os.environ.get("APPSEC_ORCHESTRATION", "legacy")
+TEMPORAL_ADDRESS = os.environ.get("APPSEC_TEMPORAL_ADDRESS", "127.0.0.1:7233")
+TEMPORAL_NAMESPACE = os.environ.get("APPSEC_TEMPORAL_NAMESPACE", "default")
 RUNNER_TOKEN = os.environ.get("APPSEC_RUNNER_TOKEN", "")
 # Explicit deployment auth mode. Local password login is a dev-only option.
 AUTH_MODE = os.environ.get("APPSEC_AUTH_MODE", "local")

@@ -22,6 +22,7 @@ sequenceDiagram
   W->>A: Create run + Idempotency-Key
   A->>D: Run + job + outbox + audit атомарно
   Note over A,D: Без verified profile: pending / blocked
+  Note over A,D: Temporal activity: preparing → queued (idempotent)
   R->>A: Lease queued job
   A->>D: Lock / attempt / fencing token / deadline
   R->>A: Input + rules; heartbeat
@@ -41,6 +42,7 @@ sequenceDiagram
 | ZIP traversal/links/duplicates/bombs, manifest | `apps/api/core/archive.py: inspect_zip` | `tests/unit/test_archive.py` |
 | Snapshot upload + hash + cleanup + повторная проверка прав | `apps/api/core/services.py: upload_snapshot` | `tests/integration/test_api.py` |
 | Run idempotency, snapshot scope, frozen profile, queue | `apps/api/core/services.py: create_run`, `core/profile.py: active_profile` | `tests/integration/test_api.py` |
+| Durable workflow / admission / outbox dispatch | `services/orchestrator/workflows.py`, `activities.py`, `__main__.py` | `tests/integration/test_orchestration.py`, `tests/e2e/temporal_recovery.py` |
 | Lease, fence, heartbeat, expiry, cancel | `apps/api/core/execution.py: lease/check_live/heartbeat/reap_expired/cancel` | `tests/integration/test_execution.py` |
 | Runner callbacks и scoped capability | `apps/api/core/runner_views.py` | execution tests + real recovery E2E |
 | Runtime isolation, collection, timeout/reaper | `services/runner/runtime.py`, `services/runner/__main__.py` | `tests/unit/test_runtime.py`, `tests/e2e/runtime_recovery.py` |

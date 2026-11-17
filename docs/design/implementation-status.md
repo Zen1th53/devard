@@ -45,6 +45,8 @@ restart фиксируется в .local/evidence/restart.json с PID/generation
 После этапа 0 реализованы OIDC/Keycloak, additive project/group RBAC с
 administration UI/API, S3 и durable SSE. Проверки текущего блока: 24 PostgreSQL
 integration + 21 unit, browser OIDC membership scenario и TS/Vite build.
-Полный MVP ещё не завершён: Temporal, GitLab, остальные scanners,
+Temporal single-scanner workflow и реальные outage/replay checks реализованы
+(ADR 0004); integration suite теперь 26 tests.
+Полный MVP ещё не завершён: runner identity, GitLab, остальные scanners,
 policies/gates/triage остаются planned. DAST и production hardening — позже.
 MARSHAL не запускался; исходное ТЗ и служебные инструкции не изменены.

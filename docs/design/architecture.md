@@ -1,6 +1,6 @@
 # Техническая архитектура и развитие
 
-Актуализировано 2026-11-16 по коду после `f896b3c`. Это карта текущей реализации,
+Актуализировано 2026-11-16 по коду включая первый Temporal workflow. Это карта текущей реализации,
 а не подтверждение готовности всего MVP. Исходное ТЗ не изменяется.
 
 ## Реализованная система
@@ -15,7 +15,8 @@ flowchart LR
   API --> SVC[Бизнес-сервисы: snapshots / runs / finalize / memberships]
   SVC --> DB[(PostgreSQL :5432)]
   SVC --> S3[(S3: SeaweedFS :8333)]
-  REAP[Orchestrator: reaper каждые 5 секунд] --> DB
+  REAP[Orchestrator: Temporal worker + outbox dispatcher] --> DB
+  REAP <--> TEMP[(Temporal :7233 / durable history)]
   subgraph VM[Linux VM / Lima]
     RUN[Python runner / systemd] --> POD[Rootless Podman]
     POD --> SEM[Semgrep OSS / pinned image + local rules]
@@ -41,12 +42,12 @@ Source-sensitive snippets и raw artifacts требуют отдельных п�
 
 ## Развитие до Static MVP
 
-Пунктирные узлы ниже **ещё не реализованы**. Порядок — рабочий план, без обещания дат.
+Пунктирные узлы ниже обозначают **незавершённые блоки**; готовая часть указана явно. Порядок — рабочий план, без обещания дат.
 
 ```mermaid
 flowchart TD
   NOW[Сейчас: ZIP / Semgrep / findings UI / OIDC / RBAC / S3 / SSE]
-  NOW --> T[1. Temporal + runner identity / recovery]
+  NOW --> T[1. Temporal workflow готов; runner identity остаётся]
   T --> G[2. GitLab approved instance / exact commit SHA / secret_ref]
   G --> M[3. Несколько jobs и bounded attempts на run]
   M --> S[4. Gitleaks + Syft SBOM → Grype / pinned feed provenance]
@@ -58,7 +59,9 @@ flowchart TD
   class T,G,M,S,P,E,MVP,L planned;
 ```
 
-Temporal должен управлять исполнением, а не просто наблюдать за временной DB queue.
+Temporal теперь разрешает переход preparing → queued через idempotent activity и
+ведёт durable workflow до terminal status. Реальные outage/replay checks пройдены;
+per-runner identity/revocation ещё остаются. Детали: [ADR 0004](../adr/0004-temporal-orchestration.md).
 Для multi-scanner потребуются миграции OneToOne связей jobs/attempts и агрегация
 coverage. Gate нельзя считать pass при missing/error/partial обязательном scanner.
 ZIP не получает фиктивный Git SHA. GitLab-приёмка зависит от реального instance,

@@ -56,3 +56,33 @@ S3 raw downloads проходят только через API project/source aut
 Lifecycle automation, HA, at-rest/backup guarantees и production deployment не
 заявлены. GitLab ещё не подключён: нужны согласованный instance, версия/редакция
 и тестовый проект; токен вводится через защищённую настройку, не в чат.
+
+## Temporal (single-scanner workflow)
+
+Install dependencies with `uv sync --locked`, then install the verified native CLI:
+
+```sh
+.venv/bin/python infra/dev/install_temporal.py
+.venv/bin/python infra/dev/serve_temporal.py
+```
+
+Keep the server running in its own terminal. It uses loopback :7233, UI :8233 and
+`.local/temporal/history.sqlite`. Preserve that file on restart. Add
+`APPSEC_ORCHESTRATION=temporal` to private `.local/dev-env.json` before starting
+`serve.py`, or restart the existing supervisor with `restart_control_plane.py`.
+New runs enter preparing; when Temporal is unavailable they must not be leased.
+Worker waits for initial connection and dispatcher retains failed deliveries.
+Existing legacy runs are not migrated. `APPSEC_ORCHESTRATION=legacy` is an explicit
+compatibility mode, not an automatic outage fallback.
+
+Opt-in outage test (local running services and Linux runner required):
+
+```sh
+.venv/bin/python tests/e2e/temporal_recovery.py
+```
+
+This test temporarily stops the runner, restarts Temporal and control-plane
+processes, then restores execution. It leaves a new local Temporal process running
+with logs in `.local/temporal/recovery-server.log`. It writes local evidence but
+never substitutes fixture scanner output. Do not run concurrently with other
+runtime recovery tests.

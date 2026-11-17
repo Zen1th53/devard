@@ -35,7 +35,7 @@
 │       ├── useRunEvents.ts         # SSE + polling fallback
 │       └── style.css
 ├── services/
-│   ├── orchestrator/__main__.py    # временный DB lease expiry scheduler
+│   ├── orchestrator/               # Temporal workflow, activities, outbox dispatcher
 │   └── runner/                     # trusted Linux executor / Podman runtime
 ├── scanners/adapters/semgrep/
 │   ├── descriptor.py               # scanner metadata
@@ -72,6 +72,7 @@
 ├── objectstore/                 # SeaweedFS binaries/config/data
 ├── lima/ / vm-tools/ / vm-source/# Linux VM и readonly source export
 ├── evidence/                    # результаты реальных проверок и source snapshots
+├── temporal/                    # CLI + persistent workflow history
 ├── browsers/                    # Playwright runtime
 └── ...                          # локальные Node/Python/tools/process state
 .venv/                           # Python environment

@@ -95,17 +95,23 @@ def create_run(user, project_id, snapshot_id, key):
         if snapshot is None:
             raise Http404
         profile = active_profile()
+        if settings.ORCHESTRATION not in {"legacy", "temporal"}:
+            raise ValidationError("Unknown orchestration backend")
+        temporal = settings.ORCHESTRATION == "temporal" and bool(profile)
         run = ScanRun.objects.create(
+            orchestration="temporal" if temporal else "legacy",
             project=project,
             snapshot=snapshot,
             created_by=user,
             idempotency_key=key,
             request_sha256=request_hash,
             profile=profile or {"id": "python-semgrep-local-v1", "runtime_ready": False},
-            status="queued" if profile else "pending",
+            status="preparing" if temporal else ("queued" if profile else "pending"),
         )
         # Pending until a verified image/rules profile is configured; no fake progress.
-        ScannerJob.objects.create(run=run, status="queued" if profile else "blocked")
+        ScannerJob.objects.create(
+            run=run, status="blocked" if temporal or not profile else "queued"
+        )
         OutboxEvent.objects.create(run=run, kind="run.created", payload={"status": run.status})
         AuditEvent.objects.create(
             project=project, actor=user, action="run.created", resource_id=run.id
