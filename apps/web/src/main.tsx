@@ -5,6 +5,7 @@ import {QueryClient,QueryClientProvider,useMutation,useQuery,useQueryClient} fro
 import {api,session,signIn,startRun,statuses,terminal,type Project,type Run,type Finding,type Detail} from './api';
 import {ProjectCreator,ProjectMembers} from './ProjectAdmin';
 import {useRunEvents} from './useRunEvents';
+import {GroupsPage} from './GroupsPage';
 import {RunPage,timestamp,duration} from './RunPage';
 import './style.css';
 const client=new QueryClient({defaultOptions:{queries:{retry:1,refetchOnWindowFocus:false}}});
@@ -14,7 +15,7 @@ function App(){
  const cache=useQueryClient();
  if(auth.isPending)return <main>Подключение…</main>;
  if(auth.isError)return <main><ErrorBox error={auth.error}/><button onClick={()=>auth.refetch()}>Повторить</button></main>;
- return <><header><Link className="brand" to="/">◈ AppSec<span>Локальная платформа</span></Link>{auth.data.authenticated&&<button className="ghost" onClick={async()=>{const result=await api<{logout_url?:string}>('/session/logout',{});cache.clear();window.location.assign(result.logout_url??'/');}}>Выйти</button>}</header>{auth.data.authenticated?<Routes><Route path="/" element={<Projects/>}/><Route path="/projects/:id" element={<Workspace/>}/><Route path="/scan-runs/:id" element={<RunPage/>}/><Route path="/findings/:id" element={<FindingPage/>}/><Route path="*" element={<main><h1>Страница не найдена</h1><Link to="/">К проектам</Link></main>}/></Routes>:<Login mode={auth.data.auth_mode} oidc={auth.data.oidc_enabled}/>}</>;
+ return <><header><Link className="brand" to="/">◈ AppSec<span>Локальная платформа</span></Link>{auth.data.authenticated&&<button className="ghost" onClick={async()=>{const result=await api<{logout_url?:string}>('/session/logout',{});cache.clear();window.location.assign(result.logout_url??'/');}}>Выйти</button>}</header>{auth.data.authenticated?<Routes><Route path="/" element={<Projects/>}/><Route path="/projects/:id" element={<Workspace/>}/><Route path="/groups" element={<GroupsPage/>}/><Route path="/scan-runs/:id" element={<RunPage/>}/><Route path="/findings/:id" element={<FindingPage/>}/><Route path="*" element={<main><h1>Страница не найдена</h1><Link to="/">К проектам</Link></main>}/></Routes>:<Login mode={auth.data.auth_mode} oidc={auth.data.oidc_enabled}/>}</>;
 }
 function Login({mode,oidc}:{mode:string;oidc:boolean}){
  const [username,setUser]=useState('');const [password,setPassword]=useState('');const cache=useQueryClient();
@@ -23,7 +24,7 @@ function Login({mode,oidc}:{mode:string;oidc:boolean}){
 }
 function Projects(){
  const projects=useQuery({queryKey:['projects'],queryFn:()=>api<{results:Project[]}>('/projects')});
- return <main><div className="eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО</div><h1>Проекты</h1><ProjectCreator/><p className="muted">Загрузите исходники и проверьте их локальным статическим анализом.</p><ErrorBox error={projects.error}/>{projects.isPending?<p>Загрузка…</p>:<div className="grid">{projects.data?.results.map(p=><Link className="card project" key={p.id} to={'/projects/'+p.id}><span className="icon">⌘</span><h2>{p.name}</h2><span className="muted">Открыть проект →</span></Link>)}{projects.data?.results.length===0&&<p>Нет доступных проектов. Обратитесь к владельцу стенда.</p>}</div>}</main>;
+ return <main><div className="eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО</div><h1>Проекты</h1><nav className="workspace-actions" aria-label="Рабочее пространство"><Link to="/groups">Группы и доступ →</Link></nav><ProjectCreator/><p className="muted">Загрузите исходники и проверьте их локальным статическим анализом.</p><ErrorBox error={projects.error}/>{projects.isPending?<p>Загрузка…</p>:<div className="grid">{projects.data?.results.map(p=><Link className="card project" key={p.id} to={'/projects/'+p.id}><span className="icon">⌘</span><h2>{p.name}</h2><span className="muted">Открыть проект →</span></Link>)}{projects.data?.results.length===0&&<p>Нет доступных проектов. Обратитесь к владельцу стенда.</p>}</div>}</main>;
 }
 function Workspace(){const {id}=useParams();return <WorkspaceContent key={id} id={id!}/>;}
 function WorkspaceContent({id}:{id:string}){

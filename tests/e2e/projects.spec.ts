@@ -11,7 +11,8 @@ test('real OIDC Owner creates group/project, grants and revokes Developer, Viewe
  const title='MVP project '+Date.now();
  await page.getByLabel('Название проекта',{exact:true}).fill(title);
  await page.getByText('Создать группу в выбранном namespace',{exact:true}).click();
- await page.getByLabel('Название новой группы').fill('MVP group '+Date.now());
+ const groupTitle='MVP group '+Date.now();
+ await page.getByLabel('Название новой группы').fill(groupTitle);
  await page.getByRole('button',{name:'Создать группу',exact:true}).click();
  await expect(page.getByLabel('Название новой группы')).toHaveValue('');
  const groupPanel=page.locator('section').filter({has:page.getByRole('heading',{name:'Участники выбранной группы',exact:true})}).last();
@@ -39,6 +40,21 @@ test('real OIDC Owner creates group/project, grants and revokes Developer, Viewe
  await expect(developerGrant).toHaveCount(1);
  await developerGrant.getByRole('button',{name:'Отозвать роль'}).click();
  await expect(developerGrant).toHaveCount(0);
+ await page.goto('/');
+ await page.getByRole('link',{name:'Группы и доступ →',exact:true}).click();
+ await page.getByRole('combobox',{name:'Организация',exact:true}).selectOption(project.organization_id);
+ await page.getByRole('combobox',{name:'Группа',exact:true}).selectOption({label:groupTitle});
+ await page.getByLabel('Пользователь организации').selectOption({label:'viewer'});
+ await page.getByLabel('Назначаемая роль').selectOption('developer');
+ await page.getByRole('button',{name:'Назначить роль',exact:true}).click();
+ const groupDeveloper=page.getByRole('row').filter({has:page.getByRole('cell',{name:'viewer',exact:true})});
+ await expect(groupDeveloper).toHaveCount(1);
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:path.join(root,'.local/evidence/groups-mobile.png'),fullPage:true});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await groupDeveloper.getByRole('button',{name:'Отозвать роль'}).click();
+ await expect(groupDeveloper).toHaveCount(0);
+
  await logout(page);
  await login(page,'viewer',config.APPSEC_DEMO_PASSWORD,true);
  await page.goto('/projects/'+project.id);

@@ -57,4 +57,6 @@ coverage, jobs/attempts/diagnostic codes, cancel по permissions, run-scoped
 findings с pagination. Ошибки API сохраняют validation details; 5xx дают
 нейтральное сообщение. Проверены real browser desktop/mobile 390px, Viewer
 read-only и invalid ZIP; 27 PostgreSQL tests + 21 unit + 6 web tests.
-Отдельная навигация групп и более полная accessibility проверка остаются.
+Отдельная навигация `/groups` реализована: org/group selection, ancestry path и
+permission-based members UI; real Owner grant/revoke проверен в браузере.
+Более полная accessibility проверка остаётся.

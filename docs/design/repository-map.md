@@ -31,6 +31,7 @@
 │   └── web/src/
 │       ├── main.tsx                # routes, projects, runs, findings UI
 │       ├── RunPage.tsx             # run status / jobs / diagnostics / filtered findings
+│       ├── GroupsPage.tsx          # отдельный раздел групп и namespace selection
 │       ├── ProjectAdmin.tsx        # project/group membership UI
 │       ├── api.ts                  # HTTP/CSRF client
 │       ├── useRunEvents.ts         # SSE + polling fallback

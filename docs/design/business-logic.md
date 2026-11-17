@@ -80,7 +80,7 @@ flowchart TD
 | Create project/group, grant/revoke direct/group roles | `core/project_services.py` |
 | HTTP serializers / administration endpoints | `core/project_views.py`, `config/urls.py` |
 | Membership/audit persistence | `core/models.py: Membership/GroupMembership/AuditEvent/GroupAccessEvent` |
-| UI forms и permission-based controls | `apps/web/src/ProjectAdmin.tsx`, `main.tsx` |
+| UI forms и permission-based controls | `apps/web/src/ProjectAdmin.tsx`, `GroupsPage.tsx`, `main.tsx` |
 
 Все `core/...` пути в этой таблице находятся в `apps/api/`.
 UI скрывает недоступные действия, но решение всегда принимает backend.
