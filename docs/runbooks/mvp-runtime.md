@@ -86,3 +86,25 @@ processes, then restores execution. It leaves a new local Temporal process runni
 with logs in `.local/temporal/recovery-server.log`. It writes local evidence but
 never substitutes fixture scanner output. Do not run concurrently with other
 runtime recovery tests.
+
+## JS/TS and Juice Shop
+
+The current local Semgrep profile supports Python, JavaScript and TypeScript with
+four narrow local rules. Run details show the frozen profile/languages/rule count.
+Do not enable a changed rules pack by editing only its hash: verify the pinned
+engine in Linux, roll out the matching profile to API and runner, and run real
+positive/negative scanner checks:
+
+```sh
+.venv/bin/python tests/e2e/semgrep_languages.py
+.venv/bin/python infra/dev/prepare_juice_shop.py
+APPSEC_JUICE_SHOP_E2E=1 pnpm --filter @appsec/web exec playwright test juice-shop.spec.ts
+```
+
+Preparation downloads a pinned public source ZIP and verifies its checksum. It
+repacks ZIP_STORED preserving and comparing every member content hash; nothing is
+removed. This handles legitimate high-ratio test files under the existing bounds.
+Both original and repacked archives stay in .local/juice-shop. The original ZIP is
+expected to fail ratio validation. The repacked archive is ~32 MiB unpacked and
+passes validation, but scanner syntax errors in challenge fragments mean partial
+coverage. Do not exclude files or claim a clean full scan to hide these errors.

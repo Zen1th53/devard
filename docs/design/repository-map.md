@@ -40,6 +40,7 @@
 │   ├── orchestrator/               # Temporal workflow, activities, outbox dispatcher
 │   └── runner/                     # trusted Linux executor / Podman runtime
 ├── scanners/adapters/semgrep/
+│   ├── languages.py                # supported suffixes shared with snapshot reader
 │   ├── descriptor.py               # scanner metadata
 │   ├── rules.yaml                  # собственные Semgrep rules
 │   └── parser.py                   # нормализация реального JSON report

@@ -18,7 +18,8 @@ test('real run details, invalid ZIP error and Viewer read-only access on mobile'
  const jobs=await (await page.request.get(`/api/v1/scan-runs/${completed.id}/jobs`)).json();
  await expect(page.getByText(jobs.results[0].attempt.id,{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Отменить сканирование',exact:true})).toHaveCount(0);
- await expect(page.locator('.finding-links a')).toHaveCount(1);
+ const findings=await (await page.request.get(`/api/v1/projects/${projectId}/findings?run_id=${completed.id}`)).json();
+ await expect(page.locator('.finding-links a')).toHaveCount(findings.results.length);
  await page.screenshot({path:path.join(root,'.local/evidence/run-details-desktop.png'),fullPage:true});
  await page.goto('/projects/'+projectId);
  await page.getByLabel('Архив исходников').setInputFiles({name:'invalid.zip',mimeType:'application/zip',buffer:Buffer.from('not a zip')});

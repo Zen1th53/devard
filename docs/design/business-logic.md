@@ -46,7 +46,7 @@ sequenceDiagram
 | Lease, fence, heartbeat, expiry, cancel | `apps/api/core/execution.py: lease/check_live/heartbeat/reap_expired/cancel` | `tests/integration/test_execution.py` |
 | Runner callbacks и scoped capability | `apps/api/core/runner_views.py` | execution tests + real recovery E2E |
 | Runtime isolation, collection, timeout/reaper | `services/runner/runtime.py`, `services/runner/__main__.py` | `tests/unit/test_runtime.py`, `tests/e2e/runtime_recovery.py` |
-| Semgrep report validation и source-derived snippets | `scanners/adapters/semgrep/parser.py: parse` | `tests/unit/test_semgrep.py` |
+| Semgrep report validation и source-derived snippets | `scanners/adapters/semgrep/parser.py: parse`, `languages.py` | `tests/unit/test_semgrep.py` |
 | Report storage, dedup/fingerprint, atomic results | `apps/api/core/execution.py: store_report/finalize/sources_for` | `tests/integration/test_execution.py` |
 | Local/S3 storage port, immutable keys | `apps/api/core/storage.py: LocalStorage/S3Storage/store` | `tests/unit/test_storage.py`, `infra/dev/verify_s3_run.py` |
 | Findings, details, guarded raw download | `apps/api/core/views.py: FindingList/FindingDetail/ArtifactDownload` | API tests; stage0 browser E2E |

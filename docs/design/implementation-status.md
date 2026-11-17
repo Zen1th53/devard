@@ -50,3 +50,6 @@ Temporal single-scanner workflow и реальные outage/replay checks реа
 Полный MVP ещё не завершён: runner identity, GitLab, остальные scanners,
 policies/gates/triage остаются planned. DAST и production hardening — позже.
 MARSHAL не запускался; исходное ТЗ и служебные инструкции не изменены.
+
+JS/TS расширение (ADR 0005): four-rule Semgrep profile, parser v2 и frozen profile
+в UI; real Juice Shop ZIP→scan→SQL finding passed с явным partial coverage.

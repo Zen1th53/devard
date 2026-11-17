@@ -1485,6 +1485,9 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "scanner_profile": {
+            "$ref": "#/components/schemas/ScannerProfile"
           }
         },
         "required": [
@@ -1496,7 +1499,8 @@
           "blocked_reason",
           "created_at",
           "started_at",
-          "finished_at"
+          "finished_at",
+          "scanner_profile"
         ]
       },
       "Finding": {
@@ -1740,6 +1744,46 @@
           "path",
           "limit",
           "observed"
+        ],
+        "additionalProperties": false
+      },
+      "ScannerProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rule_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scanner_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rules_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "languages",
+          "rule_count",
+          "scanner_version",
+          "rules_sha256"
         ],
         "additionalProperties": false
       }

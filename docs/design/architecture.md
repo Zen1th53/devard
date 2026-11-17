@@ -19,7 +19,7 @@ flowchart LR
   REAP <--> TEMP[(Temporal :7233 / durable history)]
   subgraph VM[Linux VM / Lima]
     RUN[Python runner / systemd] --> POD[Rootless Podman]
-    POD --> SEM[Semgrep OSS / pinned image + local rules]
+    POD --> SEM[Semgrep OSS / Python + JS + TS / local rules]
   end
   RUN -->|lease / heartbeat / input / report / finalize| API
 ```

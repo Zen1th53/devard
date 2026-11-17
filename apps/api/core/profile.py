@@ -6,6 +6,9 @@ from pathlib import Path
 from django.conf import settings
 from rest_framework.exceptions import APIException
 
+from scanners.adapters.semgrep.languages import LANGUAGES
+from scanners.adapters.semgrep.parser import PARSER_VERSION, RULES
+
 RULES_PATH = settings.BASE_DIR / "scanners/adapters/semgrep/rules.yaml"
 
 
@@ -40,8 +43,10 @@ def active_profile():
                     "scanner_version",
                 )
             },
-            "id": "python-semgrep-local-v1",
-            "parser_version": "semgrep-json-v1",
+            "id": "python-js-ts-semgrep-local-v2",
+            "languages": LANGUAGES,
+            "rule_count": len(RULES),
+            "parser_version": PARSER_VERSION,
         }
     except (ValueError, KeyError, TypeError, OSError):
         raise ProfileUnavailable() from None

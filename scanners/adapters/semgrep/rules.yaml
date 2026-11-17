@@ -14,3 +14,29 @@ rules:
     pattern: subprocess.run(..., shell=True, ...)
     metadata:
       cwe: CWE-78
+  - id: appsec.javascript.eval
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Review dynamic JavaScript evaluation; prefer parsing data without executing code.
+    pattern: eval($X)
+    metadata:
+      cwe: CWE-95
+  - id: appsec.javascript.sequelize-request-sql
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data reaches a raw Sequelize SQL query. Use parameterized queries.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: $REQ.$FIELD
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(body|query|params)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.sequelize.query($SQL, ...)
+              - pattern: sequelize.query($SQL, ...)
+          - focus-metavariable: $SQL
+    metadata:
+      cwe: CWE-89

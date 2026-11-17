@@ -140,6 +140,13 @@ def run_metadata(run):
         "started_at": run.started_at,
         "finished_at": run.finished_at,
         "blocked_reason": "scanner_runtime_unverified" if run.status == "pending" else None,
+        "scanner_profile": {
+            "id": run.profile.get("id", "unknown"),
+            "languages": run.profile.get("languages", []),
+            "rule_count": run.profile.get("rule_count"),
+            "scanner_version": run.profile.get("scanner_version"),
+            "rules_sha256": run.profile.get("rules_sha256"),
+        },
     }
 
 

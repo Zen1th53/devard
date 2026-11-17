@@ -42,6 +42,18 @@ class ParserTests(unittest.TestCase):
         ]:
             self.assertEqual(parse(data, sources, "1.99.0")[1], expected)
 
+    def test_javascript_typescript_and_partial_coverage(self):
+        for path in ("app.js", "app.ts", "component.tsx", "lib.mjs"):
+            item = result(path)
+            item["check_id"] = "appsec.javascript.eval"
+            item["extra"]["severity"] = "WARNING"
+            parsed, coverage = parse(
+                report([item], scanned=[path]), {path: b"eval(input)"}, "1.99.0"
+            )
+            self.assertEqual(coverage, "complete")
+            self.assertEqual(parsed[0]["snippet"], "eval(input)")
+        self.assertEqual(parse(report(scanned=[]), {"app.ts": b"let x=1"}, "1.99.0")[1], "partial")
+
     def test_host_paths(self):
         for path in ("/etc/passwd", "../demo.py", "a/../../demo.py", "C:/demo.py"):
             with self.subTest(path=path), self.assertRaises(ParseError):

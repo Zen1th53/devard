@@ -4,3 +4,5 @@ select{width:100%;border:1px solid #c9d2de;border-radius:6px;padding:11px;font:i
 .preparing,.queued{background:#e7f0ff;color:#326cb0}.job-card{margin-top:16px}.job-card h3{margin-top:0}.finding-links{padding-left:22px}.finding-links li{margin:14px 0}select:focus-visible,summary:focus-visible{outline:3px solid #80b9ab;outline-offset:3px}dd{min-width:0}
 .workspace-actions{margin:20px 0}.workspace-actions a{display:inline-block;padding:8px 0}
 @media(max-width:650px){.member-table table{table-layout:fixed}.member-table td,.member-table th{padding:12px 8px;overflow-wrap:anywhere}.member-table button{padding:8px 5px;width:100%;font-size:12px}}
+
+h2{overflow-wrap:anywhere}

@@ -70,3 +70,11 @@ Juice Shop source commit 266448aba68cd8ba5915f526a128da4fa7bc3f9f reproduces rat
 rejection at test/files/invalidSizeForClient.pdf. This is a legitimate highly
 compressible test fixture, not evidence of an attack. Content-preserving ZIP_STORED
 repacking is suitable for testing under the same bounds; never silently drop files.
+
+## JS/TS profile и Juice Shop
+
+Выполнено: 4 local rules (Python eval/shell; JS/TS eval/request-to-SQL), shared
+source suffix support, parser v2, frozen profile languages/rule count в Run UI.
+Реальный pinned Juice Shop: 8 observations, coverage partial, 12 syntax errors;
+исходные файлы не удалены и не изменены. SQL flows login.ts/search.ts обнаружены.
+Подробности/ограничения: [ADR 0005](../adr/0005-semgrep-js-ts.md).

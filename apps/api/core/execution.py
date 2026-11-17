@@ -15,6 +15,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from scanners.adapters.semgrep.languages import supported
 from scanners.adapters.semgrep.parser import PARSER_VERSION, ParseError, parse
 
 from .models import (
@@ -132,7 +133,7 @@ def sources_for(snapshot):
 
         names = {unicodedata.normalize("NFC", item.filename): item for item in archive.infolist()}
         for item in snapshot.manifest:
-            if item["path"].endswith(".py"):
+            if supported(item["path"]):
                 content = archive.read(names[item["path"]])
                 if hashlib.sha256(content).hexdigest() != item["sha256"]:
                     raise ParseError("snapshot_hash")

@@ -1,5 +1,6 @@
 """Adapter port; profiles are operator-verified, never supplied by API callers."""
 
+from .languages import LANGUAGES, supported
 from .parser import PARSER_VERSION, parse
 
 
@@ -10,7 +11,7 @@ def descriptor(profile):
         "version": profile["scanner_version"],
         "image": profile["image"],
         "platform": profile["platform"],
-        "capabilities": ["zip", "python", "no-build"],
+        "capabilities": ["zip", *LANGUAGES, "no-build"],
         "outputs": ["semgrep-json"],
         "parser_version": PARSER_VERSION,
         "license_requirements": ["engine-reviewed", "local-rules-MIT"],
@@ -23,8 +24,8 @@ def validate(profile, manifest):
     return {
         "errors": [],
         "warnings": []
-        if any(x["path"].endswith(".py") for x in manifest)
-        else ["python_unsupported"],
+        if any(supported(x["path"]) for x in manifest)
+        else ["source_language_unsupported"],
     }
 
 

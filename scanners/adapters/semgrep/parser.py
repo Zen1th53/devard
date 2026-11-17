@@ -3,9 +3,13 @@
 import hashlib
 import json
 
+from .languages import supported
+
 MAX_REPORT = 20 * 1024 * 1024
-PARSER_VERSION = "semgrep-json-v1"
+PARSER_VERSION = "semgrep-json-v2"
 RULES = {
+    "appsec.javascript.eval": ("Review dynamic JavaScript evaluation", "medium", "CWE-95"),
+    "appsec.javascript.sequelize-request-sql": ("Request data reaches raw SQL", "high", "CWE-89"),
     "appsec.python.eval": ("Avoid eval on untrusted input", "high", "CWE-95"),
     "appsec.python.shell": ("Review shell execution", "medium", "CWE-78"),
 }
@@ -41,7 +45,7 @@ def parse(report, sources, scanner_version):
             return path
 
         scanned = {relative(path) for path in scanned}
-        expected = {path for path in sources if path.endswith(".py")}
+        expected = {path for path in sources if supported(path)}
         coverage = "partial" if errors or not expected <= scanned else "complete"
         if not expected:
             return [], "unsupported"
