@@ -1,7 +1,21 @@
-from core import events, gates, health, oidc, project_views, runner_views, sbom_views, triage, views
+from core import (
+    dashboard,
+    events,
+    gates,
+    health,
+    oidc,
+    project_views,
+    runner_views,
+    sbom_views,
+    triage,
+    views,
+)
 from django.urls import path
 
 urlpatterns = [
+    path("api/v1/activity", dashboard.Activity.as_view()),
+    path("api/v1/projects/<uuid:id>/overview", dashboard.Overview.as_view()),
+    path("api/v1/projects/<uuid:id>/scan-capabilities", dashboard.Capabilities.as_view()),
     path("api/v1/gates/<uuid:id>", gates.Detail.as_view()),
     path("api/v1/gates/evaluate", gates.Evaluate.as_view()),
     path("api/v1/scan-runs/<uuid:id>/gate", gates.RunGate.as_view()),

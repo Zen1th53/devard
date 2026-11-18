@@ -1,0 +1,207 @@
+"""Project pulse from persisted findings, manual decisions and scanner jobs."""
+
+from datetime import timedelta
+
+from django.db.models import Count, Q
+from django.db.models.functions import TruncDate
+from django.utils import timezone
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .authorization import accessible_projects, authorize
+from .gates import metadata as gate_metadata
+from .models import Finding, GateEvaluation, Observation, ScannerJob, ScanRun, TriageDecision
+from .profile import ProfileUnavailable, active_profile, gitleaks_profile, inventory_profile
+from .views import run_metadata, scanner_profile_metadata
+
+JOB_TERMINAL = {"succeeded", "failed", "cancelled", "timed_out", "skipped", "unsupported"}
+
+
+def counts(query, field="severity"):
+    return {
+        row[field]: row["n"] for row in query.values(field).annotate(n=Count("id", distinct=True))
+    }
+
+
+def finding_metadata(rows):
+    """Bounded page enrichment without snippets or raw reports."""
+    ids = [f.id for f in rows]
+    observations = (
+        Observation.objects.filter(occurrence__finding_id__in=ids)
+        .values("occurrence__finding_id", "provenance", "location")
+        .order_by("-created_at")
+    )
+    details = {}
+    for o in observations:
+        meta = details.setdefault(
+            o["occurrence__finding_id"],
+            {"scanners": set(), "cwes": set(), "start_line": o["location"].get("start_line")},
+        )
+        meta["scanners"].add(o["provenance"].get("scanner", "unknown"))
+        meta["cwes"].update(o["location"].get("cwes", []))
+    return [
+        dict(
+            id=f.id,
+            project_id=f.project_id,
+            title=f.title,
+            severity=f.severity,
+            rule_id=f.rule_id,
+            path=f.path,
+            status=f.status,
+            disposition=f.disposition,
+            triage_revision=f.triage_revision,
+            created_at=f.created_at,
+            scanners=sorted(details.get(f.id, {}).get("scanners", [])),
+            cwes=sorted(details.get(f.id, {}).get("cwes", [])),
+            start_line=details.get(f.id, {}).get("start_line"),
+        )
+        for f in rows
+    ]
+
+
+class Activity(APIView):
+    def get(self, request):
+        jobs = ScannerJob.objects.filter(
+            run__project__in=accessible_projects(request.user)
+        ).exclude(run__status__in=["completed", "partial", "failed", "cancelled", "timed_out"])
+        return Response(
+            {
+                "running_jobs": jobs.filter(
+                    status__in=["starting", "running", "collecting"]
+                ).count(),
+                "queued_jobs": jobs.filter(status__in=["queued", "blocked"]).count(),
+                "observed_at": timezone.now(),
+            }
+        )
+
+
+class Overview(APIView):
+    def get(self, request, id):
+        authorize(request.user, id)
+        now = timezone.now()
+        today = now.date()
+        first = today - timedelta(days=29)
+        query = Finding.objects.filter(project_id=id)
+        active = query.exclude(Q(status="resolved") | Q(disposition="false_positive"))
+        new = {
+            str(r["day"]): r["n"]
+            for r in query.filter(created_at__date__gte=first)
+            .annotate(day=TruncDate("created_at"))
+            .values("day")
+            .annotate(n=Count("id"))
+        }
+        resolved = {
+            str(r["day"]): r["n"]
+            for r in TriageDecision.objects.filter(
+                finding__project_id=id, status="resolved", created_at__date__gte=first
+            )
+            .exclude(previous_status="resolved")
+            .annotate(day=TruncDate("created_at"))
+            .values("day")
+            .annotate(n=Count("finding_id", distinct=True))
+        }
+        trend = [
+            {
+                "date": first + timedelta(days=i),
+                "new": new.get(str(first + timedelta(days=i)), 0),
+                "resolved": resolved.get(str(first + timedelta(days=i)), 0),
+            }
+            for i in range(30)
+        ]
+        categories = []
+        for name, scanner in [
+            ("SAST", "semgrep"),
+            ("Secrets", "gitleaks"),
+            ("Vulnerable dependencies", "grype"),
+        ]:
+            categories.append(
+                {
+                    "name": name,
+                    "count": active.filter(occurrence__observation__attempt__job__scanner=scanner)
+                    .distinct()
+                    .count(),
+                }
+            )
+        runs = []
+        recent = list(
+            ScanRun.objects.filter(project_id=id)
+            .prefetch_related("jobs")
+            .order_by("-created_at")[:10]
+        )
+        for run in recent:
+            jobs = list(run.jobs.all())
+            # Counts are per run, not "new findings" relative to an inferred ZIP baseline.
+            severity_counts = {
+                r["severity"]: r["n"]
+                for r in Observation.objects.filter(attempt__job__run=run)
+                .values("severity")
+                .annotate(n=Count("occurrence__finding_id", distinct=True))
+            }
+            runs.append(
+                {
+                    "run": run_metadata(run),
+                    "jobs_total": len(jobs),
+                    "jobs_finished": sum(j.status in JOB_TERMINAL for j in jobs),
+                    "severity_counts": severity_counts,
+                }
+            )
+        latest_gate = None
+        if recent:
+            evaluation = (
+                GateEvaluation.objects.filter(run=recent[0])
+                .select_related("policy")
+                .order_by("-evaluated_at", "-id")
+                .first()
+            )
+            if evaluation:
+                g = gate_metadata(evaluation)
+                latest_gate = {
+                    "run_id": str(recent[0].id),
+                    "status": g["status"],
+                    "policy_version": g["policy"]["version"],
+                    "evaluated_at": g["evaluated_at"],
+                }
+        return Response(
+            {
+                "project_id": id,
+                "total_findings": query.count(),
+                "active_findings": active.count(),
+                "severity_counts": counts(active),
+                "weekly": {
+                    "new": sum(r["new"] for r in trend[-7:]),
+                    "resolved": sum(r["resolved"] for r in trend[-7:]),
+                },
+                "trend": trend,
+                "categories": categories,
+                "runs": runs,
+                "latest_gate": latest_gate,
+                "observed_at": now,
+            }
+        )
+
+
+class Capabilities(APIView):
+    def get(self, request, id):
+        authorize(request.user, id)
+        items = []
+        ready = {}
+        for scanner, load in [
+            ("semgrep", active_profile),
+            ("gitleaks", gitleaks_profile),
+            ("syft", lambda: inventory_profile("syft")),
+            ("grype", lambda: inventory_profile("grype")),
+        ]:
+            try:
+                dependency = "syft" if scanner == "grype" else "semgrep"
+                profile = load() if scanner == "semgrep" or ready.get(dependency) else None
+            except ProfileUnavailable:
+                profile = None
+            ready[scanner] = bool(profile)
+            items.append(
+                {
+                    "scanner": scanner,
+                    "ready": bool(profile),
+                    "profile": scanner_profile_metadata(profile) if profile else None,
+                }
+            )
+        return Response({"static_scanners": items, "git_available": False, "dast_available": False})

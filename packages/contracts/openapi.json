@@ -515,6 +515,62 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Server-side filter before pagination"
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Server-side filter before pagination"
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Server-side filter before pagination"
+          },
+          {
+            "in": "query",
+            "name": "disposition",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Server-side filter before pagination"
+          },
+          {
+            "in": "query",
+            "name": "scanner",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Server-side filter before pagination"
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Server-side filter before pagination"
+          },
+          {
+            "in": "query",
+            "name": "active_only",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Exclude manually resolved and false positive findings"
           }
         ]
       }
@@ -1779,6 +1835,116 @@
           }
         }
       }
+    },
+    "/activity": {
+      "get": {
+        "operationId": "activity",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Authorized live data; no source content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          }
+        }
+      }
+    },
+    "/projects/{id}/overview": {
+      "get": {
+        "operationId": "projectOverview",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized live data; no source content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          }
+        }
+      }
+    },
+    "/projects/{id}/scan-capabilities": {
+      "get": {
+        "operationId": "scanCapabilities",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized live data; no source content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanCapabilities"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1957,6 +2123,32 @@
           "triage_revision": {
             "type": "integer",
             "minimum": 0
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "start_line": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -1967,7 +2159,12 @@
           "path",
           "status",
           "disposition",
-          "triage_revision"
+          "triage_revision",
+          "project_id",
+          "scanners",
+          "cwes",
+          "start_line",
+          "created_at"
         ]
       },
       "Occurrence": {
@@ -2178,6 +2375,10 @@
           },
           "can_triage": {
             "type": "boolean"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -2191,7 +2392,8 @@
           "status",
           "disposition",
           "triage_revision",
-          "can_triage"
+          "can_triage",
+          "project_id"
         ]
       },
       "Attempt": {
@@ -2806,6 +3008,252 @@
         "required": [
           "latest",
           "can_evaluate"
+        ]
+      },
+      "SeverityCounts": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "Activity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "running_jobs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "queued_jobs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "running_jobs",
+          "queued_jobs",
+          "observed_at"
+        ]
+      },
+      "OverviewRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/Run"
+          },
+          "jobs_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "jobs_finished": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "severity_counts": {
+            "$ref": "#/components/schemas/SeverityCounts"
+          }
+        },
+        "required": [
+          "run",
+          "jobs_total",
+          "jobs_finished",
+          "severity_counts"
+        ]
+      },
+      "Overview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "total_findings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active_findings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "severity_counts": {
+            "$ref": "#/components/schemas/SeverityCounts"
+          },
+          "weekly": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "new": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resolved": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "new",
+              "resolved"
+            ]
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "new": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "resolved": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "date",
+                "new",
+                "resolved"
+              ]
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "count"
+              ]
+            }
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewRun"
+            }
+          },
+          "latest_gate": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "run_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "policy_version": {
+                    "type": "string"
+                  },
+                  "evaluated_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "run_id",
+                  "status",
+                  "policy_version",
+                  "evaluated_at"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "project_id",
+          "total_findings",
+          "active_findings",
+          "severity_counts",
+          "weekly",
+          "trend",
+          "categories",
+          "runs",
+          "latest_gate",
+          "observed_at"
+        ]
+      },
+      "ScannerCapability": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "scanner": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScannerProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scanner",
+          "ready",
+          "profile"
+        ]
+      },
+      "ScanCapabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "static_scanners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScannerCapability"
+            }
+          },
+          "git_available": {
+            "type": "boolean"
+          },
+          "dast_available": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "static_scanners",
+          "git_available",
+          "dast_available"
         ]
       }
     }

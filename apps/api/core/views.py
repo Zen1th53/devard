@@ -202,10 +202,50 @@ class RunCancel(APIView):
 
 class FindingList(APIView):
     def get(self, request, project_id):
+        from django.db.models import Q
+
+        from .dashboard import finding_metadata
         from .models import Finding
 
         authorize(request.user, project_id)
         query = Finding.objects.filter(project_id=project_id).order_by("id")
+        choices = {
+            "severity": {"critical", "high", "medium", "low", "info", "unknown"},
+            "status": set(Finding.Status.values),
+            "disposition": {"active", "false_positive"},
+            "scanner": {"semgrep", "gitleaks", "grype", "syft"},
+            "source": {"sast", "sca", "secrets"},
+        }
+        for name, allowed in choices.items():
+            value = request.query_params.get(name)
+            if not value:
+                continue
+            if value not in allowed:
+                raise serializers.ValidationError("Invalid " + name)
+            if name in {"scanner", "source"}:
+                scanner = {"sast": "semgrep", "sca": "grype", "secrets": "gitleaks"}.get(
+                    value, value
+                )
+                query = query.filter(
+                    occurrence__observation__attempt__job__scanner=scanner
+                ).distinct()
+            else:
+                query = query.filter(**{name: value})
+        active_only = request.query_params.get("active_only")
+        if active_only not in (None, "true", "false"):
+            raise serializers.ValidationError("Invalid active_only")
+        if active_only == "true":
+            query = query.exclude(Q(status="resolved") | Q(disposition="false_positive"))
+        search = request.query_params.get("q", "").strip()
+        if len(search) > 200:
+            raise serializers.ValidationError("Search is too long")
+        if search:
+            query = query.filter(
+                Q(title__icontains=search)
+                | Q(path__icontains=search)
+                | Q(rule_id__icontains=search)
+                | Q(occurrence__observation__location__cwes__icontains=search)
+            ).distinct()
         run_id = request.query_params.get("run_id")
         if run_id:
             import uuid
@@ -227,19 +267,7 @@ class FindingList(APIView):
         rows = list(query[:101])
         return Response(
             {
-                "results": [
-                    {
-                        "id": f.id,
-                        "title": f.title,
-                        "severity": f.severity,
-                        "rule_id": f.rule_id,
-                        "path": f.path,
-                        "status": f.status,
-                        "disposition": f.disposition,
-                        "triage_revision": f.triage_revision,
-                    }
-                    for f in rows[:100]
-                ],
+                "results": finding_metadata(rows[:100]),
                 "next_cursor": str(rows[99].id) if len(rows) > 100 else None,
             }
         )
@@ -274,6 +302,7 @@ class FindingDetail(APIView):
         return Response(
             {
                 "id": finding.id,
+                "project_id": finding.project_id,
                 "title": finding.title,
                 "severity": finding.severity,
                 "rule_id": finding.rule_id,

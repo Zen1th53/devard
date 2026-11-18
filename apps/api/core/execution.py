@@ -337,6 +337,7 @@ def finalize(attempt_id, payload):
                 result_index=item["result_index"],
                 original_severity=item["original_severity"],
                 location={
+                    **({"cwes": [item["cwe"]]} if item.get("cwe") else {}),
                     **{
                         k: item[k]
                         for k in ("path", "start_line", "end_line", "rule_id", "context_sha256")
