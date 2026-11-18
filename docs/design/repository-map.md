@@ -14,6 +14,7 @@
 │   │       ├── models.py            # БД: domain entities, constraints
 │   │       ├── services.py          # upload snapshot / create run
 │   │       ├── execution.py         # lease / finalize / aggregation / cancel / retry
+│   │       ├── portfolio.py         # scoped portfolio / search / effective gate / pagination
 │   │       ├── dashboard.py         # scoped Live Jobs / project pulse / capabilities / list metadata
 │   │       ├── gates.py             # baseline policy / captured inputs / evaluator / history API
 │   │       ├── triage.py            # ручной lifecycle / revision / decision history / audit
@@ -33,6 +34,7 @@
 │   │       └── management/commands/ # demo seed
 │   └── web/src/
 │       ├── main.tsx                # session, routing, projects, direct finding page
+│       ├── Projects.tsx            # построчный портфель / search / gate filters / paging
 │       ├── Shell.tsx               # Header / Sidebar / project switcher / Live Jobs
 │       ├── Workspace.tsx           # project routes and page data
 │       ├── Overview.tsx            # gate/KPI/trend/categories/Pipeline
@@ -46,7 +48,7 @@
 │       ├── DependencyEvidence.tsx  # reported advisories/fixes/CVSS
 │       ├── RunPage.tsx             # run status / jobs / diagnostics / filtered findings
 │       ├── GroupsPage.tsx          # отдельный раздел групп и namespace selection
-│       ├── ProjectAdmin.tsx        # project/group membership UI
+│       ├── ProjectAdmin.tsx        # native project creation modal + project/group membership UI
 │       ├── api.ts                  # HTTP/CSRF client
 │       ├── useRunEvents.ts         # SSE + polling fallback
 │       └── style.css

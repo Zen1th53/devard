@@ -202,3 +202,18 @@ flowchart LR
 KPI «активные» исключают resolved/false_positive; weekly trend означает ручные
 закрытия, не подтверждённые исправления. Gate никогда не вычисляется из KPI.
 Подробности доступности и semantics: [ADR 0011](../adr/0011-project-workspace-ui.md).
+
+## Портфель проектов
+
+| Ответственность | Реализация |
+|---|---|
+| Authorized projects, latest/active run, gate expiry, filters до pagination | `apps/api/core/portfolio.py: Portfolio` |
+| Declared metadata и namespace create authority | `core/project_services.py: create_project`, `project_views.py: ProjectInput`, migration 0012 |
+| Построчный список, URL filters, live jobs progress, row→Home | `apps/web/src/Projects.tsx` |
+| Accessible modal / team+stack fields / existing groups | `apps/web/src/ProjectAdmin.tsx: ProjectCreator` |
+| Scope / filters / expiry / persisted metadata / no role elevation | `tests/integration/test_portfolio.py` |
+| Реальная браузерная навигация, создание и mobile | `tests/e2e/portfolio.spec.ts` |
+
+Portfolio использует последний созданный run для gate и активный run для состояния
+исполнения, если такой есть. Не подставляет результаты другого проекта и не выводит
+pass из нулевых counts. Подробнее: [ADR 0012](../adr/0012-project-portfolio.md).

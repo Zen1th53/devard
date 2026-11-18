@@ -1,18 +1,18 @@
 # Техническая архитектура и развитие
 
-Актуализировано 2026-11-18 по коду, включая четыре scanner jobs, ручной triage, ZIP security gate и новый workspace UI. Это карта текущей реализации,
+Актуализировано 2026-11-18 по коду, включая четыре scanner jobs, ручной triage, ZIP security gate и workspace UI с портфелем проектов. Это карта текущей реализации,
 а не подтверждение готовности всего MVP. Исходное ТЗ не изменяется.
 
 ## Реализованная система
 
 ```mermaid
 flowchart LR
-  U[Пользователь] --> WEB[React: Shell / Home / Scanning / Findings drawer :5173]
+  U[Пользователь] --> WEB[React: Portfolio / Shell / Home / Scanning / Findings drawer :5173]
   WEB -->|HTTP API + session/CSRF| API[Django / DRF :8000]
   WEB -->|SSE статусов; REST fallback| API
   API <-->|OIDC code + PKCE| IDP[Keycloak :8180]
   API --> AUTH[Authorization: additive project/group roles]
-  API --> SVC[Бизнес-сервисы: snapshots / runs / finalize / memberships / triage / gate / project pulse]
+  API --> SVC[Бизнес-сервисы: snapshots / runs / finalize / memberships / triage / gate / project pulse / portfolio]
   SVC --> DB[(PostgreSQL :5432)]
   SVC --> S3[(S3: SeaweedFS :8333)]
   REAP[Orchestrator: Temporal worker + outbox dispatcher] --> DB

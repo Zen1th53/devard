@@ -133,3 +133,14 @@ scenarios прошли (12 в общем прогоне; membership scenario п�
 повторён. Реальные новые Juice Shop и Semgrep ZIP runs прошли в новом UI.
 Post-restart-only browser scenario в этой итерации не запускался; новая независимая
 приёмка полного MVP не заявляется.
+
+## Portfolio UI — текущая итерация
+
+«Все проекты» заменён построчным портфелем: real gate/active severity/job progress,
+search, gate filters и pagination до перехода в Home. Создание — native modal,
+optional declared stack/team сохраняются в БД (migration 0012), роли не меняются
+из-за team label. Старые неизвестные metadata явно не указаны; Git branch/repo
+не генерируются. ADR 0012. Home/Scanning/Findings и planned границы сохранены.
+Проверки: 74 PostgreSQL integration, 40 unit; 9 browser scenarios прошли,
+TS/Vite build, OpenAPI/generated DTO и Ruff прошли. Исторические recovery и
+полный real scanner rerun в этом блоке не повторялись; полный MVP ещё не принят.
