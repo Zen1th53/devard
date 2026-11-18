@@ -237,6 +237,19 @@ GET `/api/v1/scan-runs/:id/gate`. POST `/api/v1/gates/evaluate` принимае
 
 ## GitLab source (до CI enforcement)
 
+Основной путь теперь через UI, терминал не нужен:
+
+1. Открыть проект → Scanning → GitLab.
+2. Ввести HTTPS URL сервера (без repository path), numeric Project ID, token с
+   read_api/read_repository и разрешённые ветки.
+3. Для нового сервера Owner организации отмечает «Разрешить этот сервер GitLab
+   для организации». Project Maintainer/Owner использует уже одобренные адреса.
+4. Нажать «Проверить и сохранить подключение». При ошибке старое подключение
+   сохраняется, поле token очищается. Успех открывает запуск по ветке/expected SHA.
+5. Для замены credential открыть «Изменить подключение / токен» и ввести новый.
+
+Ниже — альтернативный операторский способ через CLI:
+
 1. Создать platform project; взять UUID из портфеля.
 2. Оператор сервера добавляет approved HTTPS origin и project-bound credential.
    Пример (токен вводится скрыто, не в command line):

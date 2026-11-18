@@ -257,3 +257,11 @@ sequenceDiagram
 Для нового GitLab контекста нет фиктивного ZIP SHA=commit mapping; bytes и Git
 identity сохраняются отдельно. CI pipeline/MR binding и enforcement остаются
 следующим блоком. [ADR 0013](../adr/0013-gitlab-source-import.md).
+
+## Настройка GitLab без CLI
+
+`GitLabConnectionForm.tsx` → POST repository/credentials → `repositories.Credentials`
+→ `gitlab_credentials.provision`: project role check, org allowlist/explicit Org
+Owner approval, remote verification, private credential save + connection/audit.
+GET RepositorySettings отдаёт только metadata/capabilities, не token. Неверные
+credentials не заменяют старые. [ADR 0014](../adr/0014-gitlab-credential-ui.md).

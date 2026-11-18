@@ -14,6 +14,7 @@
 │   │       ├── models.py            # БД: domain entities, constraints
 │   │       ├── services.py          # upload snapshot / create run
 │   │       ├── execution.py         # lease / finalize / aggregation / cancel / retry
+│   │       ├── gitlab_credentials.py # UI provisioning / org origin approval / private backing
 │   │       ├── gitlab.py            # approved origin / secret refs / bounded API / ref resolve
 │   │       ├── repositories.py      # connection / import / cancel API and permissions
 │   │       ├── portfolio.py         # scoped portfolio / search / effective gate / pagination
@@ -40,6 +41,7 @@
 │       ├── Shell.tsx               # Header / Sidebar / project switcher / Live Jobs
 │       ├── Workspace.tsx           # project routes and page data
 │       ├── Overview.tsx            # gate/KPI/trend/categories/Pipeline
+│       ├── GitLabConnectionForm.tsx # URL / numeric ID / write-only token / org approval
 │       ├── GitLabSource.tsx        # connection / source import stages / expected SHA
 │       ├── Scanning.tsx            # ZIP upload / immutable scanner capabilities
 │       ├── Findings.tsx            # server filters / table / accessible drawer

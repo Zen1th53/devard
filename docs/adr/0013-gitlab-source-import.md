@@ -4,6 +4,9 @@
 merge enforcement **не выполнены**: URL/version/edition/test repository ещё не
 предоставлены. Протокольный fixture отдельно маркируется, не выдаётся за GitLab.
 
+UI provisioning credentials добавлен позже в [ADR 0014](0014-gitlab-credential-ui.md);
+ниже сохранён scope первой source-итерации.
+
 ## Contract first и scope
 
 OpenAPI описывает RepositorySettings, SourceImport и discriminated SourceOrigin

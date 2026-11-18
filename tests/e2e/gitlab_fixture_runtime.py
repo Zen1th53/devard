@@ -56,22 +56,7 @@ with tempfile.TemporaryDirectory(prefix="appsec-gitlab-fixture-") as tmp:
         team_name="Integration test",
     )
     private = Path(tmp) / "gitlab.json"
-    private.write_text(
-        json.dumps(
-            {
-                "instances": {"protocol-fixture": {"url": server.url}},
-                "credentials": {
-                    "fixture-repo": {
-                        "platform_project_id": str(project.id),
-                        "instance_id": "protocol-fixture",
-                        "project_id": 7,
-                        "allowed_refs": ["main"],
-                        "token": server.token,
-                    }
-                },
-            }
-        )
-    )
+    private.write_text(json.dumps({"instances": {}, "credentials": {}}))
     private.chmod(0o600)
     changes = {"APPSEC_GITLAB_CONFIG": str(private), "APPSEC_GITLAB_LOCAL_HTTP": "1"}
     try:
@@ -82,6 +67,7 @@ with tempfile.TemporaryDirectory(prefix="appsec-gitlab-fixture-") as tmp:
                     "project_id": str(project.id),
                     "commit_sha": server.first,
                     "real_gitlab_server": False,
+                    "instance_url": server.url,
                 },
                 indent=2,
             )
@@ -89,6 +75,7 @@ with tempfile.TemporaryDirectory(prefix="appsec-gitlab-fixture-") as tmp:
         env = {
             **os.environ,
             "APPSEC_GITLAB_FIXTURE_E2E": "1",
+            "APPSEC_TEST_GITLAB_TOKEN": server.token,
             "PLAYWRIGHT_BROWSERS_PATH": str(ROOT / ".local/browsers"),
         }
         env["PATH"] = os.pathsep.join(

@@ -163,3 +163,16 @@ OpenAPI/generated DTO, Ruff, migrations и TS/Vite build прошли. Vite priv
 runtime-file access закрыт и проверен 403 на probe без секретов. После fixture
 GitLab настройки удалены, UI/API/fetcher восстановлены. Реальный GitLab server,
 version/edition и CI enforcement не считаются принятыми.
+
+## GitLab credential UI
+
+Добавлена форма подключения без CLI: URL, numeric Project ID, password token,
+allowed refs, проверка доступа и сохранение private credential. Новый origin
+разрешает Organization Owner отдельным checkbox; project roles не обходят этот
+allowlist. Неверные credentials не заменяют старые; token не возвращается через
+API и очищается в форме. ADR 0014. Реальный GitLab/CI acceptance ещё ожидаются.
+
+Проверки credential UI: 88 PostgreSQL integration, 44 unit, 6 frontend tests;
+4 browser regressions и отдельный полный GitLab-protocol-fixture сценарий с пустой
+конфигурацией → добавлением через UI → real Git/scanners → gate прошли. TS/Vite,
+OpenAPI/DTO, Ruff и migration check прошли; дополнительных migrations не нужно.
