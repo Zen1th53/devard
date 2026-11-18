@@ -205,3 +205,12 @@ On a Mac, host/VM suspension can legitimately expire leases/hard deadlines. For
 local foreground smoke use `caffeinate -diu <test command>` while the Mac is awake;
 this is temporary and does not change power settings. Do not lengthen scanner
 limits or count timed-out runs as acceptance evidence to mask host suspension.
+
+### Вход с localhost и 127.0.0.1
+
+Канонический адрес локального UI — http://127.0.0.1:5173. OIDC login переводит
+браузер на origin настроенного callback до создания state/nonce: cookie сессии
+должна принадлежать тому же origin, куда вернётся IdP. Поэтому вход через
+localhost:5173 тоже работает, завершаясь на 127.0.0.1. После старой ошибки
+`OIDC login rejected` откройте UI заново и начните вход; callback URL с code/state
+повторно не используйте. Проверка: `tests/e2e/oidc-origin.spec.ts`.

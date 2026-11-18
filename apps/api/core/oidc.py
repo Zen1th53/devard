@@ -73,6 +73,13 @@ def user_for_claims(claims):
 
 @require_GET
 def begin(request):
+    # State and the callback must share an origin so the browser sends the session cookie.
+    callback_url = urlparse(settings.OIDC_CALLBACK_URL)
+    origin = urlparse(request.build_absolute_uri())
+    if (origin.scheme, origin.netloc) != (callback_url.scheme, callback_url.netloc):
+        return HttpResponseRedirect(
+            callback_url._replace(path=request.path, params="", query="", fragment="").geturl()
+        )
     try:
         return client().authorize_redirect(request, settings.OIDC_CALLBACK_URL, prompt="login")
     except (ValueError, RequestException):

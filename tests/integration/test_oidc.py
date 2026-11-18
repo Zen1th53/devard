@@ -55,6 +55,34 @@ def test_callback_rejects_unsolicited_state_without_login(oidc):
     assert not client.get("/api/v1/session").data["authenticated"]
 
 
+def test_login_normalizes_origin_before_creating_oidc_state(oidc, monkeypatch):
+    from core import oidc as module
+
+    oidc.OIDC_CALLBACK_URL = "http://127.0.0.1:5173/api/v1/auth/oidc/callback"
+    calls = []
+
+    class Provider:
+        def authorize_redirect(self, request, callback, **kwargs):
+            from django.http import HttpResponseRedirect
+
+            calls.append((request.get_host(), callback))
+            request.session["test_oidc_state"] = "created-on-canonical-host"
+            return HttpResponseRedirect("https://identity.example/authorize")
+
+    monkeypatch.setattr(module, "client", lambda: Provider())
+    client = APIClient()
+    response = client.get(
+        "/api/v1/auth/oidc/login?next=https://untrusted.invalid", HTTP_HOST="localhost:5173"
+    )
+    assert response.status_code == 302
+    assert response["Location"] == "http://127.0.0.1:5173/api/v1/auth/oidc/login"
+    assert not calls and "test_oidc_state" not in client.session
+    response = client.get("/api/v1/auth/oidc/login", HTTP_HOST="127.0.0.1:5173")
+    assert response["Location"] == "https://identity.example/authorize"
+    assert calls == [("127.0.0.1:5173", oidc.OIDC_CALLBACK_URL)]
+    assert client.session["test_oidc_state"] == "created-on-canonical-host"
+
+
 def test_oidc_mode_disables_local_password_endpoint(oidc):
     oidc.AUTH_MODE = "oidc"
     get_user_model().objects.create_user(username="owner", password="demo-test-password")
