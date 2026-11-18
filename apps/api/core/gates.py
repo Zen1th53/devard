@@ -1,0 +1,241 @@
+"""Reproducible ZIP gate baseline; no mutable triage status grants an exemption."""
+
+import hashlib
+import json
+from datetime import timedelta
+
+from django.db import transaction
+from django.http import Http404
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from rest_framework import serializers
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .authorization import accessible_projects, authorize, has_permission
+from .models import AuditEvent, GateEvaluation, Occurrence, PolicyVersion, Project, ScanRun
+from .project_views import StrictInput
+
+BASELINE = {
+    "version": "static-zip-v1",
+    "required_scanners": ["semgrep", "gitleaks", "syft", "grype"],
+    "blocking_severities": ["high", "critical"],
+    "block_secrets": True,
+    "max_age_seconds": 86400,
+    "database_max_age_seconds": 259200,
+    "triage_exemptions": False,
+    "scope": "all-observations-in-run",
+    "evaluator_version": "zip-gate-v1",
+}
+TERMINAL = {"completed", "partial", "failed", "cancelled", "timed_out"}
+SEVERITIES = {"info", "low", "medium", "high", "critical"}
+
+
+def digest(value):
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def reason(code, scanner=None, finding_id=None, observation_id=None):
+    return dict(code=code, scanner=scanner, finding_id=finding_id, observation_id=observation_id)
+
+
+def verdict(inputs, policy):
+    """Only captured JSON inputs; evaluation time is an explicit input."""
+    reasons, blockers = [], []
+    now = parse_datetime(inputs["evaluated_at"])
+    expires = None
+    finished = parse_datetime(inputs["finished_at"]) if inputs["finished_at"] else None
+    if finished:
+        expires = finished + timedelta(seconds=policy["max_age_seconds"])
+    jobs = {job["scanner"]: job for job in inputs["jobs"]}
+    for scanner in policy["required_scanners"]:
+        job = jobs.get(scanner)
+        if job is None:
+            reasons.append(reason("missing_scanner", scanner))
+        elif job["status"] != "succeeded" or job["coverage"] != "complete":
+            reasons.append(reason("incomplete_scanner", scanner))
+        if scanner == "grype" and job is not None:
+            built = parse_datetime(job.get("database_built_at") or "")
+            if built is None or timezone.is_naive(built) or built > now:
+                reasons.append(reason("database_provenance_missing", scanner))
+            else:
+                deadline = built + timedelta(seconds=policy["database_max_age_seconds"])
+                expires = min(expires, deadline) if expires else deadline
+    for item in inputs["observations"]:
+        if item["severity"] not in SEVERITIES:
+            reasons.append(
+                reason("unknown_severity", item["scanner"], item["finding_id"], item["id"])
+            )
+        if (policy["block_secrets"] and item["scanner"] == "gitleaks") or item[
+            "severity"
+        ] in policy["blocking_severities"]:
+            blockers.append(
+                reason(
+                    "secret_detected" if item["scanner"] == "gitleaks" else "blocking_severity",
+                    item["scanner"],
+                    item["finding_id"],
+                    item["id"],
+                )
+            )
+    if inputs["run_status"] not in TERMINAL:
+        status = "pending"
+        reasons.insert(0, reason("analysis_pending"))
+    elif expires and now >= expires:
+        status = "expired"
+        reasons.insert(0, reason("analysis_expired"))
+    else:
+        if inputs["run_status"] != "completed" or inputs["coverage"] != "complete" or not finished:
+            reasons.insert(0, reason("incomplete_run"))
+        status = "error" if reasons else "fail" if blockers else "pass"
+    return status, reasons + blockers, expires
+
+
+def capture(run, evaluated_at):
+    jobs = []
+    for job in run.jobs.order_by("scanner"):
+        jobs.append(
+            {
+                "id": str(job.id),
+                "scanner": job.scanner,
+                "status": job.status,
+                "coverage": job.coverage,
+                "required": job.required,
+                "profile_sha256": digest(job.profile),
+                "database_built_at": job.profile.get("database_built_at"),
+                "database_sha256": job.profile.get("database_sha256"),
+            }
+        )
+    observations = []
+    rows = (
+        Occurrence.objects.filter(observation__attempt__job__run=run)
+        .select_related("observation__attempt__job", "observation__artifact", "finding")
+        .order_by("observation_id")
+    )
+    for row in rows:
+        obs = row.observation
+        observations.append(
+            {
+                "id": str(obs.id),
+                "finding_id": str(row.finding_id),
+                "scanner": obs.attempt.job.scanner,
+                "severity": obs.severity,
+                "artifact_id": str(obs.artifact_id),
+                "artifact_sha256": obs.artifact.sha256,
+                "provenance_sha256": digest(obs.provenance),
+                "triage_revision": row.finding.triage_revision,
+                "triage_status": row.finding.status,
+                "triage_disposition": row.finding.disposition,
+            }
+        )
+    return {
+        "run_id": str(run.id),
+        "snapshot_id": str(run.snapshot_id),
+        "archive_sha256": run.snapshot.archive_sha256,
+        "run_status": run.status,
+        "coverage": run.coverage,
+        "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+        "evaluated_at": evaluated_at.isoformat(),
+        "jobs": jobs,
+        "observations": observations,
+    }
+
+
+@transaction.atomic
+def evaluate(actor, run_id):
+    run = ScanRun.objects.filter(id=run_id, project__in=accessible_projects(actor)).first()
+    if run is None:
+        raise Http404
+    authorize(actor, run.project_id, "gate:evaluate")
+    # Same run → project lock order as finalize. Project also serializes triage/membership edits.
+    run = ScanRun.objects.select_for_update().select_related("snapshot").get(id=run.id)
+    Project.objects.select_for_update().get(id=run.project_id)
+    authorize(actor, run.project_id, "gate:evaluate")
+    policy, _ = PolicyVersion.objects.get_or_create(
+        version=BASELINE["version"], defaults={"document": BASELINE, "sha256": digest(BASELINE)}
+    )
+    if policy.sha256 != digest(BASELINE) or policy.document != BASELINE:
+        raise serializers.ValidationError("Stored baseline policy does not match its version")
+    now = timezone.now()
+    inputs = capture(run, now)
+    status, reasons, expires = verdict(inputs, policy.document)
+    result = GateEvaluation.objects.create(
+        run=run,
+        policy=policy,
+        actor=actor,
+        evaluated_at=now,
+        expires_at=expires,
+        status=status,
+        inputs=inputs,
+        input_sha256=digest(inputs),
+        reasons=reasons,
+    )
+    AuditEvent.objects.create(
+        project=run.project, actor=actor, action="gate.evaluated", resource_id=result.id
+    )
+    return result
+
+
+def metadata(result):
+    policy = result.policy
+    status = result.status
+    if result.expires_at and timezone.now() >= result.expires_at and status != "pending":
+        status = "expired"
+    return {
+        "id": result.id,
+        "run_id": result.run_id,
+        "snapshot_id": result.inputs["snapshot_id"],
+        "archive_sha256": result.inputs["archive_sha256"],
+        "policy": {**policy.document, "sha256": policy.sha256},
+        "evaluated_at": result.evaluated_at,
+        "expires_at": result.expires_at,
+        "status": status,
+        "evaluated_status": result.status,
+        "input_sha256": result.input_sha256,
+        "inputs": result.inputs,
+        "reasons": result.reasons,
+    }
+
+
+class EvaluateInput(StrictInput):
+    run_id = serializers.UUIDField()
+
+
+class Evaluate(APIView):
+    def post(self, request):
+        payload = EvaluateInput(data=request.data)
+        payload.is_valid(raise_exception=True)
+        return Response(
+            metadata(evaluate(request.user, payload.validated_data["run_id"])), status=201
+        )
+
+
+class RunGate(APIView):
+    def get(self, request, id):
+        run = ScanRun.objects.filter(id=id, project__in=accessible_projects(request.user)).first()
+        if run is None:
+            raise Http404
+        authorize(request.user, run.project_id, "gate:read")
+        latest = (
+            run.gate_evaluations.select_related("policy").order_by("-evaluated_at", "-id").first()
+        )
+        return Response(
+            {
+                "latest": metadata(latest) if latest else None,
+                "can_evaluate": has_permission(request.user, run.project, "gate:evaluate"),
+            }
+        )
+
+
+class Detail(APIView):
+    def get(self, request, id):
+        result = (
+            GateEvaluation.objects.select_related("policy", "run")
+            .filter(id=id, run__project__in=accessible_projects(request.user))
+            .first()
+        )
+        if result is None:
+            raise Http404
+        authorize(request.user, result.run.project_id, "gate:read")
+        return Response(metadata(result))

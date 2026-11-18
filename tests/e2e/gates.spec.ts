@@ -1,0 +1,44 @@
+import {test,expect} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import {login,logout} from './auth';
+const root=path.resolve(process.cwd(),'../..');
+test('real ZIP gate pass/fail, persisted reasons and Viewer cannot evaluate',async({page})=>{
+ test.skip(process.env.APPSEC_GATE_E2E!=='1','Requires gate_runtime.py real four-scanner evidence');
+ const c=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
+ const evidence=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/gate.json'),'utf8'));
+ await login(page,'owner',c.APPSEC_DEMO_PASSWORD);
+ for(const [key,label] of [['vulnerable','Заблокирован'],['clean','Пройден']]){
+  const run=evidence[key];
+  await page.goto('/scan-runs/'+run.run_id);
+  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Security gate',exact:true})});
+  await expect(panel.getByTestId('gate-status')).toHaveText(label);
+  await panel.getByRole('button',{name:'Вычислить заново',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Вычислить заново',exact:true})).toBeEnabled();
+  await expect(panel.getByTestId('gate-status')).toHaveText(label);
+  await expect(panel.getByText(run.archive_sha256,{exact:true})).toBeVisible();
+  const href=await panel.getByRole('link',{name:'JSON сохранённого решения'}).getAttribute('href');
+  const saved=await (await page.request.get(href!)).json();
+  expect(saved.status).toBe(key==='clean'?'pass':'fail');
+  expect(saved.run_id).toBe(run.run_id);
+  expect(saved.policy.version).toBe('static-zip-v1');
+  expect(saved.inputs.archive_sha256).toBe(run.archive_sha256);
+  if(key==='vulnerable')await expect(panel.getByRole('link',{name:'Открыть находку'}).first()).toBeVisible();
+ }
+ const run=evidence.vulnerable;
+ await page.goto('/scan-runs/'+run.run_id);
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await page.locator('section').filter({has:page.getByRole('heading',{name:'Security gate',exact:true})}).screenshot({path:path.join(root,'.local/evidence/gate-mobile.png')});
+ const members=await (await page.request.get(`/api/v1/projects/${run.project_id}/members`)).json();
+ const viewer=members.candidates.find((m:{username:string})=>m.username==='viewer');
+ const session=await (await page.request.get('/api/v1/session')).json();
+ expect((await page.request.post(`/api/v1/projects/${run.project_id}/members`,{data:{user_id:viewer.id,role:'viewer'},headers:{'X-CSRFToken':session.csrf_token}})).status()).toBe(201);
+ await logout(page);
+ await login(page,'viewer',c.APPSEC_DEMO_PASSWORD);
+ await page.goto('/scan-runs/'+run.run_id);
+ await expect(page.getByTestId('gate-status')).toHaveText('Заблокирован');
+ await expect(page.getByRole('button',{name:'Вычислить заново',exact:true})).toHaveCount(0);
+ const v=await (await page.request.get('/api/v1/session')).json();
+ expect((await page.request.post('/api/v1/gates/evaluate',{data:{run_id:run.run_id},headers:{'X-CSRFToken':v.csrf_token}})).status()).toBe(403);
+});

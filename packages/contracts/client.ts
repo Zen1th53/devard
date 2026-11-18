@@ -14,3 +14,7 @@ export type SBOMComponent = { id: string; ref: string; name: string; version: st
 export type SBOMComponents = { results: (SBOMComponent)[]; next_cursor: string | null };
 export type TriageDecision = { id: string; actor: string; created_at: string; revision: number; previous_status: string; status: string; previous_disposition: string; disposition: string; reason: string; actor_id: number };
 export type TriageHistory = { results: (TriageDecision)[]; next_cursor: string | null };
+export type GatePolicy = { version: string; sha256: string; required_scanners: (string)[]; blocking_severities: (string)[]; block_secrets: boolean; max_age_seconds: number; triage_exemptions: boolean; database_max_age_seconds: number; scope: string; evaluator_version: string };
+export type GateReason = { code: string; scanner: string | null; finding_id: string | null; observation_id: string | null };
+export type GateEvaluation = { id: string; run_id: string; snapshot_id: string; archive_sha256: string; policy: GatePolicy; evaluated_at: string; expires_at: string | null; status: "pending" | "pass" | "fail" | "error" | "expired"; evaluated_status: "pending" | "pass" | "fail" | "error" | "expired"; input_sha256: string; reasons: (GateReason)[]; inputs: {  } };
+export type RunGate = { latest: GateEvaluation | null; can_evaluate: boolean };

@@ -4,8 +4,8 @@
 [файлы](repository-map.md), [план MVP](mvp-plan.md).
 
 Текущее состояние: ZIP → Semgrep + Gitleaks + Syft → Grype → сохранённые
-находки/SBOM → UI; ручной triage с историей и аудитом реализован.
-Остаются policy/gate, GitLab exact SHA/enforcement, runner identity и финальная
+находки/SBOM → UI; ручной triage и ZIP baseline security gate реализованы.
+Остаются расширение policy, GitLab exact SHA/enforcement, runner identity и финальная
 интегрированная приёмка. Далее — хронологический журнал, старые ограничения
 описывают соответствующую ревизию, а не текущую реализацию.
 
@@ -97,3 +97,20 @@ SSE, retry UI). TS/Vite build, OpenAPI/generated DTO, Ruff и migration check
 прошли. Restart/replay в этом блоке заново не запускались; их SCA-проверки
 сохранены отдельно. Evidence triage: `.local/evidence/triage.json` и
 `triage-mobile.png`; причина E2E явно помечает тестовое решение.
+
+## ZIP gate — текущий блок
+
+Реализованы static-zip-v1, PolicyVersion/GateEvaluation, сохранённые inputs/hash,
+причины, TTL, authenticated API и GatePanel. Четыре required scanners, High/Critical
+и secrets; partial/error/missing/unknown не дают pass, triage не даёт exemption.
+ADR 0010. Это ZIP baseline, не GitLab exact-SHA/CI enforcement. До полного MVP
+остаются GitLab binding/enforcement, расширение policy (holds/waivers/authority),
+runner identity/revocation и финальная интегрированная приёмка.
+
+Проверки ZIP gate: 66 PostgreSQL integration, 40 unit, 6 frontend; OpenAPI,
+generated DTO, Ruff, migrations и TS/Vite build прошли. Два реальных four-scanner
+runs дали vulnerable→fail и clean→pass; 4 browser scenarios (gate, обе точки входа
+OIDC, RunPage) прошли. Скриншот gate-mobile.png проверен. Temporal recovery и полный
+набор scanner browser scenarios в этом блоке заново не запускались; предыдущие
+проверки сохранены как историческое evidence. Независимая приёмка новой ревизии
+ещё не выполнена.

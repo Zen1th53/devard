@@ -1,6 +1,6 @@
 # Бизнес-логика: процессы и код
 
-Текущая реализация включает четыре scanners и ручной triage; gate ещё не реализован.
+Текущая реализация включает четыре scanners и ручной triage и ZIP baseline gate.
 Пути в таблицах указаны относительно корня репозитория.
 
 ## ZIP → scan → сохранённая находка → UI
@@ -99,7 +99,7 @@ HTTP views преобразуют запросы/ответы; изменяющ�
 - `completed` означает завершение анализа, а не отсутствие уязвимостей или gate pass.
 - Fingerprint v1: project + rule + normalized path + normalized source context hash;
   строка не входит. Неоднозначные совпадения не объединяются автоматически.
-- Ручной triage сохраняет версии решений; нет auto-close отсутствующих findings и security gate.
+- Ручной triage сохраняет версии решений; нет auto-close отсутствующих findings ; ZIP gate оценивается отдельно.
 - Finalize повторяем только с тем же payload hash; expired/revoked callback не
   меняет результат. Heartbeat не продлевает hard deadline.
 - SSE передаёт статусы без source code; source-sensitive детали выдаются отдельно.
@@ -140,3 +140,34 @@ Security Analyst меняет решения; остальные роли не �
 branch lineage: отсутствие находки не закрывает её, повторное обнаружение не
 открывает автоматически. Статус resolved не доказывает исправление и не даёт gate
 pass. Accepted risk/исключения требуют отдельной будущей политики и approval.
+
+## ZIP security gate
+
+```mermaid
+flowchart TD
+  R[POST run_id / gate:evaluate] --> L[Lock run → project / повторная проверка прав]
+  L --> I[Снимок jobs / observations / triage / snapshot / policy]
+  I --> T{Run завершён?}
+  T -->|Нет| P[pending]
+  T -->|Да| TTL{Scan или DB устарели?}
+  TTL -->|Да| X[expired]
+  TTL -->|Нет| C{Все required scanners complete?}
+  C -->|Нет| E[error]
+  C -->|Да| F{High/Critical или secrets?}
+  F -->|Да| B[fail]
+  F -->|Нет| OK[pass]
+  P & X & E & B & OK --> S[GateEvaluation inputs/hash/reasons + AuditEvent]
+```
+
+| Ответственность | Код / проверка |
+|---|---|
+| Фиксированная policy, capture, pure verdict, expiry и API | `apps/api/core/gates.py`; `tests/integration/test_gates.py` |
+| Нормализованная severity observation | `core/execution.py: finalize`, `core/models.py: Observation` |
+| Policy/evaluation persistence | `core/models.py: PolicyVersion/GateEvaluation`, migration 0011 |
+| UI решения / причин / срока / JSON | `apps/web/src/GatePanel.tsx`; `tests/e2e/gates.spec.ts` |
+| Реальные vulnerable/clean ZIP runs | `tests/e2e/gate_runtime.py` |
+
+Gate использует observations только выбранного run. Нет автоматического exemption
+по ручному status/disposition. В первой версии отсутствует API изменения policy;
+Owner не может её ослабить. JSON решения не выдаёт source snippets или object keys.
+Подробные ограничения и следующая итерация: [ADR 0010](../adr/0010-zip-security-gate.md).

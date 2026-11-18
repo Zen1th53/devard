@@ -38,6 +38,9 @@ erDiagram
   SourceSnapshot ||--o{ Occurrence : owns
   Observation ||--o{ Evidence : owns
   ScanRun ||--o{ OutboxEvent : owns
+  ScanRun ||--o{ GateEvaluation : evaluations
+  PolicyVersion ||--o{ GateEvaluation : governs
+  User ||--o{ GateEvaluation : evaluates
   Project ||--o{ AuditEvent : owns
 ```
 
@@ -65,7 +68,7 @@ project и canonical payload hash: тот же payload возвращает пр
 другой — 409. Индексы project/status/severity, run/job, finding/occurrence.
 Большие отчёты в storage, не base64 в БД. Metadata переживают удаление blob.
 
-Связи соответствуют `apps/api/core/models.py`, migrations 0001–0010.
+Связи соответствуют `apps/api/core/models.py`, migrations 0001–0011.
 [Архитектура и развитие](architecture.md) · [Бизнес-логика](business-logic.md).
 
 SBOM сохраняет spec version, coverage/warnings, artifact и provenance; components
@@ -76,3 +79,7 @@ Finding хранит status, disposition (active/false_positive) и triage_revis
 TriageDecision хранит автора, причину, предыдущие/новые значения и revision;
 unique(finding, revision). Изменение и AuditEvent атомарны. API не предоставляет
 редактирование/удаление истории; это не криптографическая защита от администратора БД.
+
+Observation.severity фиксируется parser при finalize. Старые observations имеют
+unknown и требуют нового анализа для gate. PolicyVersion хранит JSON + SHA256;
+GateEvaluation — inputs/hash, actor/time, status/reasons и expires_at.

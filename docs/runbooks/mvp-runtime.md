@@ -214,3 +214,23 @@ limits or count timed-out runs as acceptance evidence to mask host suspension.
 localhost:5173 тоже работает, завершаясь на 127.0.0.1. После старой ошибки
 `OIDC login rejected` откройте UI заново и начните вход; callback URL с code/state
 повторно не используйте. Проверка: `tests/e2e/oidc-origin.spec.ts`.
+
+### ZIP security gate
+
+Откройте `/scan-runs/:id` → Security gate → «Вычислить gate». Developer и
+Security Analyst могут вычислять; Viewer читает готовое решение. В первой версии
+policy фиксирована (static-zip-v1), API редактирования отсутствует. Старые observations
+до migration 0011 не имеют immutable severity: unknown требует нового scan.
+
+Проверка настоящих scanners: `caffeinate -diu .venv/bin/python tests/e2e/gate_runtime.py`
+на этом macOS стенде (на Linux без caffeinate). Скрипт создаёт два demo-проекта,
+ZIP runs и evaluations, не устанавливает зависимости проекта и не меняет finding
+triage. Evidence — `.local/evidence/gate.json`. Затем с настроенными Node/Pnpm и
+PLAYWRIGHT_BROWSERS_PATH:
+`APPSEC_GATE_E2E=1 pnpm --filter @appsec/web exec playwright test gates.spec.ts`.
+
+JSON доступен через GET `/api/v1/gates/:id`; последние данные запуска —
+GET `/api/v1/scan-runs/:id/gate`. POST `/api/v1/gates/evaluate` принимает только
+`{"run_id":"…"}`, session + CSRF обязательны. Повторная оценка сохраняется отдельно
+и не продлевает срок старого анализа. Для CI пока нет enforcement/service token:
+не используйте этот baseline как подтверждение GitLab exact-SHA acceptance.

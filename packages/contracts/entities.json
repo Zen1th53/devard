@@ -53,5 +53,10 @@
   ],
   "TriageDecision": [
     "Finding"
+  ],
+  "PolicyVersion": [],
+  "GateEvaluation": [
+    "ScanRun",
+    "PolicyVersion"
   ]
 }

@@ -331,6 +331,7 @@ def finalize(attempt_id, payload):
                 else:
                     finding.save(update_fields=["last_seen"])
             observation = Observation.objects.create(
+                severity=item["severity"],
                 attempt=attempt,
                 artifact=artifact,
                 result_index=item["result_index"],

@@ -6,8 +6,9 @@ from rest_framework.exceptions import PermissionDenied
 
 from .models import Group, GroupMembership, Membership, OrganizationMembership, Project
 
-VIEWER = frozenset({"project:read", "findings:read", "run:read", "report:read"})
+VIEWER = frozenset({"project:read", "findings:read", "run:read", "report:read", "gate:read"})
 DEVELOPER = VIEWER | {
+    "gate:evaluate",
     "source:read",
     "artifact:raw:download",
     "scan:run:static",

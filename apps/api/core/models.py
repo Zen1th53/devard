@@ -236,6 +236,7 @@ class Finding(Entity):
 
 
 class Observation(Entity):
+    severity = models.CharField(max_length=20, default="unknown")
     attempt = models.ForeignKey(JobAttempt, on_delete=models.PROTECT)
     artifact = models.ForeignKey(Artifact, on_delete=models.PROTECT)
     result_index = models.PositiveIntegerField()
@@ -307,3 +308,21 @@ class TriageDecision(Entity):
         constraints = [
             models.UniqueConstraint(fields=["finding", "revision"], name="finding_triage_revision")
         ]
+
+
+class PolicyVersion(Entity):
+    version = models.CharField(max_length=80, unique=True)
+    sha256 = models.CharField(max_length=64)
+    document = models.JSONField()
+
+
+class GateEvaluation(Entity):
+    run = models.ForeignKey(ScanRun, on_delete=models.PROTECT, related_name="gate_evaluations")
+    policy = models.ForeignKey(PolicyVersion, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    evaluated_at = models.DateTimeField()
+    expires_at = models.DateTimeField(null=True)
+    status = models.CharField(max_length=20)
+    inputs = models.JSONField()
+    input_sha256 = models.CharField(max_length=64)
+    reasons = models.JSONField()

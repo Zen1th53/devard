@@ -1640,6 +1640,145 @@
           }
         }
       }
+    },
+    "/scan-runs/{id}/gate": {
+      "get": {
+        "operationId": "runGate",
+        "x-permission": "gate:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stored evaluation; current status accounts for expiry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunGate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          }
+        }
+      }
+    },
+    "/gates/evaluate": {
+      "post": {
+        "operationId": "evaluateGate",
+        "x-permission": "gate:evaluate",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Stored evaluation; current status accounts for expiry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GateEvaluation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "run_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "run_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/gates/{id}": {
+      "get": {
+        "operationId": "gateDetail",
+        "x-permission": "gate:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stored evaluation; current status accounts for expiry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GateEvaluation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2475,6 +2614,198 @@
         "required": [
           "results",
           "next_cursor"
+        ]
+      },
+      "GatePolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "required_scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocking_severities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "block_secrets": {
+            "type": "boolean"
+          },
+          "max_age_seconds": {
+            "type": "integer"
+          },
+          "triage_exemptions": {
+            "type": "boolean"
+          },
+          "database_max_age_seconds": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "evaluator_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "sha256",
+          "required_scanners",
+          "blocking_severities",
+          "block_secrets",
+          "max_age_seconds",
+          "triage_exemptions",
+          "database_max_age_seconds",
+          "scope",
+          "evaluator_version"
+        ]
+      },
+      "GateReason": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "scanner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finding_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "observation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "code",
+          "scanner",
+          "finding_id",
+          "observation_id"
+        ]
+      },
+      "GateEvaluation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "archive_sha256": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/GatePolicy"
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "pass",
+              "fail",
+              "error",
+              "expired"
+            ]
+          },
+          "evaluated_status": {
+            "enum": [
+              "pending",
+              "pass",
+              "fail",
+              "error",
+              "expired"
+            ]
+          },
+          "input_sha256": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GateReason"
+            }
+          },
+          "inputs": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "run_id",
+          "snapshot_id",
+          "archive_sha256",
+          "policy",
+          "evaluated_at",
+          "expires_at",
+          "status",
+          "evaluated_status",
+          "input_sha256",
+          "reasons",
+          "inputs"
+        ]
+      },
+      "RunGate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GateEvaluation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_evaluate": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "latest",
+          "can_evaluate"
         ]
       }
     }

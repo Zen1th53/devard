@@ -5,7 +5,7 @@ Job в этапе 0 следует attempt, queued до lease; succeeded озн�
 исполнение, а не отсутствие findings. Coverage: complete/partial/unsupported/error;
 clean только при complete и нуле observations. Unsupported не clean, run partial.
 Ошибки parser дают failed, валидные partial observations сохраняются как partial.
-Gate в текущей реализации не существует; completed не означает gate pass.
+ZIP gate вычисляется отдельно по static-zip-v1; completed не означает gate pass.
 
 Lease атомарно выбирает queued job (row lock/skip locked), создаёт attempt и
 увеличивает fencing token. Heartbeat не продлевает hard_deadline. У новых jobs budget=2: lost lease до
@@ -53,3 +53,11 @@ stateDiagram-v2
 Scanner finalize не меняет ручной triage. Ни resolved, ни false_positive сами по
 себе не являются разрешением будущего gate; accepted_risk пока не поддерживается.
 [ADR 0009](../adr/0009-finding-triage.md).
+
+## Gate
+
+pending → новая оценка после завершения → pass/fail/error; устаревшие результаты
+читаются как expired с сохранением evaluated_status. Срок отсчитывается от scan,
+не от повторной оценки. Policy требует все четыре complete scanners; ошибки и
+partial не пропускаются. API хранит каждую оценку отдельно. Это ZIP-only baseline,
+без CI enforcement/waivers/holds. [ADR 0010](../adr/0010-zip-security-gate.md).

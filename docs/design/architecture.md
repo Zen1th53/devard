@@ -1,6 +1,6 @@
 # Техническая архитектура и развитие
 
-Актуализировано 2026-11-17 по коду, включая четыре scanner jobs и ручной triage. Это карта текущей реализации,
+Актуализировано 2026-11-18 по коду, включая четыре scanner jobs, ручной triage и ZIP security gate. Это карта текущей реализации,
 а не подтверждение готовности всего MVP. Исходное ТЗ не изменяется.
 
 ## Реализованная система
@@ -12,7 +12,7 @@ flowchart LR
   WEB -->|SSE статусов; REST fallback| API
   API <-->|OIDC code + PKCE| IDP[Keycloak :8180]
   API --> AUTH[Authorization: additive project/group roles]
-  API --> SVC[Бизнес-сервисы: snapshots / runs / finalize / memberships / triage]
+  API --> SVC[Бизнес-сервисы: snapshots / runs / finalize / memberships / triage / gate]
   SVC --> DB[(PostgreSQL :5432)]
   SVC --> S3[(S3: SeaweedFS :8333)]
   REAP[Orchestrator: Temporal worker + outbox dispatcher] --> DB
@@ -52,8 +52,8 @@ Source-sensitive snippets и raw artifacts требуют отдельных п�
 
 ```mermaid
 flowchart TD
-  NOW[Готово: ZIP / четыре scanners / SBOM / triage / OIDC / RBAC / S3 / Temporal]
-  NOW --> P[1. Policy evaluator и воспроизводимое решение gate]
+  NOW[Готово: ZIP / четыре scanners / SBOM / triage / ZIP gate / OIDC / RBAC / S3 / Temporal]
+  NOW --> P[1. Расширение policy: holds / waivers / mandatory inheritance]
   P --> G[2. GitLab approved instance / exact SHA / secret_ref]
   G --> R[3. Runner identity / revocation]
   R --> E[4. GitLab CI enforcement + integrated E2E / independent review]
@@ -68,7 +68,7 @@ Temporal теперь разрешает переход preparing → queued ч�
 per-runner identity/revocation ещё остаются. Детали: [ADR 0004](../adr/0004-temporal-orchestration.md).
 Миграция multi-job/attempt и агрегация coverage выполнены (ADR 0006).
 Configured live plan: Semgrep + Gitleaks + Syft → Grype (ADR 0007/0008).
-Ручной triage реализован (ADR 0009). Следующие блоки — policy/gate и GitLab. Gate нельзя считать pass при missing/error/partial обязательном scanner.
+Ручной triage реализован (ADR 0009). ZIP baseline gate реализован (ADR 0010); следующий этап — GitLab binding и расширение policy. Gate нельзя считать pass при missing/error/partial обязательном scanner.
 ZIP не получает фиктивный Git SHA. GitLab-приёмка зависит от реального instance,
 его version/edition и тестового проекта; эти параметры пока не предоставлены.
 
