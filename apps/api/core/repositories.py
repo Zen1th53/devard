@@ -21,6 +21,25 @@ class ConnectionInput(StrictInput):
     secret_ref = serializers.CharField(max_length=100)
 
 
+class CredentialInput(StrictInput):
+    instance_url = serializers.CharField(max_length=500)
+    remote_project_id = serializers.IntegerField(min_value=1)
+    token = serializers.CharField(
+        min_length=8, max_length=4096, write_only=True, trim_whitespace=False
+    )
+    allowed_refs = serializers.ListField(
+        child=serializers.CharField(min_length=1, max_length=200), min_length=1, max_length=20
+    )
+    approve_instance = serializers.BooleanField(default=False)
+
+    def validate_token(self, value):
+        if any(c.isspace() or c == "\x00" for c in value):
+            raise serializers.ValidationError(
+                "Токен содержит недопустимые пробелы или управляющие символы."
+            )
+        return value
+
+
 class ImportInput(StrictInput):
     ref = serializers.CharField(max_length=200)
     expected_sha = serializers.RegexField(r"^[a-f0-9]{40}$", required=False)
@@ -58,6 +77,8 @@ def connection_metadata(c):
 
 
 def settings_metadata(actor, p):
+    from .gitlab_credentials import approved_origins, can_approve
+
     manage = has_permission(actor, p, "repository:edit") and has_permission(
         actor, p, "credential:write"
     )
@@ -66,10 +87,16 @@ def settings_metadata(actor, p):
         choices = public_bindings(p.id) if manage else []
     except FetchError:
         choices = []
+    try:
+        origins = approved_origins(p) if manage else []
+    except FetchError:
+        origins = []
     return {
         "connection": connection_metadata(c) if c else None,
         "bindings": choices,
         "can_manage": manage,
+        "can_approve_instance": manage and can_approve(actor, p),
+        "approved_instances": origins,
     }
 
 
@@ -133,6 +160,23 @@ class Repository(APIView):
             AuditEvent.objects.create(
                 project=p, actor=request.user, action="repository.connected", resource_id=c.id
             )
+        return Response(settings_metadata(request.user, p))
+
+
+class Credentials(APIView):
+    def post(self, request, id):
+        from .gitlab_credentials import provision
+
+        p = authorize(request.user, id, "repository:edit")
+        authorize(request.user, id, "credential:write")
+        payload = CredentialInput(data=request.data)
+        payload.is_valid(raise_exception=True)
+        try:
+            provision(request.user, p, **payload.validated_data)
+        except FetchError:
+            raise serializers.ValidationError(
+                "Настройки GitLab недоступны. Обратитесь к администратору сервера."
+            ) from None
         return Response(settings_metadata(request.user, p))
 
 

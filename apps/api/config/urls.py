@@ -15,6 +15,7 @@ from core import (
 from django.urls import path
 
 urlpatterns = [
+    path("api/v1/projects/<uuid:id>/repository/credentials", repositories.Credentials.as_view()),
     path("api/v1/projects/<uuid:id>/repository", repositories.Repository.as_view()),
     path("api/v1/projects/<uuid:id>/source-imports", repositories.Imports.as_view()),
     path("api/v1/source-imports/<uuid:id>/cancel", repositories.CancelImport.as_view()),

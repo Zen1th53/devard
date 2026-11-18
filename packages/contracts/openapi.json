@@ -2333,6 +2333,96 @@
           }
         }
       }
+    },
+    "/projects/{id}/repository/credentials": {
+      "post": {
+        "operationId": "provisionRepositoryCredential",
+        "x-permission": "repository:edit + credential:write; org owner for new origin",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "instance_url",
+                  "remote_project_id",
+                  "token",
+                  "allowed_refs"
+                ],
+                "properties": {
+                  "instance_url": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "remote_project_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "token": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 4096,
+                    "writeOnly": true
+                  },
+                  "allowed_refs": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "approve_instance": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified connection; token never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositorySettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or connection verification failed"
+          },
+          "403": {
+            "description": "Role, instance approval or CSRF denied"
+          },
+          "404": {
+            "description": "Project not accessible"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3922,12 +4012,24 @@
           },
           "can_manage": {
             "type": "boolean"
+          },
+          "can_approve_instance": {
+            "type": "boolean"
+          },
+          "approved_instances": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
           }
         },
         "required": [
           "connection",
           "bindings",
-          "can_manage"
+          "can_manage",
+          "can_approve_instance",
+          "approved_instances"
         ]
       },
       "SourceImport": {

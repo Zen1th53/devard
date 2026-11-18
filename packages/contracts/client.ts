@@ -29,5 +29,5 @@ export type Portfolio = { results: (PortfolioProject)[]; total: number; next_pag
 export type SourceOrigin = { kind: "zip" } | { kind: "gitlab"; instance_url: string; remote_project_id: number; repository_path: string; ref: string; commit_sha: string; tree_sha: string; web_url: string };
 export type RepositoryBinding = { secret_ref: string; instance_id: string; instance_url: string; remote_project_id: number; allowed_refs: (string)[] };
 export type RepositoryConnection = { id: string; revision: number; instance_url: string; remote_project_id: number; repository_path: string; web_url: string; default_branch: string; allowed_refs: (string)[]; verified_at: string; ready: boolean; languages: (string)[] };
-export type RepositorySettings = { connection: RepositoryConnection | null; bindings: (RepositoryBinding)[]; can_manage: boolean };
+export type RepositorySettings = { connection: RepositoryConnection | null; bindings: (RepositoryBinding)[]; can_manage: boolean; can_approve_instance: boolean; approved_instances: (string)[] };
 export type SourceImport = { id: string; project_id: string; ref: string; status: "queued" | "resolving" | "fetching" | "processing" | "completed" | "failed" | "cancelled"; commit_sha: string | null; diagnostic_code: string; run_id: string | null; created_at: string; finished_at: string | null };
