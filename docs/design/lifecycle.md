@@ -69,3 +69,13 @@ queued → resolving → fetching → processing → completed, либо failed/
 означает созданный snapshot + scan run, не завершение scanners и не gate pass.
 Cancel/connection revision/actor permissions проверяются до финального commit.
 [ADR 0013](../adr/0013-gitlab-source-import.md).
+
+## CI checks
+
+Token: usable until expiry/revoke, issuer permission/account loss or connection
+revision change; it never authenticates human/runner endpoints. CICheck pins context
+and policy at creation and points to one SourceImport/run. Import statuses remain
+queued → resolving → fetching → processing → completed, failed/cancelled terminal.
+GET CI status is pending until import/run terminates; then save one gate, return
+pass/fail/error/expired. Import failure is error. Repeated polls cannot select a new
+run or extend gate TTL; revoked identity or unavailable GitLab returns denial/error.

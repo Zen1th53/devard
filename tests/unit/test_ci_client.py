@@ -1,0 +1,122 @@
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+spec = importlib.util.spec_from_file_location(
+    "appsec_gate", Path("integrations/gitlab/appsec_gate.py")
+)
+ci = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ci)
+
+
+def env():
+    return dict(
+        CI_PIPELINE_SOURCE="push",
+        CI_COMMIT_REF_PROTECTED="true",
+        CI_SERVER_URL="https://gitlab.example.invalid",
+        CI_PROJECT_ID="7",
+        CI_PIPELINE_ID="101",
+        CI_COMMIT_REF_NAME="main",
+        CI_COMMIT_SHA="a" * 40,
+        APPSEC_API_URL="https://appsec.example.invalid",
+        APPSEC_CI_TOKEN="asoc_ci_" + "a" * 43,
+        APPSEC_CI_TIMEOUT="5",
+    )
+
+
+def result(status="pending"):
+    return dict(
+        id="11111111-1111-4111-8111-111111111111",
+        project_id="22222222-2222-4222-8222-222222222222",
+        context=ci.context_from_env(env()),
+        policy_sha256="b" * 64,
+        status=status,
+        run_id="r",
+        gate_id="g",
+        expires_at="2099-01-01T00:00:00Z",
+    )
+
+
+@pytest.mark.parametrize("status,code", [("pass", 0), ("fail", 1), ("error", 1), ("expired", 1)])
+def test_client_exits_success_only_for_pass(tmp_path, monkeypatch, status, code):
+    monkeypatch.chdir(tmp_path)
+    responses = iter([result(), result(status)])
+    monkeypatch.setattr(ci, "request", lambda *a, **kw: next(responses))
+    assert ci.run(env()) == code
+    assert (tmp_path / "appsec-gate.json").exists()
+    assert env()["APPSEC_CI_TOKEN"] not in (tmp_path / "appsec-gate.json").read_text()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"CI_PIPELINE_SOURCE": "merge_request_event"},
+        {"CI_COMMIT_TAG": "v1"},
+        {"CI_COMMIT_REF_PROTECTED": "false"},
+        {"CI_COMMIT_SHA": "bad"},
+    ],
+)
+def test_unsupported_context_never_calls_api(monkeypatch, changes):
+    def fail(*a, **kw):
+        pytest.fail("network called")
+
+    monkeypatch.setattr(ci, "request", fail)
+    with pytest.raises(ci.Failure):
+        ci.run({**env(), **changes})
+
+
+def test_wrong_sha_policy_and_check_id_fail_closed():
+    expected = ci.context_from_env(env())
+    changed = result("pass")
+    changed["context"] = {**expected, "commit_sha": "c" * 40}
+    with pytest.raises(ci.Failure):
+        ci.validate(changed, expected)
+    with pytest.raises(ci.Failure):
+        ci.validate(result("pass"), expected, policy_hash="d" * 64)
+    with pytest.raises(ci.Failure):
+        ci.validate(result("pass"), expected, check_id="wrong")
+    incomplete = result("pass")
+    incomplete["gate_id"] = None
+    with pytest.raises(ci.Failure):
+        ci.validate(incomplete, expected)
+
+
+def test_timeout_and_http_errors_never_succeed(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    ticks = iter([0, 6])
+    monkeypatch.setattr(ci.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(ci, "request", lambda *a, **kw: result())
+    with pytest.raises(ci.Failure, match="timeout"):
+        ci.run(env())
+    assert not (tmp_path / "appsec-gate.json").exists()
+
+    def rejected(*a, **kw):
+        raise ci.Failure("HTTP 401")
+
+    monkeypatch.setattr(ci.time, "monotonic", lambda: 0)
+    monkeypatch.setattr(ci, "request", rejected)
+    with pytest.raises(ci.Failure):
+        ci.run(env())
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://public.example",
+        "https://user:pass@host",
+        "https://host/path",
+        "https://host?token=x",
+    ],
+)
+def test_origins_and_redirects_cannot_leak_tokens(url):
+    with pytest.raises(ci.Failure):
+        ci.origin(url)
+    assert ci.NoRedirect().redirect_request(None, None, None, None, None, None) is None
+
+
+def test_expired_pass_is_rejected_locally():
+    stale = result("pass")
+    stale["expires_at"] = "2000-01-01T00:00:00Z"
+    with pytest.raises(ci.Failure, match="Expired"):
+        ci.validate(stale, ci.context_from_env(env()))

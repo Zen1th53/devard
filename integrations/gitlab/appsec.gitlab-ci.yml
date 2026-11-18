@@ -1,0 +1,18 @@
+# Copy the reviewed client into your repository at integrations/gitlab/appsec_gate.py.
+# Requires a trusted runner providing Python 3; no unpinned runtime image is selected here.
+# Add this job to a stage before deployment. Define APPSEC_API_URL and masked/protected
+# APPSEC_CI_TOKEN in GitLab Variables. This initial slice covers protected branch push only.
+appsec_gate:
+  stage: test
+  timeout: 25 minutes
+  allow_failure: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG == null'
+    - when: never
+  script:
+    - python3 integrations/gitlab/appsec_gate.py
+  artifacts:
+    when: always
+    paths:
+      - appsec-gate.json
+    expire_in: 7 days

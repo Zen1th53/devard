@@ -287,3 +287,37 @@ Opt-in протокольный стенд с настоящим Git/скане�
 настройки в finally и не заменяет уже настроенный GitLab. Evidence содержит
 real_gitlab_server:false. Для настоящей приёмки нужны instance URL/version/edition
 и тестовый репозиторий, затем отдельно GitLab CI enforcement checks.
+
+## GitLab CI: first protected-branch push integration
+
+1. In Scanning → GitLab, verify the repository connection. The GitLab credential
+   needs read_api and read_repository; it remains separate from the AppSec CI token.
+2. In “GitLab Security Gate”, issue a named CI token (24h default, max 168h). Copy its
+   one-time value into GitLab Variables as **APPSEC_CI_TOKEN**, masked and protected.
+   Define **APPSEC_API_URL** as the HTTPS origin of the API reachable by the runner.
+3. Download the client and open the YAML example in the same UI. Copy
+   `integrations/gitlab/appsec_gate.py` and the reviewed job in
+   `integrations/gitlab/appsec.gitlab-ci.yml` into the repository. Use a trusted runner
+   with Python 3, place the job before deployment, and preserve allow_failure:false.
+4. Run a push pipeline on a protected, connection-approved branch. API credentials
+   verify pipeline/ref/SHA/tag/source and branch protection. The pipeline may have an
+   older SHA than today's branch HEAD; the verified pipeline commit is scanned.
+5. Exit 0 means a fresh pass; exit 1 means fail/error/expired; exit 2 means request,
+   context or polling failure. `appsec-gate.json` is a safe metadata artifact. Default
+   poll budget 1200s, configurable APPSEC_CI_TIMEOUT 1..1800; job timeout 25 minutes.
+6. Revoke the token in the same UI to disable it immediately. Rotate by issuing a
+   new token, replacing GitLab variable, then revoking the previous token. A changed
+   repository connection/revision also requires a new token. Expiry, issuer loss of
+   permissions or disabled account fails closed.
+
+Checks are idempotent per token/pipeline. A failed import/check is terminal; create
+a new pipeline for a fresh check. Retrying the same job/context returns the saved
+check and cannot refresh gate TTL.
+
+This first template intentionally covers protected **push** only. MR, tags, forks,
+OIDC workload attestation and mandatory merge/release enforcement are not accepted.
+Do not treat the existence of this job as proof that developers cannot remove it;
+review the actual GitLab edition and pipeline/merge/deploy protections. Tokens are
+service credentials, not proof of which job is calling the API. No tokens in logs,
+artifacts, command arguments, project source or chat. APPSEC_CI_LOCAL_HTTP is only
+for the explicit loopback protocol fixture, never a production HTTP workaround.

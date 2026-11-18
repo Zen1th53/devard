@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix="appsec-gitlab-fixture-") as tmp:
             ],
             env=env,
             check=True,
-            timeout=330,
+            timeout=650,
         )
     finally:
         write_config(changes, remove=True)

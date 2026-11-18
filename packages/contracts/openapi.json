@@ -2423,6 +2423,293 @@
           }
         }
       }
+    },
+    "/projects/{id}/ci-tokens": {
+      "get": {
+        "operationId": "ciSettings",
+        "x-permission": "credential:write",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CISettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported or mismatched context"
+          },
+          "401": {
+            "description": "Invalid or expired CI token"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Context conflict"
+          },
+          "503": {
+            "description": "GitLab unavailable; fail closed"
+          }
+        }
+      },
+      "post": {
+        "operationId": "ciTokenIssue",
+        "x-permission": "credential:write",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Unsupported or mismatched context"
+          },
+          "401": {
+            "description": "Invalid or expired CI token"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Context conflict"
+          },
+          "503": {
+            "description": "GitLab unavailable; fail closed"
+          },
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CITokenIssued"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CITokenInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/ci-tokens/{token_id}/revoke": {
+      "post": {
+        "operationId": "ciTokenRevoke",
+        "x-permission": "credential:write",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CIToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported or mismatched context"
+          },
+          "401": {
+            "description": "Invalid or expired CI token"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Context conflict"
+          },
+          "503": {
+            "description": "GitLab unavailable; fail closed"
+          }
+        }
+      }
+    },
+    "/ci/checks": {
+      "post": {
+        "operationId": "ciCheckCreate",
+        "x-permission": "ci:check",
+        "security": [
+          {
+            "ciBearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CICheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported or mismatched context"
+          },
+          "401": {
+            "description": "Invalid or expired CI token"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Context conflict"
+          },
+          "503": {
+            "description": "GitLab unavailable; fail closed"
+          },
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CICheck"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CIContext"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ci/checks/{id}": {
+      "get": {
+        "operationId": "ciCheckPoll",
+        "x-permission": "ci:check",
+        "security": [
+          {
+            "ciBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CICheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported or mismatched context"
+          },
+          "401": {
+            "description": "Invalid or expired CI token"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Context conflict"
+          },
+          "503": {
+            "description": "GitLab unavailable; fail closed"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2435,6 +2722,11 @@
       "runnerToken": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "ciBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Project/connection-bound expiring service token; only CI endpoints."
       }
     },
     "schemas": {
@@ -4097,6 +4389,217 @@
           "created_at",
           "finished_at"
         ]
+      },
+      "CIContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "instance_url",
+          "remote_project_id",
+          "pipeline_id",
+          "ref",
+          "commit_sha",
+          "source"
+        ],
+        "properties": {
+          "instance_url": {
+            "type": "string"
+          },
+          "remote_project_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pipeline_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ref": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "push"
+            ]
+          }
+        }
+      },
+      "CIToken": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "expires_at",
+          "revoked_at",
+          "usable",
+          "connection_revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "usable": {
+            "type": "boolean"
+          },
+          "connection_revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "CISettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "can_manage",
+          "ready",
+          "tokens"
+        ],
+        "properties": {
+          "can_manage": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CIToken"
+            }
+          }
+        }
+      },
+      "CITokenIssued": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "token",
+          "metadata"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/CIToken"
+          }
+        }
+      },
+      "CITokenInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "expires_in_hours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 168,
+            "default": 24
+          }
+        }
+      },
+      "CICheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "project_id",
+          "context",
+          "policy_sha256",
+          "status",
+          "diagnostic_code",
+          "source_import_id",
+          "run_id",
+          "gate_id",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "context": {
+            "$ref": "#/components/schemas/CIContext"
+          },
+          "policy_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "pass",
+              "fail",
+              "error",
+              "expired"
+            ]
+          },
+          "diagnostic_code": {
+            "type": "string"
+          },
+          "source_import_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "run_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "gate_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
       }
     }
   }

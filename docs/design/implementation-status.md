@@ -176,3 +176,24 @@ API и очищается в форме. ADR 0014. Реальный GitLab/CI ac
 4 browser regressions и отдельный полный GitLab-protocol-fixture сценарий с пустой
 конфигурацией → добавлением через UI → real Git/scanners → gate прошли. TS/Vite,
 OpenAPI/DTO, Ruff и migration check прошли; дополнительных migrations не нужно.
+
+## CI protected-push slice — текущая итерация
+
+Реализованы session/CSRF выдача одноразового CI service token, SHA256-only хранение,
+24h default / 7d max, expiry/revoke, project/connection revision и issuer-rights
+binding. Dedicated bearer допускается только /ci/checks. Сервер проверяет GitLab
+pipeline/project/ref/SHA/source=push/tag=false и protected branch. CI import получает
+pipeline SHA даже после изменения HEAD. PolicyVersion фиксируется при создании
+CICheck; его единственный gate хранит CI context и не продлевается повторным poll.
+UX: Scanning → GitLab → GitLab Security Gate; выдача, скрытие, срок/статус и отзыв.
+Python stdlib client + YAML example добавлены в integrations/gitlab/. ADR 0015.
+
+Проверено: 108 PostgreSQL integration, 59 unit, 6 frontend tests, TS/Vite build,
+OpenAPI/generated DTO, Ruff и migration check. Полный protocol-fixture browser
+прогон прошёл: подключение из пустых настроек → token UI → Python CI client →
+real Git/S3/four scanners → fail с exact pipeline/SHA и exit 1 → revoke → 401.
+Дополнительно 5 browser checks прошли: CI download/template/mobile/viewer,
+workspace, оба OIDC origins и private-file deny. Это сервисный bearer fallback, не OIDC
+attestation job identity. Реальный GitLab/version/edition, MR/tag/fork context,
+обязательность merge/release, webhooks/statuses, runner identity/revoke, hold и
+независимая интегральная приёмка остаются.

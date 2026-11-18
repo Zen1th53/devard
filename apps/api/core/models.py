@@ -368,3 +368,28 @@ class SourceImport(Entity):
                 fields=["project", "idempotency_key"], name="import_idempotency"
             )
         ]
+
+
+class CIToken(Entity):
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    connection = models.ForeignKey(RepositoryConnection, on_delete=models.PROTECT)
+    connection_revision = models.PositiveIntegerField()
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    name = models.CharField(max_length=100)
+    token_sha256 = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True)
+
+
+class CICheck(Entity):
+    token = models.ForeignKey(CIToken, on_delete=models.PROTECT)
+    source_import = models.OneToOneField(SourceImport, on_delete=models.PROTECT)
+    pipeline_id = models.PositiveBigIntegerField()
+    context = models.JSONField()
+    policy = models.ForeignKey(PolicyVersion, on_delete=models.PROTECT)
+    gate = models.OneToOneField(GateEvaluation, null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["token", "pipeline_id"], name="ci_pipeline_identity")
+        ]

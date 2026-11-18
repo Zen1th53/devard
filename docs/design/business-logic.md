@@ -265,3 +265,12 @@ identity сохраняются отдельно. CI pipeline/MR binding и enfo
 Owner approval, remote verification, private credential save + connection/audit.
 GET RepositorySettings отдаёт только metadata/capabilities, не token. Неверные
 credentials не заменяют старые. [ADR 0014](../adr/0014-gitlab-credential-ui.md).
+
+## CI protected-push flow (ADR 0015)
+
+Maintainer/Owner issues project/connection-bound expiring service token → trusted
+GitLab push job posts exact context → server verifies pipeline + protected branch →
+pins policy and queues exact-SHA import → four scanners → saved CI-context gate →
+client exits zero only for fresh pass. Token revoke/expiry or issuer/connection
+changes deny access. Human APIs do not accept this bearer token. MR/tag/fork, OIDC
+workload exchange and mandatory merge/release protection remain pending real GitLab.

@@ -14,6 +14,7 @@ import django  # noqa: E402
 
 django.setup()
 from core.authorization import authorize  # noqa: E402
+from core.ci import validate_import  # noqa: E402
 from core.gitlab import FetchError, allowed_ref, project, resolve  # noqa: E402
 from core.models import AuditEvent, Project, SourceImport  # noqa: E402
 from core.repositories import verified_binding  # noqa: E402
@@ -62,7 +63,8 @@ def process_one():
         remote = project(b)
         if remote["repository_path"] != row.connection.repository_path:
             raise FetchError("connection_changed")
-        sha = resolve(b, row.ref)
+        ci_sha = validate_import(row)
+        sha = ci_sha or resolve(b, row.ref)
         if row.expected_sha and row.expected_sha != sha:
             raise FetchError("ref_moved")
         check(row.id)
@@ -84,6 +86,8 @@ def process_one():
                     row.ref, fresh["allowed_refs"]
                 ):
                     raise FetchError("connection_changed")
+                if ci_sha and validate_import(locked) != ci_sha:
+                    raise FetchError("ci_context_mismatch")
                 row.created_by.refresh_from_db()
                 authorize(row.created_by, row.project_id, "scan:run:static")
                 with path.open("rb") as source:

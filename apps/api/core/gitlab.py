@@ -201,3 +201,39 @@ def resolve(b, ref):
         return sha
     except (KeyError, TypeError, ValueError):
         raise FetchError("remote_metadata_invalid") from None
+
+
+def verify_pipeline(b, context):
+    """Server-confirmed protected branch push; branch HEAD may already have advanced."""
+    if (
+        context.get("instance_url") != b["url"]
+        or context.get("remote_project_id") != b["project_id"]
+        or context.get("source") != "push"
+        or type(context.get("pipeline_id")) is not int
+        or context["pipeline_id"] < 1
+        or not isinstance(context.get("commit_sha"), str)
+        or not SHA.fullmatch(context["commit_sha"])
+        or not allowed_ref(context.get("ref"), b["allowed_refs"])
+    ):
+        raise FetchError("ci_context_mismatch")
+    pipeline = get(b, "/pipelines/" + str(context["pipeline_id"]))
+    branch = get(b, "/repository/branches/" + quote(context["ref"], safe=""))
+    if (
+        not isinstance(pipeline, dict)
+        or not isinstance(branch, dict)
+        or any(
+            pipeline.get(key) != value
+            for key, value in {
+                "id": context["pipeline_id"],
+                "project_id": b["project_id"],
+                "sha": context["commit_sha"],
+                "ref": context["ref"],
+                "source": "push",
+            }.items()
+        )
+        or pipeline.get("tag") is not False
+        or branch.get("name") != context["ref"]
+        or branch.get("protected") is not True
+    ):
+        raise FetchError("ci_context_mismatch")
+    return context["commit_sha"]

@@ -216,3 +216,24 @@ API и очищается в форме. ADR 0014. Реальный GitLab/CI ac
 4 browser regressions и отдельный полный GitLab-protocol-fixture сценарий с пустой
 конфигурацией → добавлением через UI → real Git/scanners → gate прошли. TS/Vite,
 OpenAPI/DTO, Ruff и migration check прошли; дополнительных migrations не нужно.
+
+## CI protected-push slice — актуальное продолжение
+
+CI service token, server-verified pipeline/project/ref/SHA, pinned policy и Python
+client/YAML реализованы (ADR 0015). UX токенов находится в Scanning → GitLab.
+Покрытие пока protected branch push: MR/tag/fork не принимаются. Сервисный токен
+не удостоверяет исполняемый job как OIDC workload identity; обязательность задания
+и защита merge/release нуждаются в реальной GitLab приёмке.
+
+Дальше по Static MVP:
+- Подключённый реальный GitLab: version/edition, два commit-сценария, pipeline и
+  фактические protected branch/merge/release controls.
+- GitLab OIDC identity exchange, MR/merged-result/fork semantics, обязательность
+  gate и предотвращение CI job/variable bypass на целевой редакции GitLab.
+- Отдельные runner identities, rotation/revocation и запрет callbacks от отозванного
+  runner; общий bootstrap token пока остаётся техническим ограничением.
+- Policy pinning для всех запусков (в CI уже есть), manual hold/approval semantics.
+- Финальный integrated E2E/recovery и независимая приёмка актуальной ревизии.
+
+DAST, SonarScanner/Trivy/CodeQL, Jira/GitLab tickets, custom rulesets и отдельные
+scan exclusions остаются дальнейшим расширением после Static MVP.

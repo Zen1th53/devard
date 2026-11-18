@@ -1,4 +1,5 @@
 from core import (
+    ci,
     dashboard,
     events,
     gates,
@@ -15,6 +16,10 @@ from core import (
 from django.urls import path
 
 urlpatterns = [
+    path("api/v1/projects/<uuid:id>/ci-tokens", ci.Tokens.as_view()),
+    path("api/v1/projects/<uuid:id>/ci-tokens/<uuid:token_id>/revoke", ci.Revoke.as_view()),
+    path("api/v1/ci/checks", ci.Checks.as_view()),
+    path("api/v1/ci/checks/<uuid:id>", ci.Check.as_view()),
     path("api/v1/projects/<uuid:id>/repository/credentials", repositories.Credentials.as_view()),
     path("api/v1/projects/<uuid:id>/repository", repositories.Repository.as_view()),
     path("api/v1/projects/<uuid:id>/source-imports", repositories.Imports.as_view()),

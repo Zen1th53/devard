@@ -66,5 +66,15 @@
     "RepositoryConnection",
     "Project",
     "ScanRun"
+  ],
+  "CIToken": [
+    "Project",
+    "RepositoryConnection"
+  ],
+  "CICheck": [
+    "CIToken",
+    "SourceImport",
+    "PolicyVersion",
+    "GateEvaluation"
   ]
 }

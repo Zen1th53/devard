@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .authorization import accessible_projects, authorize, has_permission
-from .models import AuditEvent, GateEvaluation, Occurrence, PolicyVersion, Project, ScanRun
+from .models import AuditEvent, CICheck, GateEvaluation, Occurrence, PolicyVersion, Project, ScanRun
 from .project_views import StrictInput
 
 BASELINE = {
@@ -29,6 +29,11 @@ BASELINE = {
     "evaluator_version": "zip-gate-v1",
 }
 GITLAB_POLICY = {**BASELINE, "version": "static-gitlab-v1", "evaluator_version": "gitlab-gate-v1"}
+GITLAB_CI_POLICY = {
+    **GITLAB_POLICY,
+    "version": "static-gitlab-ci-v1",
+    "evaluator_version": "gitlab-ci-gate-v1",
+}
 TERMINAL = {"completed", "partial", "failed", "cancelled", "timed_out"}
 SEVERITIES = {"info", "low", "medium", "high", "critical"}
 
@@ -46,7 +51,7 @@ def reason(code, scanner=None, finding_id=None, observation_id=None):
 def verdict(inputs, policy):
     """Only captured JSON inputs; evaluation time is an explicit input."""
     reasons, blockers = [], []
-    if policy["version"] == "static-gitlab-v1":
+    if policy["version"] in {"static-gitlab-v1", "static-gitlab-ci-v1"}:
         source = inputs.get("source", {})
         if (
             source.get("kind") != "gitlab"
@@ -63,6 +68,19 @@ def verdict(inputs, policy):
             )
         ):
             reasons.append(reason("source_identity_missing"))
+    if policy["version"] == "static-gitlab-ci-v1":
+        context = inputs.get("ci_context", {})
+        source = inputs.get("source", {})
+        if (
+            any(
+                context.get(key) != source.get(key)
+                for key in ("instance_url", "remote_project_id", "ref", "commit_sha")
+            )
+            or context.get("source") != "push"
+            or type(context.get("pipeline_id")) is not int
+            or context.get("pipeline_id", 0) < 1
+        ):
+            reasons.append(reason("ci_context_mismatch"))
     now = parse_datetime(inputs["evaluated_at"])
     expires = None
     finished = parse_datetime(inputs["finished_at"]) if inputs["finished_at"] else None
@@ -162,6 +180,15 @@ def capture(run, evaluated_at):
     }
 
 
+def pinned_policy(document):
+    policy, _ = PolicyVersion.objects.get_or_create(
+        version=document["version"], defaults={"document": document, "sha256": digest(document)}
+    )
+    if policy.sha256 != digest(document) or policy.document != document:
+        raise serializers.ValidationError("Stored baseline policy does not match its version")
+    return policy
+
+
 @transaction.atomic
 def evaluate(actor, run_id):
     run = ScanRun.objects.filter(id=run_id, project__in=accessible_projects(actor)).first()
@@ -173,13 +200,14 @@ def evaluate(actor, run_id):
     Project.objects.select_for_update().get(id=run.project_id)
     authorize(actor, run.project_id, "gate:evaluate")
     document = GITLAB_POLICY if run.snapshot.origin.get("kind") == "gitlab" else BASELINE
-    policy, _ = PolicyVersion.objects.get_or_create(
-        version=document["version"], defaults={"document": document, "sha256": digest(document)}
-    )
-    if policy.sha256 != digest(document) or policy.document != document:
-        raise serializers.ValidationError("Stored baseline policy does not match its version")
+    check = CICheck.objects.select_related("policy").filter(source_import__run=run).first()
+    policy = check.policy if check else pinned_policy(document)
+    if policy.sha256 != digest(policy.document):
+        raise serializers.ValidationError("Stored policy digest does not match")
     now = timezone.now()
     inputs = capture(run, now)
+    if check:
+        inputs["ci_context"] = check.context
     status, reasons, expires = verdict(inputs, policy.document)
     result = GateEvaluation.objects.create(
         run=run,

@@ -71,7 +71,7 @@ project и canonical payload hash: тот же payload возвращает пр
 другой — 409. Индексы project/status/severity, run/job, finding/occurrence.
 Большие отчёты в storage, не base64 в БД. Metadata переживают удаление blob.
 
-Связи соответствуют `apps/api/core/models.py`, migrations 0001–0014.
+Связи соответствуют `apps/api/core/models.py`, migrations 0001–0015.
 [Архитектура и развитие](architecture.md) · [Бизнес-логика](business-logic.md).
 
 SBOM сохраняет spec version, coverage/warnings, artifact и provenance; components
@@ -93,3 +93,9 @@ Project.technology_stack и team_name — объявленные метадан�
 SourceSnapshot.origin: ZIP либо frozen GitLab instance/project/ref/commit/tree identity.
 RepositoryConnection хранит secret_ref и revision, не token; SourceImport — actor,
 ref/expected SHA, captured revision, idempotency, deadline/status/diagnostic и run.
+
+Migration 0015 adds CIToken (project/connection/revision, issuer, name, SHA256 only,
+expiry/revocation) and CICheck (token, unique token/pipeline, captured context,
+SourceImport, pinned PolicyVersion, saved GateEvaluation). No bearer plaintext is
+stored. CI gate inputs include exact instance/project/ref/SHA/pipeline/source;
+interactive ZIP/GitLab imports keep their existing source identity semantics.

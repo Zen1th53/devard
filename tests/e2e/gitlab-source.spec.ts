@@ -1,11 +1,14 @@
 import {test,expect} from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import {spawnSync} from 'node:child_process';
 import {login} from './auth';
 const root=path.resolve(process.cwd(),'../..');
 test('GitLab protocol fixture: connect, rejected expected SHA, real fetch/scanners and exact-SHA gate',async({page})=>{
  test.skip(process.env.APPSEC_GITLAB_FIXTURE_E2E!=='1','Requires gitlab_fixture_runtime.py; not real GitLab acceptance');
- test.setTimeout(300000);
+ test.setTimeout(600000);
+ page.setDefaultTimeout(20000);
  const c=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
  const e=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/gitlab-fixture.json'),'utf8'));
  await login(page,'owner',c.APPSEC_DEMO_PASSWORD);
@@ -24,6 +27,13 @@ test('GitLab protocol fixture: connect, rejected expected SHA, real fetch/scanne
  await expect(page.getByText('Подключён',{exact:true})).toBeVisible();
  const settings=await (await page.request.get(`/api/v1/projects/${e.project_id}/repository`)).json();
  expect(JSON.stringify(settings)).not.toContain(process.env.APPSEC_TEST_GITLAB_TOKEN!);
+ await page.getByRole('button',{name:'Создать CI-токен',exact:true}).click();
+ await expect(page.getByLabel('Новый CI-токен',{exact:true})).toBeVisible();
+ const ciToken=await page.getByLabel('Новый CI-токен',{exact:true}).inputValue();
+ expect(ciToken).toMatch(/^asoc_ci_/);
+ await page.getByRole('button',{name:'Скрыть токен',exact:true}).click();
+ await expect(page.getByLabel('Новый CI-токен',{exact:true})).toHaveCount(0);
+ await page.screenshot({path:path.join(root,'.local/evidence/ci-setup.png')});
  await page.getByLabel('Ожидаемый SHA (необязательно)').fill('a'.repeat(40));
  await page.getByRole('button',{name:'Получить исходники и запустить анализ',exact:true}).click();
  await expect(page.getByText(/Ветка уже указывает на другой SHA/)).toBeVisible({timeout:20000});
@@ -44,5 +54,27 @@ test('GitLab protocol fixture: connect, rejected expected SHA, real fetch/scanne
  expect(gate.latest.status).toBe('fail');
  await page.evaluate(()=>window.scrollTo(0,0));
  await page.screenshot({path:path.join(root,'.local/evidence/gitlab-source-run.png'),fullPage:true});
- fs.writeFileSync(path.join(root,'.local/evidence/gitlab-fixture.json'),JSON.stringify({...e,run_id:runId,gate_id:gate.latest.id,real_git_fetch:true,real_scanners:true,real_gitlab_server:false,expected_sha_rejected:true},null,2));
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'appsec-ci-client-'));
+ let ciResult:any;
+ try{
+  const executed=spawnSync(path.join(root,'.venv/bin/python'),[path.join(root,'integrations/gitlab/appsec_gate.py')],{cwd:work,encoding:'utf8',timeout:240000,env:{...process.env,APPSEC_CI_TOKEN:ciToken,APPSEC_API_URL:'http://127.0.0.1:8000',APPSEC_CI_LOCAL_HTTP:'1',APPSEC_CI_TIMEOUT:'230',CI_SERVER_URL:e.instance_url,CI_PROJECT_ID:'7',CI_PIPELINE_ID:'101',CI_COMMIT_REF_NAME:'main',CI_COMMIT_SHA:e.commit_sha,CI_PIPELINE_SOURCE:'push',CI_COMMIT_REF_PROTECTED:'true'}});
+  expect(executed.stdout+' '+executed.stderr).not.toContain(ciToken);
+  expect(executed.status,executed.stdout+' '+executed.stderr).toBe(1);
+  ciResult=JSON.parse(fs.readFileSync(path.join(work,'appsec-gate.json'),'utf8'));
+  expect(ciResult.status).toBe('fail');
+  expect(ciResult.context.commit_sha).toBe(e.commit_sha);
+  expect(ciResult.context.pipeline_id).toBe(101);
+  const ciGate=await (await page.request.get('/api/v1/gates/'+ciResult.gate_id)).json();
+  expect(ciGate.policy.version).toBe('static-gitlab-ci-v1');
+  expect(ciGate.inputs.ci_context.pipeline_id).toBe(101);
+  expect(ciGate.inputs.jobs).toHaveLength(4);
+  expect(ciGate.inputs.jobs.every((j:any)=>j.status==='succeeded'&&j.coverage==='complete')).toBe(true);
+ }finally{fs.rmSync(work,{recursive:true,force:true});}
+ await page.goto('/projects/'+e.project_id+'/scanning');
+ await page.getByRole('button',{name:'GitLab',exact:true}).click();
+ await page.getByRole('button',{name:'Отозвать',exact:true}).click();
+ await expect(page.getByRole('cell',{name:'Отозван',exact:true})).toBeVisible();
+ const denied=await page.request.get('/api/v1/ci/checks/'+ciResult.id,{headers:{Authorization:'Bearer '+ciToken}});
+ expect(denied.status()).toBe(401);
+ fs.writeFileSync(path.join(root,'.local/evidence/gitlab-fixture.json'),JSON.stringify({...e,run_id:runId,gate_id:gate.latest.id,real_git_fetch:true,real_scanners:true,real_gitlab_server:false,expected_sha_rejected:true,ci_check_id:ciResult.id,ci_run_id:ciResult.run_id,ci_gate_id:ciResult.gate_id,ci_client_exit_code:1,ci_token_revoked:true},null,2));
 });

@@ -54,6 +54,15 @@ def gitlab_server(tmp_path):
         token=token,
         requests=[],
         move_on_resolve=False,
+        protected=True,
+        pipeline={
+            "id": 101,
+            "project_id": 7,
+            "sha": first,
+            "ref": "main",
+            "source": "push",
+            "tag": False,
+        },
     )
 
     class Handler(BaseHTTPRequestHandler):
@@ -78,7 +87,13 @@ def gitlab_server(tmp_path):
                 elif url.path == "/api/v4/projects/7/languages":
                     data = {"Python": 100.0}
                 elif unquote(url.path) == "/api/v4/projects/7/repository/branches/main":
-                    data = {"name": "main", "commit": {"id": state.sha}}
+                    data = {
+                        "name": "main",
+                        "protected": state.protected,
+                        "commit": {"id": state.sha},
+                    }
+                elif url.path == "/api/v4/projects/7/pipelines/101":
+                    data = state.pipeline
                 else:
                     self.send_error(404)
                     return

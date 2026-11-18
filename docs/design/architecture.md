@@ -57,7 +57,7 @@ Source-sensitive snippets и raw artifacts требуют отдельных п�
 flowchart TD
   NOW[Готово: ZIP / четыре scanners / SBOM / triage / ZIP gate / OIDC / RBAC / S3 / Temporal]
   NOW --> P[1. Расширение policy: holds / waivers / mandatory inheritance]
-  P --> G[2. GitLab source implemented; real instance acceptance / CI binding next]
+  P --> G[2. GitLab source implemented; protected-push CI binding; real instance / MR enforcement next]
   G --> R[3. Runner identity / revocation]
   R --> E[4. GitLab CI enforcement + integrated E2E / independent review]
   E --> MVP[Static MVP принят]
@@ -72,7 +72,7 @@ per-runner identity/revocation ещё остаются. Детали: [ADR 0004]
 Миграция multi-job/attempt и агрегация coverage выполнены (ADR 0006).
 Configured live plan: Semgrep + Gitleaks + Syft → Grype (ADR 0007/0008).
 Ручной triage реализован (ADR 0009). ZIP baseline gate реализован (ADR 0010); следующий этап — GitLab binding и расширение policy. Gate нельзя считать pass при missing/error/partial обязательном scanner.
-ZIP не получает фиктивный Git SHA. GitLab source import реализован (ADR 0013); CI binding/enforcement ещё отсутствуют.
+ZIP не получает фиктивный Git SHA. GitLab source import реализован (ADR 0013); CI service token и protected-push pipeline/SHA binding реализованы (ADR 0015); real GitLab enforcement ещё не принят.
 GitLab-приёмка зависит от реального instance,
 его version/edition и тестового проекта; эти параметры пока не предоставлены.
 

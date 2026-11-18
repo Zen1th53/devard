@@ -114,3 +114,15 @@ Git хранит исходники, contracts, migrations, lockfiles, тест�
 Новые архитектурные решения фиксируются ADR; небольшие законченные изменения —
 отдельными коммитами с описанием поведения и проверок. Локальный commit не означает
 push, deploy или независимое принятие MVP.
+
+## CI identity slice
+
+- `apps/api/core/ci.py`: CSRF/session token administration, dedicated bearer identity,
+  verified pipeline checks/polling; no human API bearer impersonation.
+- `apps/api/core/gitlab.py`: bounded GitLab pipeline and protected-branch verification.
+- `services/fetcher/__main__.py`: CI pipeline SHA revalidation before snapshot/run.
+- `apps/api/core/gates.py`: saved CI context and pinned policy evaluation.
+- `apps/web/src/CISetup.tsx`: one-time token issue/expiry/revoke UX.
+- `integrations/gitlab/`: stdlib Python client and protected-push YAML example.
+- `tests/integration/test_ci.py`, `tests/unit/test_ci_client.py`: identity/context
+  boundaries; protocol-fixture browser uses real fetch/scanners and the actual client.
