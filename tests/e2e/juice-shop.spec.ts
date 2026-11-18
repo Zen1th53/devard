@@ -15,6 +15,7 @@ test('pinned Juice Shop ZIP limits and real TypeScript SQL finding through UI',a
  await page.getByRole('button',{name:'Создать',exact:true}).click();
  await page.getByRole('link',{name:title+' →',exact:true}).click();
  const projectId=page.url().split('/').pop();
+ await page.getByRole('link',{name:/Scanning Оркестрация/}).click();
  await page.getByLabel('Архив исходников').setInputFiles(path.join(root,'.local/juice-shop/source.zip'));
  await page.getByRole('button',{name:'Загрузить ZIP',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('invalidSizeForClient.pdf');

@@ -14,6 +14,7 @@
 │   │       ├── models.py            # БД: domain entities, constraints
 │   │       ├── services.py          # upload snapshot / create run
 │   │       ├── execution.py         # lease / finalize / aggregation / cancel / retry
+│   │       ├── dashboard.py         # scoped Live Jobs / project pulse / capabilities / list metadata
 │   │       ├── gates.py             # baseline policy / captured inputs / evaluator / history API
 │   │       ├── triage.py            # ручной lifecycle / revision / decision history / audit
 │   │       ├── project_services.py  # namespace и membership mutations
@@ -31,7 +32,14 @@
 │   │       ├── migrations/          # versioned DB schema
 │   │       └── management/commands/ # demo seed
 │   └── web/src/
-│       ├── main.tsx                # routes, projects, runs, findings UI
+│       ├── main.tsx                # session, routing, projects, direct finding page
+│       ├── Shell.tsx               # Header / Sidebar / project switcher / Live Jobs
+│       ├── Workspace.tsx           # project routes and page data
+│       ├── Overview.tsx            # gate/KPI/trend/categories/Pipeline
+│       ├── Scanning.tsx            # ZIP upload / immutable scanner capabilities
+│       ├── Findings.tsx            # server filters / table / accessible drawer
+│       ├── FindingContent.tsx      # shared evidence / triage / remediation
+│       ├── Icons.tsx               # local SVG icons
 │       ├── GatePanel.tsx           # ZIP gate / причины / срок / JSON решения
 │       ├── TriagePanel.tsx         # решения, причины, история, конфликт версий
 │       ├── SBOMPanel.tsx           # components/licenses/search/pagination

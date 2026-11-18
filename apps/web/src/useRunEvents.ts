@@ -13,6 +13,8 @@ export function useRunEvents(projectId:string|undefined,runs:Run[]|undefined){
     if(seen.has(event.lastEventId))return;
     seen.add(event.lastEventId);if(seen.size>1000)seen.delete(seen.values().next().value!);
     void cache.invalidateQueries({queryKey:['runs',projectId]});
+    void cache.invalidateQueries({queryKey:['overview',projectId]});
+    void cache.invalidateQueries({queryKey:['activity']});
     void cache.invalidateQueries({queryKey:['findings',projectId]});
     try{if(terminal(JSON.parse(event.data).status))source.close();}catch{source.close();}
    };

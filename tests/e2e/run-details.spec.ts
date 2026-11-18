@@ -11,7 +11,7 @@ test('real run details, invalid ZIP error and Viewer read-only access on mobile'
  const runs=await (await page.request.get(`/api/v1/projects/${projectId}/runs`)).json();
  const completed=runs.results.find((r:{status:string})=>['completed','partial'].includes(r.status));
  expect(completed,'requires a real completed Semgrep scan').toBeTruthy();
- await page.getByRole('link',{name:completed.id.slice(0,8),exact:true}).click();
+ await page.goto('/scan-runs/'+completed.id);
  await expect(page.getByRole('heading',{name:'Состояние запуска',exact:true})).toBeVisible();
  await expect(page.getByRole('status')).toHaveText(/Завершено|Неполное покрытие/);
  await expect(page.getByText(completed.snapshot_id,{exact:true})).toBeVisible();
@@ -21,7 +21,7 @@ test('real run details, invalid ZIP error and Viewer read-only access on mobile'
  const findings=await (await page.request.get(`/api/v1/projects/${projectId}/findings?run_id=${completed.id}`)).json();
  await expect(page.locator('.finding-links a')).toHaveCount(findings.results.length);
  await page.screenshot({path:path.join(root,'.local/evidence/run-details-desktop.png'),fullPage:true});
- await page.goto('/projects/'+projectId);
+ await page.goto('/projects/'+projectId+'/scanning');
  await page.getByLabel('Архив исходников').setInputFiles({name:'invalid.zip',mimeType:'application/zip',buffer:Buffer.from('not a zip')});
  await page.getByRole('button',{name:'Загрузить ZIP',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('Malformed or unsupported ZIP');

@@ -171,3 +171,34 @@ Gate использует observations только выбранного run. Н
 по ручному status/disposition. В первой версии отсутствует API изменения policy;
 Owner не может её ослабить. JSON решения не выдаёт source snippets или object keys.
 Подробные ограничения и следующая итерация: [ADR 0010](../adr/0010-zip-security-gate.md).
+
+## Рабочее пространство UI
+
+```mermaid
+flowchart LR
+  S[Shell: Project Switcher + Live Jobs] --> H[Home]
+  S --> C[Scanning]
+  S --> F[Findings]
+  S --> A[GET activity / accessible projects]
+  H --> O[GET project overview]
+  O --> K[Finding counts / Triage decisions / run jobs / latest-run gate]
+  C --> CAP[GET scan capabilities]
+  C --> ZIP[Upload snapshot → create run]
+  F --> Q[GET findings / filters before pagination]
+  Q --> D[FindingContent drawer]
+  D --> E[Guarded details / revisioned triage]
+```
+
+| Ответственность | Код / проверка |
+|---|---|
+| Весь проект, trend и gate последнего запуска | `core/dashboard.py: Overview`; `tests/integration/test_dashboard.py` |
+| Все доступные проекты, реальные running jobs | `core/dashboard.py: Activity`; `apps/web/src/Shell.tsx` |
+| Фильтры до pagination и безопасные CWE/scanner metadata | `core/views.py: FindingList`, `dashboard.py: finding_metadata` |
+| ZIP + capabilities и planned DAST | `apps/web/src/Scanning.tsx` |
+| Home KPI / charts / jobs progress | `apps/web/src/Overview.tsx` |
+| Drawer и общая карточка | `apps/web/src/Findings.tsx`, `FindingContent.tsx` |
+| Browser regression | `tests/e2e/workspace-ui.spec.ts` и существующие scanner/access scenarios |
+
+KPI «активные» исключают resolved/false_positive; weekly trend означает ручные
+закрытия, не подтверждённые исправления. Gate никогда не вычисляется из KPI.
+Подробности доступности и semantics: [ADR 0011](../adr/0011-project-workspace-ui.md).

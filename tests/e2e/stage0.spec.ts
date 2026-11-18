@@ -8,6 +8,7 @@ test('ZIP → run state in UI, viewer access, and optional real Semgrep finding'
  test.setTimeout(process.env.APPSEC_REAL_E2E==='1'?420000:30000);
  await login(page,'developer',secrets.APPSEC_DEMO_PASSWORD);
  await page.getByRole('link',{name:/Python demo/}).click();
+ await page.getByRole('link',{name:/Scanning Оркестрация/}).click();
  await page.getByLabel('Архив исходников').setInputFiles(path.join(root,'.local/vulnerable.zip'));
  await page.getByRole('button',{name:'Загрузить ZIP',exact:true}).click();
  await expect(page.getByText(/Архив проверен/)).toBeVisible();

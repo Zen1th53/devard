@@ -58,7 +58,7 @@ test('real OIDC Owner creates group/project, grants and revokes Developer, Viewe
  await logout(page);
  await login(page,'viewer',config.APPSEC_DEMO_PASSWORD,true);
  await page.goto('/projects/'+project.id);
- await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:new RegExp('^'+title)})).toBeVisible();
  await expect(page.getByLabel('Архив исходников')).toHaveCount(0);
  await expect(page.getByRole('heading',{name:'Участники и доступ',exact:true})).toHaveCount(0);
  fs.writeFileSync(path.join(root,'.local/evidence/mvp-project.json'),JSON.stringify({project_id:project.id,oidc:true,viewer_downgrade:true}));

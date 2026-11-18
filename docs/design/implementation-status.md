@@ -114,3 +114,22 @@ OIDC, RunPage) прошли. Скриншот gate-mobile.png проверен. 
 набор scanner browser scenarios в этом блоке заново не запускались; предыдущие
 проверки сохранены как историческое evidence. Независимая приёмка новой ревизии
 ещё не выполнена.
+
+## Workspace UI — текущая итерация
+
+Реализованы dark Header/Sidebar, project switcher и глобальный Live Jobs;
+Home с реальным gate последнего запуска, KPI, 30-day UTC trend, категориями и
+Pipeline; Scanning с ZIP и фактическими capabilities; Findings с server-side
+filters до pagination и доступным drawer. Существующие triage, source restrictions,
+SBOM, gate и access administration сохранены. ADR 0011.
+Git/DAST/custom profiles/ticket integrations в UI явно недоступны; новые scanners
+не выдаются за подключённые. Дальнейшая backend-цель GitLab exact SHA не заменяется
+этой UI-итерацией.
+
+Проверено: 70 PostgreSQL integration, 40 unit, 6 frontend tests, TS/Vite build,
+OpenAPI/generated DTO, Ruff и отсутствие новых migrations. 13 применимых browser
+scenarios прошли (12 в общем прогоне; membership scenario после обновления
+ожидания заголовка повторён успешно). Workspace keyboard/mobile сценарий тоже
+повторён. Реальные новые Juice Shop и Semgrep ZIP runs прошли в новом UI.
+Post-restart-only browser scenario в этой итерации не запускался; новая независимая
+приёмка полного MVP не заявляется.
