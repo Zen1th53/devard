@@ -1,0 +1,63 @@
+import {test,expect} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import {login,logout} from './auth';
+const root=path.resolve(process.cwd(),'../..');
+test('real finding manual lifecycle, stale revision conflict, history and Viewer denial',async({page,context})=>{
+ const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
+ const evidence=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/sbom.json'),'utf8'));
+ await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
+ const members=await (await page.request.get(`/api/v1/projects/${evidence.project_id}/members`)).json();
+ const owner=members.results.find((m:{username:string})=>m.username==='owner');
+ const viewer=members.candidates.find((m:{username:string})=>m.username==='viewer');
+ const session=await (await page.request.get('/api/v1/session')).json();
+ for(const [user_id,role] of [[owner.user_id,'security_analyst'],[viewer.id,'viewer']]){
+  expect((await page.request.post(`/api/v1/projects/${evidence.project_id}/members`,{data:{user_id,role},headers:{'X-CSRFToken':session.csrf_token}})).status()).toBe(201);
+ }
+ const findings=await (await page.request.get(`/api/v1/projects/${evidence.project_id}/findings?run_id=${evidence.run_id}`)).json();
+ const f=findings.results.find((f:{rule_id:string})=>f.rule_id==='CVE-2021-23337');
+ expect(f).toBeTruthy();
+ await page.goto('/findings/'+f.id);
+ const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Решение по находке',exact:true})});
+ let detail=await (await page.request.get('/api/v1/findings/'+f.id)).json();
+ let revision=detail.triage_revision;
+ async function change(status:string,disposition='active'){
+  await panel.getByRole('combobox',{name:'Новый статус',exact:true}).selectOption(status);
+  await panel.getByRole('combobox',{name:'Классификация',exact:true}).selectOption(disposition);
+  await panel.getByLabel('Причина решения').fill('E2E: проверка интерфейса решений, не подтверждение исправления.');
+  await panel.getByRole('button',{name:'Сохранить решение',exact:true}).click();
+  revision++;
+  await expect(panel.locator(':scope > p').first()).toContainText('Версия '+revision);
+ }
+ if(detail.status==='resolved')await change('reopened');
+ if(detail.status!=='confirmed')await change('confirmed');
+ await change('in_progress');
+ await change('resolved');
+ await change('reopened');
+ await change('reopened','false_positive');
+ await change('reopened','active');
+ const stale=await context.newPage();
+ await stale.goto('/findings/'+f.id);
+ const stalePanel=stale.locator('section').filter({has:stale.getByRole('heading',{name:'Решение по находке',exact:true})});
+ await expect(stalePanel.getByRole('button',{name:'Сохранить решение',exact:true})).toBeVisible();
+ await change('confirmed');
+ await stalePanel.getByRole('combobox',{name:'Новый статус',exact:true}).selectOption('resolved');
+ await stalePanel.getByLabel('Причина решения').fill('Stale tab decision');
+ await stalePanel.getByRole('button',{name:'Сохранить решение',exact:true}).click();
+ await expect(stalePanel.getByRole('alert')).toContainText('Решение уже изменено');
+ await stale.close();
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await panel.screenshot({path:path.join(root,'.local/evidence/triage-mobile.png')});
+ await logout(page);
+ await login(page,'viewer',config.APPSEC_DEMO_PASSWORD);
+ await page.goto('/findings/'+f.id);
+ await expect(page.getByRole('heading',{name:'История решений',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Сохранить решение',exact:true})).toHaveCount(0);
+ const viewerSession=await (await page.request.get('/api/v1/session')).json();
+ const forbidden=await page.request.post(`/api/v1/findings/${f.id}/triage`,{data:{status:'resolved',disposition:'active',reason:'Forbidden',expected_revision:revision},headers:{'X-CSRFToken':viewerSession.csrf_token}});
+ expect(forbidden.status()).toBe(403);
+ const history=await (await page.request.get(`/api/v1/findings/${f.id}/triage`)).json();
+ expect(history.results[0].revision).toBe(revision);
+ fs.writeFileSync(path.join(root,'.local/evidence/triage.json'),JSON.stringify({finding_id:f.id,revision,viewer_denied:true,stale_tab_conflict:true,real_finding:true},null,2));
+});

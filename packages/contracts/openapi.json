@@ -1497,6 +1497,149 @@
           }
         }
       }
+    },
+    "/findings/{id}/triage": {
+      "get": {
+        "operationId": "listTriageHistory",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid history cursor"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Idempotency/fencing conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "decideFindingTriage",
+        "x-permission": "finding:triage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Decision saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid transition"
+          },
+          "403": {
+            "description": "Triage permission required"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status",
+                  "disposition",
+                  "reason",
+                  "expected_revision"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "confirmed",
+                      "in_progress",
+                      "resolved",
+                      "reopened"
+                    ]
+                  },
+                  "disposition": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "false_positive"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "expected_revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1654,6 +1797,27 @@
           },
           "path": {
             "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "confirmed",
+              "in_progress",
+              "resolved",
+              "reopened"
+            ]
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "active",
+              "false_positive"
+            ]
+          },
+          "triage_revision": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -1661,7 +1825,10 @@
           "title",
           "severity",
           "rule_id",
-          "path"
+          "path",
+          "status",
+          "disposition",
+          "triage_revision"
         ]
       },
       "Occurrence": {
@@ -1848,6 +2015,30 @@
             "items": {
               "$ref": "#/components/schemas/Occurrence"
             }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "confirmed",
+              "in_progress",
+              "resolved",
+              "reopened"
+            ]
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "active",
+              "false_positive"
+            ]
+          },
+          "triage_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "can_triage": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1857,7 +2048,11 @@
           "rule_id",
           "path",
           "ambiguous",
-          "occurrences"
+          "occurrences",
+          "status",
+          "disposition",
+          "triage_revision",
+          "can_triage"
         ]
       },
       "Attempt": {
@@ -2196,6 +2391,78 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SBOMComponent"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "results",
+          "next_cursor"
+        ]
+      },
+      "TriageDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "previous_status": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "previous_disposition": {
+            "type": "string"
+          },
+          "disposition": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "actor",
+          "created_at",
+          "revision",
+          "previous_status",
+          "status",
+          "previous_disposition",
+          "disposition",
+          "reason",
+          "actor_id"
+        ]
+      },
+      "TriageHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TriageDecision"
             }
           },
           "next_cursor": {

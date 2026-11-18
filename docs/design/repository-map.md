@@ -14,6 +14,7 @@
 │   │       ├── models.py            # БД: domain entities, constraints
 │   │       ├── services.py          # upload snapshot / create run
 │   │       ├── execution.py         # lease / finalize / aggregation / cancel / retry
+│   │       ├── triage.py            # ручной lifecycle / revision / decision history / audit
 │   │       ├── project_services.py  # namespace и membership mutations
 │   │       ├── authorization.py     # роли, inheritance, scope, permissions
 │   │       ├── authentication.py    # session auth policy
@@ -30,6 +31,7 @@
 │   │       └── management/commands/ # demo seed
 │   └── web/src/
 │       ├── main.tsx                # routes, projects, runs, findings UI
+│       ├── TriagePanel.tsx         # решения, причины, история, конфликт версий
 │       ├── SBOMPanel.tsx           # components/licenses/search/pagination
 │       ├── DependencyEvidence.tsx  # reported advisories/fixes/CVSS
 │       ├── RunPage.tsx             # run status / jobs / diagnostics / filtered findings

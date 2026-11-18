@@ -29,3 +29,27 @@ advance_scan activity переводит его в queued; история workfl
 Повторная activity не создаёт вторую задачу. Legacy mode сохранён явно.
 
 Агрегация нескольких jobs и правила required/optional: [ADR 0006](../adr/0006-jobs-attempts.md).
+
+## Ручной finding lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> open
+  open --> confirmed
+  open --> resolved
+  confirmed --> in_progress
+  confirmed --> resolved
+  in_progress --> confirmed
+  in_progress --> resolved
+  resolved --> reopened
+  reopened --> confirmed
+  reopened --> in_progress
+  reopened --> resolved
+```
+
+Отдельно меняется disposition active/false_positive, в том числе без изменения
+статуса. Каждое изменение требует причины и expected_revision; пустые/no-op
+решения отклоняются, конкурентный запрос с устаревшей версией получает 409.
+Scanner finalize не меняет ручной triage. Ни resolved, ни false_positive сами по
+себе не являются разрешением будущего gate; accepted_risk пока не поддерживается.
+[ADR 0009](../adr/0009-finding-triage.md).

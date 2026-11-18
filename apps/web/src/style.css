@@ -8,3 +8,4 @@ select{width:100%;border:1px solid #c9d2de;border-radius:6px;padding:11px;font:i
 h2{overflow-wrap:anywhere}
 .attempt-card{border-left:3px solid #d5e2ec;padding:4px 0 4px 18px;margin:18px 0}.attempt-card h4{margin:8px 0}
 .critical{background:#fee2e2;color:#991b1b}
+textarea{width:100%;margin-top:8px;border:1px solid #c9d2de;border-radius:6px;padding:11px;font:inherit;resize:vertical}textarea:focus-visible{outline:3px solid #80b9ab;outline-offset:3px}.triage-history{padding-left:22px}.triage-history li{border-top:1px solid #e0e5ed;padding:10px 0}.decision-reason{white-space:pre-wrap;overflow-wrap:anywhere}

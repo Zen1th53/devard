@@ -31,6 +31,8 @@ erDiagram
   JobAttempt ||--o{ Observation : owns
   Artifact ||--o{ Observation : owns
   Project ||--o{ Finding : owns
+  Finding ||--o{ TriageDecision : decisions
+  User ||--o{ TriageDecision : author
   Finding ||--o{ Occurrence : owns
   Observation ||--o{ Occurrence : owns
   SourceSnapshot ||--o{ Occurrence : owns
@@ -63,9 +65,14 @@ project и canonical payload hash: тот же payload возвращает пр
 другой — 409. Индексы project/status/severity, run/job, finding/occurrence.
 Большие отчёты в storage, не base64 в БД. Metadata переживают удаление blob.
 
-Связи соответствуют `apps/api/core/models.py`, migrations 0001–0009.
+Связи соответствуют `apps/api/core/models.py`, migrations 0001–0010.
 [Архитектура и развитие](architecture.md) · [Бизнес-логика](business-logic.md).
 
 SBOM сохраняет spec version, coverage/warnings, artifact и provenance; components
 хранят ref/name/version/purl/licenses. Grype job ссылается на Syft job и принятый
 artifact. API/runner связывают его с SHA256; SQL DB snapshot фиксируется в profile.
+
+Finding хранит status, disposition (active/false_positive) и triage_revision.
+TriageDecision хранит автора, причину, предыдущие/новые значения и revision;
+unique(finding, revision). Изменение и AuditEvent атомарны. API не предоставляет
+редактирование/удаление истории; это не криптографическая защита от администратора БД.

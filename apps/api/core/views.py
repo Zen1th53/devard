@@ -234,6 +234,9 @@ class FindingList(APIView):
                         "severity": f.severity,
                         "rule_id": f.rule_id,
                         "path": f.path,
+                        "status": f.status,
+                        "disposition": f.disposition,
+                        "triage_revision": f.triage_revision,
                     }
                     for f in rows[:100]
                 ],
@@ -276,6 +279,10 @@ class FindingDetail(APIView):
                 "rule_id": finding.rule_id,
                 "path": finding.path,
                 "ambiguous": finding.ambiguous,
+                "status": finding.status,
+                "disposition": finding.disposition,
+                "triage_revision": finding.triage_revision,
+                "can_triage": has_permission(request.user, finding.project, "finding:triage"),
                 "occurrences": details,
             }
         )

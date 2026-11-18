@@ -1,7 +1,13 @@
 # Состояние реализации
 
 Актуальная карта: [архитектура](architecture.md), [бизнес-логика](business-logic.md),
-[файлы](repository-map.md), [план MVP](mvp-plan.md). Ниже сохранён обзор этапа 0.
+[файлы](repository-map.md), [план MVP](mvp-plan.md).
+
+Текущее состояние: ZIP → Semgrep + Gitleaks + Syft → Grype → сохранённые
+находки/SBOM → UI; ручной triage с историей и аудитом реализован.
+Остаются policy/gate, GitLab exact SHA/enforcement, runner identity и финальная
+интегрированная приёмка. Далее — хронологический журнал, старые ограничения
+описывают соответствующую ревизию, а не текущую реализацию.
 
 В репозитории реализованы:
 - Contracts/ADR/threat model/ERD/lifecycle/traceability; JSON Schema и OpenAPI
@@ -74,3 +80,20 @@ GitLab/image/external SBOM imports and gate acceptance are not claimed complete.
 Проверки SCA: 50 integration / 40 unit / 6 web tests и 8 real browser scenarios.
 Четыре jobs, зависимый SBOM input, DB pinning/freshness, real retry/replay/S3
 проверены; source-only input без dependency manifests остаётся partial/unsupported.
+
+## Ручной triage — текущий блок
+
+Реализованы версии решений с причиной/автором/аудитом, статусы
+open/confirmed/in_progress/resolved/reopened, отдельная классификация
+active/false_positive, API и UI истории. Запись требует finding:triage
+(Security Analyst); конфликты версий дают 409. Повторные observations сохраняют
+решение. Нет автоматического закрытия/повторного открытия по ZIP, accepted risk
+и gate pass по ручному статусу. ADR 0009. Далее: policy/gate, GitLab exact SHA,
+runner identity и интегрированная приёмка; полный MVP ещё не завершён.
+
+Проверки triage-блока: 55 PostgreSQL integration, 40 unit, 6 frontend tests;
+9 browser scenarios прошли (реальные scanners, Juice Shop, SBOM, triage, RBAC,
+SSE, retry UI). TS/Vite build, OpenAPI/generated DTO, Ruff и migration check
+прошли. Restart/replay в этом блоке заново не запускались; их SCA-проверки
+сохранены отдельно. Evidence triage: `.local/evidence/triage.json` и
+`triage-mobile.png`; причина E2E явно помечает тестовое решение.

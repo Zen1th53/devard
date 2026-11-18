@@ -1,7 +1,8 @@
-from core import events, health, oidc, project_views, runner_views, sbom_views, views
+from core import events, health, oidc, project_views, runner_views, sbom_views, triage, views
 from django.urls import path
 
 urlpatterns = [
+    path("api/v1/findings/<uuid:id>/triage", triage.Triage.as_view()),
     path("api/v1/scan-runs/<uuid:id>/sbom", sbom_views.RunSBOM.as_view()),
     path("api/v1/sboms/<uuid:id>/components", sbom_views.Components.as_view()),
     path(

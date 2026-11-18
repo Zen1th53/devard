@@ -1,6 +1,6 @@
 # Бизнес-логика: процессы и код
 
-Текущая реализация после `f896b3c`; будущий gate сюда не включён как готовый.
+Текущая реализация включает четыре scanners и ручной triage; gate ещё не реализован.
 Пути в таблицах указаны относительно корня репозитория.
 
 ## ZIP → scan → сохранённая находка → UI
@@ -99,7 +99,7 @@ HTTP views преобразуют запросы/ответы; изменяющ�
 - `completed` означает завершение анализа, а не отсутствие уязвимостей или gate pass.
 - Fingerprint v1: project + rule + normalized path + normalized source context hash;
   строка не входит. Неоднозначные совпадения не объединяются автоматически.
-- Нет auto-close отсутствующих findings, triage workflow и security gate.
+- Ручной triage сохраняет версии решений; нет auto-close отсутствующих findings и security gate.
 - Finalize повторяем только с тем же payload hash; expired/revoked callback не
   меняет результат. Heartbeat не продлевает hard deadline.
 - SSE передаёт статусы без source code; source-sensitive детали выдаются отдельно.
@@ -107,3 +107,36 @@ HTTP views преобразуют запросы/ответы; изменяющ�
 Gitleaks flow и границы маскирования: [ADR 0007](../adr/0007-gitleaks.md).
 
 Syft/Grype workflow, coverage и DB freshness: [ADR 0008](../adr/0008-sbom-sca.md).
+
+## Ручное решение по находке
+
+```mermaid
+sequenceDiagram
+  actor A as Security Analyst
+  participant W as TriagePanel
+  participant T as core/triage.py
+  participant D as PostgreSQL
+  A->>W: Статус / классификация / причина
+  W->>T: POST triage + expected_revision
+  T->>T: Project scope / finding:triage / допустимый переход
+  T->>D: Lock Project → Finding; сверка revision
+  alt Версия устарела
+    T-->>W: 409; обновить находку
+  else Версия совпадает
+    T->>D: Decision + Finding revision + AuditEvent атомарно
+    T-->>W: 201; обновить деталь и историю
+  end
+```
+
+| Ответственность | Код / проверка |
+|---|---|
+| Допустимые переходы, версия, транзакция и аудит | `apps/api/core/triage.py: TRANSITIONS/decide`; `tests/integration/test_triage.py` |
+| Состояние и история решений | `core/models.py: Finding/TriageDecision`, migration 0010 |
+| API и generated DTO | `packages/contracts/openapi.json`, `client.ts` |
+| Форма, конфликт вкладок, история и права UI | `apps/web/src/TriagePanel.tsx`; `tests/e2e/triage.spec.ts` |
+
+Security Analyst меняет решения; остальные роли не получают это право автоматически.
+Повторное scanner observation сохраняет ручное решение. Для ZIP нет достоверной
+branch lineage: отсутствие находки не закрывает её, повторное обнаружение не
+открывает автоматически. Статус resolved не доказывает исправление и не даёт gate
+pass. Accepted risk/исключения требуют отдельной будущей политики и approval.

@@ -207,6 +207,20 @@ class Artifact(Entity):
 
 
 class Finding(Entity):
+    class Status(models.TextChoices):
+        OPEN = "open"
+        CONFIRMED = "confirmed"
+        IN_PROGRESS = "in_progress"
+        RESOLVED = "resolved"
+        REOPENED = "reopened"
+
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
+    disposition = models.CharField(
+        max_length=20,
+        choices=[("active", "Active"), ("false_positive", "False positive")],
+        default="active",
+    )
+    triage_revision = models.PositiveIntegerField(default=0)
     project = models.ForeignKey(Project, on_delete=models.PROTECT)
     title = models.CharField(max_length=200)
     rule_id = models.CharField(max_length=200)
@@ -277,3 +291,19 @@ class SBOMComponent(Entity):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["sbom", "ref"], name="sbom_component_ref")]
+
+
+class TriageDecision(Entity):
+    finding = models.ForeignKey(Finding, on_delete=models.PROTECT, related_name="triage_decisions")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField()
+    previous_status = models.CharField(max_length=20)
+    status = models.CharField(max_length=20)
+    previous_disposition = models.CharField(max_length=20)
+    disposition = models.CharField(max_length=20)
+    reason = models.TextField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["finding", "revision"], name="finding_triage_revision")
+        ]

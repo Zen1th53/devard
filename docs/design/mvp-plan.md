@@ -31,8 +31,9 @@
    реальные worker/server restart, history replay, duplicate delivery проверены.
    Multi-job/retry foundation реализован (ADR 0006); runner identity/revocation остаётся.
 3. GitLab exact SHA, approved instances/refs и credentials через secret_ref.
-4. Gitleaks, Syft→Grype, immutable versions/digests/feed provenance, real runs.
-5. Finding lifecycle/triage, SBOM UI, воспроизводимый exact-SHA security gate.
+4. Gitleaks, Syft→Grype, immutable versions/digests/feed provenance, real runs — выполнено.
+5. Ручной finding lifecycle/triage и SBOM UI — выполнено. Policy и воспроизводимый
+   exact-SHA security gate — следующий блок.
 6. GitLab gate template/enforcement для подтверждённой версии/редакции; final E2E
    и независимая проверка текущей интегрированной ревизии.
 
@@ -118,3 +119,20 @@ browser scenarios. Контрольный exact-version SBOM дал 2 компо
 matches. All-four-job Juice Shop проходил за ~40 секунд с partial coverage.
 Natural lease retry, Temporal restart/replay/redelivery и S3 hashes повторены
 на новом конвейере. Final independent integrated MVP review остаётся впереди.
+
+## Ручной triage — текущий блок
+
+Реализованы версии решений с причиной/автором/аудитом, статусы
+open/confirmed/in_progress/resolved/reopened, отдельная классификация
+active/false_positive, API и UI истории. Запись требует finding:triage
+(Security Analyst); конфликты версий дают 409. Повторные observations сохраняют
+решение. Нет автоматического закрытия/повторного открытия по ZIP, accepted risk
+и gate pass по ручному статусу. ADR 0009. Далее: policy/gate, GitLab exact SHA,
+runner identity и интегрированная приёмка; полный MVP ещё не завершён.
+
+Проверки triage-блока: 55 PostgreSQL integration, 40 unit, 6 frontend tests;
+9 browser scenarios прошли (реальные scanners, Juice Shop, SBOM, triage, RBAC,
+SSE, retry UI). TS/Vite build, OpenAPI/generated DTO, Ruff и migration check
+прошли. Restart/replay в этом блоке заново не запускались; их SCA-проверки
+сохранены отдельно. Evidence triage: `.local/evidence/triage.json` и
+`triage-mobile.png`; причина E2E явно помечает тестовое решение.
