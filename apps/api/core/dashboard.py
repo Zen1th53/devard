@@ -204,4 +204,13 @@ class Capabilities(APIView):
                     "profile": scanner_profile_metadata(profile) if profile else None,
                 }
             )
-        return Response({"static_scanners": items, "git_available": False, "dast_available": False})
+        from .gitlab import FetchError
+        from .models import RepositoryConnection
+        from .repositories import verified_binding
+
+        connection = RepositoryConnection.objects.filter(project_id=id).first()
+        try:
+            git_ready = bool(connection and verified_binding(connection))
+        except FetchError:
+            git_ready = False
+        return Response({"static_scanners": items, "git_available": git_ready, "dast_available": False})

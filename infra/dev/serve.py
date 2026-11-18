@@ -53,6 +53,7 @@ commands = [
     ],
     [sys.executable, "-m", "services.orchestrator"],
     ["pnpm", "dev"],
+    [sys.executable, "-m", "services.fetcher"],
 ]
 
 
@@ -62,6 +63,7 @@ def write_state():
         "generation": str(uuid.uuid4()),
         "api_pid": children[0].pid,
         "orchestrator_pid": children[1].pid,
+        "fetcher_pid": children[3].pid,
     }
     path = ROOT / ".local/serve-state.json"
     temporary = path.with_suffix(".tmp")
@@ -71,17 +73,20 @@ def write_state():
 
 def restart_control_plane(*_):
     global env
-    env = {**env, **json.loads((ROOT / ".local/dev-env.json").read_text())}
-    for child in children[:2]:
+    # Rebuild rather than retaining removed credentials/configuration from the previous generation.
+    env = {**os.environ, **json.loads((ROOT / ".local/dev-env.json").read_text())}
+    env["PATH"] = os.pathsep.join([str(node), str(pnpm), os.environ["PATH"]])
+    for child in [children[i] for i in (0, 1, 3)]:
         if child.poll() is None:
             os.killpg(child.pid, signal.SIGTERM)
-    for child in children[:2]:
+    for child in [children[i] for i in (0, 1, 3)]:
         try:
             child.wait(timeout=10)
         except subprocess.TimeoutExpired:
             os.killpg(child.pid, signal.SIGKILL)
             child.wait(timeout=5)
-    children[:2] = [subprocess.Popen(cmd, env=env, start_new_session=True) for cmd in commands[:2]]
+    for i in (0, 1, 3):
+        children[i] = subprocess.Popen(commands[i], env=env, start_new_session=True)
     write_state()
 
 

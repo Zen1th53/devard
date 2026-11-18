@@ -112,6 +112,7 @@ class GroupAccessEvent(Entity):
 
 
 class SourceSnapshot(Entity):
+    origin = models.JSONField(default=dict)
     project = models.ForeignKey(Project, on_delete=models.PROTECT)
     archive_sha256 = models.CharField(max_length=64)
     object_key = models.CharField(max_length=200)
@@ -328,3 +329,42 @@ class GateEvaluation(Entity):
     inputs = models.JSONField()
     input_sha256 = models.CharField(max_length=64)
     reasons = models.JSONField()
+
+
+class RepositoryConnection(Entity):
+    project = models.OneToOneField(Project, on_delete=models.PROTECT)
+    secret_ref = models.CharField(max_length=100)
+    instance_id = models.CharField(max_length=100)
+    remote_project_id = models.PositiveBigIntegerField()
+    repository_path = models.CharField(max_length=500)
+    web_url = models.URLField(max_length=1000)
+    default_branch = models.CharField(max_length=200)
+    languages = models.JSONField(default=list)
+    allowed_refs = models.JSONField()
+    verified_at = models.DateTimeField()
+    revision = models.PositiveIntegerField(default=1)
+
+
+class SourceImport(Entity):
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    connection = models.ForeignKey(RepositoryConnection, on_delete=models.PROTECT)
+    connection_revision = models.PositiveIntegerField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    ref = models.CharField(max_length=200)
+    expected_sha = models.CharField(max_length=40, blank=True)
+    commit_sha = models.CharField(max_length=40, blank=True)
+    idempotency_key = models.CharField(max_length=128)
+    request_sha256 = models.CharField(max_length=64)
+    status = models.CharField(max_length=20, default="queued")
+    diagnostic_code = models.CharField(max_length=100, blank=True)
+    started_at = models.DateTimeField(null=True)
+    deadline = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+    run = models.OneToOneField(ScanRun, null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "idempotency_key"], name="import_idempotency"
+            )
+        ]

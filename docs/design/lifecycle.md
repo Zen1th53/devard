@@ -61,3 +61,11 @@ pending → новая оценка после завершения → pass/fai
 не от повторной оценки. Policy требует все четыре complete scanners; ошибки и
 partial не пропускаются. API хранит каждую оценку отдельно. Это ZIP-only baseline,
 без CI enforcement/waivers/holds. [ADR 0010](../adr/0010-zip-security-gate.md).
+
+## Source import (до ScanRun)
+
+queued → resolving → fetching → processing → completed, либо failed/cancelled.
+180s deadline, stale execution после restart — failed/import_interrupted. Completed
+означает созданный snapshot + scan run, не завершение scanners и не gate pass.
+Cancel/connection revision/actor permissions проверяются до финального commit.
+[ADR 0013](../adr/0013-gitlab-source-import.md).

@@ -345,6 +345,16 @@ def finalize(attempt_id, payload):
                     **item.get("metadata", {}),
                 },
                 provenance={
+                    **(
+                        {
+                            "source_kind": "gitlab",
+                            "commit_sha": run.snapshot.origin["commit_sha"],
+                            "gitlab_project_id": str(run.snapshot.origin["remote_project_id"]),
+                            "gitlab_web_url": run.snapshot.origin["web_url"],
+                        }
+                        if run.snapshot.origin.get("kind") == "gitlab"
+                        else {"source_kind": "zip"}
+                    ),
                     "scanner": attempt.job.scanner,
                     "engine": "OSS" if attempt.job.scanner == "semgrep" else attempt.job.scanner,
                     "scanner_version": attempt.job.profile["scanner_version"],

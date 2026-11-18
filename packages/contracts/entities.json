@@ -58,5 +58,13 @@
   "GateEvaluation": [
     "ScanRun",
     "PolicyVersion"
+  ],
+  "RepositoryConnection": [
+    "Project"
+  ],
+  "SourceImport": [
+    "RepositoryConnection",
+    "Project",
+    "ScanRun"
   ]
 }

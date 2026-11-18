@@ -6,6 +6,7 @@ from core import (
     oidc,
     portfolio,
     project_views,
+    repositories,
     runner_views,
     sbom_views,
     triage,
@@ -14,6 +15,9 @@ from core import (
 from django.urls import path
 
 urlpatterns = [
+    path("api/v1/projects/<uuid:id>/repository", repositories.Repository.as_view()),
+    path("api/v1/projects/<uuid:id>/source-imports", repositories.Imports.as_view()),
+    path("api/v1/source-imports/<uuid:id>/cancel", repositories.CancelImport.as_view()),
     path("api/v1/projects/portfolio", portfolio.Portfolio.as_view()),
     path("api/v1/activity", dashboard.Activity.as_view()),
     path("api/v1/projects/<uuid:id>/overview", dashboard.Overview.as_view()),

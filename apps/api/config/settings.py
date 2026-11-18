@@ -84,3 +84,6 @@ SECRETS_HMAC_KEY = os.environ.get("APPSEC_SECRETS_HMAC_KEY", "")
 
 SYFT_PROFILE = os.environ.get("APPSEC_SYFT_PROFILE", "")
 GRYPE_PROFILE = os.environ.get("APPSEC_GRYPE_PROFILE", "")
+GITLAB_CONFIG_PATH = Path(os.environ.get("APPSEC_GITLAB_CONFIG", BASE_DIR / ".local/gitlab.json"))
+# Only for explicit integration fixtures on loopback; never a general HTTP bypass.
+GITLAB_LOCAL_HTTP = os.environ.get("APPSEC_GITLAB_LOCAL_HTTP", "0") == "1"

@@ -2014,6 +2014,325 @@
           }
         }
       }
+    },
+    "/projects/{id}/repository": {
+      "get": {
+        "operationId": "repositorySettings",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Persisted source state; no credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositorySettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Idempotency or source changed conflict"
+          },
+          "503": {
+            "description": "Approved source unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "connectRepository",
+        "x-permission": "repository:edit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Persisted source state; no credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositorySettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Idempotency or source changed conflict"
+          },
+          "503": {
+            "description": "Approved source unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "secret_ref": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "secret_ref"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/source-imports": {
+      "get": {
+        "operationId": "sourceImports",
+        "x-permission": "run:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Persisted source state; no credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SourceImport"
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Idempotency or source changed conflict"
+          },
+          "503": {
+            "description": "Approved source unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSourceImport",
+        "x-permission": "scan:run:static",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Persisted source state; no credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Idempotency or source changed conflict"
+          },
+          "503": {
+            "description": "Approved source unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "expected_sha": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{40}$"
+                  }
+                },
+                "required": [
+                  "ref"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/source-imports/{id}/cancel": {
+      "post": {
+        "operationId": "cancelSourceImport",
+        "x-permission": "scan:run:static",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Persisted source state; no credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Idempotency or source changed conflict"
+          },
+          "503": {
+            "description": "Approved source unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2145,6 +2464,9 @@
           },
           "scanner_profile": {
             "$ref": "#/components/schemas/ScannerProfile"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceOrigin"
           }
         },
         "required": [
@@ -2157,7 +2479,8 @@
           "created_at",
           "started_at",
           "finished_at",
-          "scanner_profile"
+          "scanner_profile",
+          "source"
         ]
       },
       "Finding": {
@@ -3047,6 +3370,9 @@
           "inputs": {
             "type": "object",
             "additionalProperties": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceOrigin"
           }
         },
         "required": [
@@ -3061,7 +3387,8 @@
           "evaluated_status",
           "input_sha256",
           "reasons",
-          "inputs"
+          "inputs",
+          "source"
         ]
       },
       "RunGate": {
@@ -3418,6 +3745,255 @@
           "results",
           "total",
           "next_page"
+        ]
+      },
+      "SourceOrigin": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "zip"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "gitlab"
+                ]
+              },
+              "instance_url": {
+                "type": "string"
+              },
+              "remote_project_id": {
+                "type": "integer"
+              },
+              "repository_path": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              },
+              "commit_sha": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{40}$"
+              },
+              "tree_sha": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{40}$"
+              },
+              "web_url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "instance_url",
+              "remote_project_id",
+              "repository_path",
+              "ref",
+              "commit_sha",
+              "tree_sha",
+              "web_url"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "RepositoryBinding": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "secret_ref": {
+            "type": "string"
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "instance_url": {
+            "type": "string"
+          },
+          "remote_project_id": {
+            "type": "integer"
+          },
+          "allowed_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "secret_ref",
+          "instance_id",
+          "instance_url",
+          "remote_project_id",
+          "allowed_refs"
+        ]
+      },
+      "RepositoryConnection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "instance_url": {
+            "type": "string"
+          },
+          "remote_project_id": {
+            "type": "integer"
+          },
+          "repository_path": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          },
+          "default_branch": {
+            "type": "string"
+          },
+          "allowed_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verified_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "instance_url",
+          "remote_project_id",
+          "repository_path",
+          "web_url",
+          "default_branch",
+          "allowed_refs",
+          "verified_at",
+          "ready",
+          "languages"
+        ]
+      },
+      "RepositorySettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryBinding"
+            }
+          },
+          "can_manage": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "connection",
+          "bindings",
+          "can_manage"
+        ]
+      },
+      "SourceImport": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "resolving",
+              "fetching",
+              "processing",
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "commit_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "diagnostic_code": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "ref",
+          "status",
+          "commit_sha",
+          "diagnostic_code",
+          "run_id",
+          "created_at",
+          "finished_at"
         ]
       }
     }

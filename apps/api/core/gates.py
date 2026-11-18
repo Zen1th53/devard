@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from datetime import timedelta
 
 from django.db import transaction
@@ -27,6 +28,7 @@ BASELINE = {
     "scope": "all-observations-in-run",
     "evaluator_version": "zip-gate-v1",
 }
+GITLAB_POLICY = {**BASELINE, "version": "static-gitlab-v1", "evaluator_version": "gitlab-gate-v1"}
 TERMINAL = {"completed", "partial", "failed", "cancelled", "timed_out"}
 SEVERITIES = {"info", "low", "medium", "high", "critical"}
 
@@ -44,6 +46,23 @@ def reason(code, scanner=None, finding_id=None, observation_id=None):
 def verdict(inputs, policy):
     """Only captured JSON inputs; evaluation time is an explicit input."""
     reasons, blockers = [], []
+    if policy["version"] == "static-gitlab-v1":
+        source = inputs.get("source", {})
+        if (
+            source.get("kind") != "gitlab"
+            or any(
+                not isinstance(source.get(key), str)
+                or not re.fullmatch(r"[a-f0-9]{40}", source[key])
+                for key in ("commit_sha", "tree_sha")
+            )
+            or type(source.get("remote_project_id")) is not int
+            or source.get("remote_project_id", 0) < 1
+            or any(
+                not isinstance(source.get(key), str) or not source[key]
+                for key in ("instance_url", "repository_path", "ref", "web_url")
+            )
+        ):
+            reasons.append(reason("source_identity_missing"))
     now = parse_datetime(inputs["evaluated_at"])
     expires = None
     finished = parse_datetime(inputs["finished_at"]) if inputs["finished_at"] else None
@@ -133,6 +152,7 @@ def capture(run, evaluated_at):
         "run_id": str(run.id),
         "snapshot_id": str(run.snapshot_id),
         "archive_sha256": run.snapshot.archive_sha256,
+        "source": run.snapshot.origin or {"kind": "zip"},
         "run_status": run.status,
         "coverage": run.coverage,
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
@@ -152,10 +172,11 @@ def evaluate(actor, run_id):
     run = ScanRun.objects.select_for_update().select_related("snapshot").get(id=run.id)
     Project.objects.select_for_update().get(id=run.project_id)
     authorize(actor, run.project_id, "gate:evaluate")
+    document = GITLAB_POLICY if run.snapshot.origin.get("kind") == "gitlab" else BASELINE
     policy, _ = PolicyVersion.objects.get_or_create(
-        version=BASELINE["version"], defaults={"document": BASELINE, "sha256": digest(BASELINE)}
+        version=document["version"], defaults={"document": document, "sha256": digest(document)}
     )
-    if policy.sha256 != digest(BASELINE) or policy.document != BASELINE:
+    if policy.sha256 != digest(document) or policy.document != document:
         raise serializers.ValidationError("Stored baseline policy does not match its version")
     now = timezone.now()
     inputs = capture(run, now)
@@ -186,6 +207,7 @@ def metadata(result):
         "id": result.id,
         "run_id": result.run_id,
         "snapshot_id": result.inputs["snapshot_id"],
+        "source": result.inputs.get("source", {"kind": "zip"}),
         "archive_sha256": result.inputs["archive_sha256"],
         "policy": {**policy.document, "sha256": policy.sha256},
         "evaluated_at": result.evaluated_at,

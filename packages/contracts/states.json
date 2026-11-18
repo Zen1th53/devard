@@ -88,5 +88,29 @@
     "timed_out": [],
     "cancelled": [],
     "skipped": []
+  },
+  "source_import": {
+    "queued": [
+      "resolving",
+      "cancelled"
+    ],
+    "resolving": [
+      "fetching",
+      "failed",
+      "cancelled"
+    ],
+    "fetching": [
+      "processing",
+      "failed",
+      "cancelled"
+    ],
+    "processing": [
+      "completed",
+      "failed",
+      "cancelled"
+    ],
+    "completed": [],
+    "failed": [],
+    "cancelled": []
   }
 }

@@ -1,0 +1,226 @@
+"""Project-scoped GitLab connection and durable import API."""
+
+import hashlib
+import json
+
+from django.db import transaction
+from django.http import Http404
+from django.utils import timezone
+from rest_framework import serializers
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .authorization import authorize, has_permission
+from .gitlab import FetchError, SourceUnavailable, allowed_ref, binding, project, public_bindings
+from .models import AuditEvent, Project, RepositoryConnection, SourceImport
+from .project_views import StrictInput
+from .services import Conflict
+
+
+class ConnectionInput(StrictInput):
+    secret_ref = serializers.CharField(max_length=100)
+
+
+class ImportInput(StrictInput):
+    ref = serializers.CharField(max_length=200)
+    expected_sha = serializers.RegexField(r"^[a-f0-9]{40}$", required=False)
+
+
+def verified_binding(connection):
+    b = binding(connection.project_id, connection.secret_ref)
+    if (
+        b["instance_id"] != connection.instance_id
+        or b["project_id"] != connection.remote_project_id
+        or connection.web_url != b["url"] + "/" + connection.repository_path
+    ):
+        raise FetchError("connection_changed")
+    return b
+
+
+def connection_metadata(c):
+    try:
+        b = verified_binding(c)
+    except FetchError:
+        b = None
+    return {
+        "id": c.id,
+        "revision": c.revision,
+        "instance_url": c.web_url.removesuffix("/" + c.repository_path),
+        "remote_project_id": c.remote_project_id,
+        "repository_path": c.repository_path,
+        "web_url": c.web_url,
+        "default_branch": c.default_branch,
+        "languages": c.languages,
+        "allowed_refs": b["allowed_refs"] if b else c.allowed_refs,
+        "verified_at": c.verified_at,
+        "ready": bool(b),
+    }
+
+
+def settings_metadata(actor, p):
+    manage = has_permission(actor, p, "repository:edit") and has_permission(
+        actor, p, "credential:write"
+    )
+    c = RepositoryConnection.objects.filter(project=p).first()
+    try:
+        choices = public_bindings(p.id) if manage else []
+    except FetchError:
+        choices = []
+    return {
+        "connection": connection_metadata(c) if c else None,
+        "bindings": choices,
+        "can_manage": manage,
+    }
+
+
+def import_metadata(row):
+    return {
+        "id": row.id,
+        "project_id": row.project_id,
+        "ref": row.ref,
+        "status": row.status,
+        "commit_sha": row.commit_sha or None,
+        "diagnostic_code": row.diagnostic_code,
+        "run_id": row.run_id,
+        "created_at": row.created_at,
+        "finished_at": row.finished_at,
+    }
+
+
+class Repository(APIView):
+    def get(self, request, id):
+        p = authorize(request.user, id)
+        return Response(settings_metadata(request.user, p))
+
+    def post(self, request, id):
+        p = authorize(request.user, id, "repository:edit")
+        authorize(request.user, id, "credential:write")
+        data = ConnectionInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        try:
+            b = binding(p.id, data.validated_data["secret_ref"])
+            remote = project(b)
+        except FetchError:
+            raise SourceUnavailable() from None
+        with transaction.atomic():
+            Project.objects.select_for_update().get(id=p.id)
+            authorize(request.user, id, "repository:edit")
+            authorize(request.user, id, "credential:write")
+            previous = RepositoryConnection.objects.filter(project=p).first()
+            changed = previous is not None and any(
+                getattr(previous, field) != value
+                for field, value in {
+                    "secret_ref": b["secret_ref"],
+                    "instance_id": b["instance_id"],
+                    "remote_project_id": b["project_id"],
+                    "repository_path": remote["repository_path"],
+                    "web_url": remote["web_url"],
+                    "allowed_refs": b["allowed_refs"],
+                }.items()
+            )
+            c, _ = RepositoryConnection.objects.update_or_create(
+                project=p,
+                defaults={
+                    "secret_ref": b["secret_ref"],
+                    "instance_id": b["instance_id"],
+                    "remote_project_id": b["project_id"],
+                    **remote,
+                    "allowed_refs": b["allowed_refs"],
+                    "verified_at": timezone.now(),
+                    "revision": previous.revision + int(changed) if previous else 1,
+                },
+            )
+            AuditEvent.objects.create(
+                project=p, actor=request.user, action="repository.connected", resource_id=c.id
+            )
+        return Response(settings_metadata(request.user, p))
+
+
+class Imports(APIView):
+    def get(self, request, id):
+        authorize(request.user, id, "run:read")
+        return Response(
+            {
+                "results": [
+                    import_metadata(row)
+                    for row in SourceImport.objects.filter(project_id=id).order_by("-created_at")[
+                        :20
+                    ]
+                ]
+            }
+        )
+
+    def post(self, request, id):
+        authorize(request.user, id, "scan:run:static")
+        data = ImportInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        key = request.headers.get("Idempotency-Key", "")
+        if not key or len(key) > 128:
+            raise serializers.ValidationError("Idempotency-Key required; maximum 128 characters")
+        payload_hash = hashlib.sha256(
+            json.dumps(data.validated_data, sort_keys=True).encode()
+        ).hexdigest()
+        with transaction.atomic():
+            p = Project.objects.select_for_update().get(id=id)
+            authorize(request.user, id, "scan:run:static")
+            previous = SourceImport.objects.filter(project=p, idempotency_key=key).first()
+            if previous:
+                current_revision = (
+                    RepositoryConnection.objects.filter(project=p)
+                    .values_list("revision", flat=True)
+                    .first()
+                )
+                if (
+                    previous.created_by_id != request.user.id
+                    or previous.request_sha256 != payload_hash
+                    or previous.connection_revision != current_revision
+                ):
+                    raise Conflict()
+                return Response(import_metadata(previous), status=202)
+            c = RepositoryConnection.objects.filter(project=p).first()
+            if c is None:
+                raise serializers.ValidationError("Сначала подключите GitLab-репозиторий.")
+            try:
+                b = verified_binding(c)
+                if not allowed_ref(data.validated_data["ref"], b["allowed_refs"]):
+                    raise serializers.ValidationError(
+                        "Ветка не входит в разрешённый scope подключения."
+                    )
+            except FetchError:
+                raise SourceUnavailable() from None
+            row = SourceImport.objects.create(
+                project=p,
+                connection=c,
+                connection_revision=c.revision,
+                created_by=request.user,
+                idempotency_key=key,
+                request_sha256=payload_hash,
+                **data.validated_data,
+            )
+            AuditEvent.objects.create(
+                project=p, actor=request.user, action="source_import.created", resource_id=row.id
+            )
+        return Response(import_metadata(row), status=202)
+
+
+class CancelImport(APIView):
+    def post(self, request, id):
+        if request.data:
+            raise serializers.ValidationError("No fields accepted")
+        with transaction.atomic():
+            row = SourceImport.objects.select_for_update().filter(id=id).first()
+            if row is None:
+                raise Http404
+            authorize(request.user, row.project_id, "scan:run:static")
+            if row.status not in {"completed", "failed", "cancelled"}:
+                row.status = "cancelled"
+                row.diagnostic_code = "cancelled_by_user"
+                row.finished_at = timezone.now()
+                row.save(update_fields=["status", "diagnostic_code", "finished_at"])
+                AuditEvent.objects.create(
+                    project=row.project,
+                    actor=request.user,
+                    action="source_import.cancelled",
+                    resource_id=row.id,
+                )
+            return Response(import_metadata(row))

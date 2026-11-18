@@ -144,11 +144,26 @@ def scanner_profile_metadata(profile):
     }
 
 
+def source_origin(run):
+    from .models import SourceSnapshot
+
+    cached = run._state.fields_cache.get("snapshot")
+    origin = (
+        cached.origin
+        if cached
+        else SourceSnapshot.objects.filter(id=run.snapshot_id)
+        .values_list("origin", flat=True)
+        .first()
+    )
+    return origin or {"kind": "zip"}
+
+
 def run_metadata(run):
     return {
         "id": run.id,
         "project_id": run.project_id,
         "snapshot_id": run.snapshot_id,
+        "source": source_origin(run),
         "status": run.status,
         "coverage": run.coverage,
         "created_at": run.created_at,

@@ -20,6 +20,9 @@ erDiagram
   Organization ||--o{ Project : owns
   Project ||--o{ Membership : owns
   Project ||--o{ SourceSnapshot : owns
+  Project ||--o| RepositoryConnection : connects
+  RepositoryConnection ||--o{ SourceImport : imports
+  SourceImport o|--o| ScanRun : creates
   SourceSnapshot ||--o{ ScanRun : owns
   ScanRun ||--o{ ScannerJob : owns
   ScannerJob ||--o{ JobAttempt : owns
@@ -68,7 +71,7 @@ project и canonical payload hash: тот же payload возвращает пр
 другой — 409. Индексы project/status/severity, run/job, finding/occurrence.
 Большие отчёты в storage, не base64 в БД. Metadata переживают удаление blob.
 
-Связи соответствуют `apps/api/core/models.py`, migrations 0001–0012.
+Связи соответствуют `apps/api/core/models.py`, migrations 0001–0014.
 [Архитектура и развитие](architecture.md) · [Бизнес-логика](business-logic.md).
 
 SBOM сохраняет spec version, coverage/warnings, artifact и provenance; components
@@ -86,3 +89,7 @@ GateEvaluation — inputs/hash, actor/time, status/reasons и expires_at.
 
 Project.technology_stack и team_name — объявленные метаданные до 200 символов,
 не RBAC bindings. Старые значения пусты; team label не является Group membership.
+
+SourceSnapshot.origin: ZIP либо frozen GitLab instance/project/ref/commit/tree identity.
+RepositoryConnection хранит secret_ref и revision, не token; SourceImport — actor,
+ref/expected SHA, captured revision, idempotency, deadline/status/diagnostic и run.

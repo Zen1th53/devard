@@ -86,9 +86,14 @@ def main():
         else:
             raise AssertionError("Unsafe report path: " + bad)
     states = load(CONTRACTS / "states.json")
-    for graph in states.values():
+    for name, graph in states.items():
         assert all(target in graph for targets in graph.values() for target in targets)
-        assert all(not graph[state] for state in ("failed", "cancelled", "timed_out"))
+        terminal = (
+            ("completed", "failed", "cancelled")
+            if name == "source_import"
+            else ("failed", "cancelled", "timed_out")
+        )
+        assert all(not graph[state] for state in terminal)
     api = load(CONTRACTS / "openapi.json")
     validate_spec(api, base_uri=(CONTRACTS / "openapi.json").as_uri())
     ids = set()

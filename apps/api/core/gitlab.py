@@ -1,0 +1,203 @@
+"""Approved GitLab instances and project-bound credential references. Never log secrets."""
+
+import fnmatch
+import json
+import os
+import re
+import stat
+import time
+from urllib.parse import quote, urlsplit
+
+import requests
+from django.conf import settings
+from rest_framework.exceptions import APIException
+
+SHA = re.compile(r"^[a-f0-9]{40}$")
+
+
+class SourceUnavailable(APIException):
+    status_code = 503
+    default_detail = "Источник GitLab недоступен. Проверьте подключение и доступ к репозиторию."
+
+
+class FetchError(Exception):
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+def config():
+    path = settings.GITLAB_CONFIG_PATH
+    if not path.exists():
+        return {"instances": {}, "credentials": {}}
+    try:
+        info = path.stat()
+        if (
+            info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) & 0o077
+            or info.st_size > 1024 * 1024
+        ):
+            raise ValueError()
+        data = json.loads(path.read_text())
+        if not isinstance(data.get("instances"), dict) or not isinstance(
+            data.get("credentials"), dict
+        ):
+            raise ValueError()
+        return data
+    except (OSError, ValueError, TypeError):
+        raise FetchError("configuration_invalid") from None
+
+
+def binding(project_id, secret_ref):
+    try:
+        data = config()
+        secret = data["credentials"][secret_ref]
+        instance = data["instances"][secret["instance_id"]]
+        url = instance["url"].rstrip("/")
+        parsed = urlsplit(url)
+        local = (
+            settings.GITLAB_LOCAL_HTTP
+            and parsed.scheme == "http"
+            and parsed.hostname in {"127.0.0.1", "::1"}
+        )
+        if (
+            (parsed.scheme != "https" and not local)
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+            or parsed.path
+        ):
+            raise ValueError()
+        refs = secret["allowed_refs"]
+        if (
+            str(secret["platform_project_id"]) != str(project_id)
+            or type(secret["project_id"]) is not int
+            or secret["project_id"] < 1
+            or not isinstance(secret["token"], str)
+            or not 8 <= len(secret["token"]) <= 4096
+            or any(c in secret["token"] for c in "\r\n\x00")
+            or not isinstance(refs, list)
+            or not 1 <= len(refs) <= 20
+            or any(not isinstance(r, str) or not 1 <= len(r) <= 200 for r in refs)
+        ):
+            raise ValueError()
+        return {**secret, "url": url, "secret_ref": secret_ref}
+    except (KeyError, ValueError, TypeError, AttributeError):
+        raise FetchError("binding_unavailable") from None
+
+
+def public_bindings(project_id):
+    result = []
+    for reference in config()["credentials"]:
+        try:
+            b = binding(project_id, reference)
+        except FetchError:
+            continue
+        result.append(
+            {
+                "secret_ref": reference,
+                "instance_id": b["instance_id"],
+                "instance_url": b["url"],
+                "remote_project_id": b["project_id"],
+                "allowed_refs": b["allowed_refs"],
+            }
+        )
+    return result
+
+
+def allowed_ref(value, patterns):
+    return (
+        isinstance(value, str)
+        and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}", value))
+        and not any(x in value for x in ["..", "//"])
+        and not value.endswith(("/", ".", ".lock"))
+        and any(fnmatch.fnmatchcase(value, p) for p in patterns)
+    )
+
+
+def get(b, path):
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            with session.get(
+                b["url"] + "/api/v4/projects/" + str(b["project_id"]) + path,
+                headers={"PRIVATE-TOKEN": b["token"]},
+                allow_redirects=False,
+                stream=True,
+                timeout=(3, 10),
+            ) as response:
+                if response.status_code != 200:
+                    raise FetchError(
+                        "remote_access_denied"
+                        if response.status_code in {401, 403, 404}
+                        else "remote_unavailable"
+                    )
+                deadline = time.monotonic() + 15
+                chunks = []
+                size = 0
+                for chunk in response.iter_content(65536):
+                    if time.monotonic() > deadline:
+                        raise FetchError("remote_unavailable")
+                    size += len(chunk)
+                    if size > 2 * 1024 * 1024:
+                        raise FetchError("remote_response_limit")
+                    chunks.append(chunk)
+                return json.loads(b"".join(chunks))
+    except (requests.RequestException, ValueError):
+        raise FetchError("remote_unavailable") from None
+
+
+def project(b):
+    data = get(b, "")
+    try:
+        path = data["path_with_namespace"]
+        branch = data["default_branch"]
+        if (
+            data["id"] != b["project_id"]
+            or not isinstance(path, str)
+            or len(path) > 500
+            or len(path.split("/")) < 2
+            or any(
+                not re.fullmatch(r"[A-Za-z0-9_.-]+", part) or part in {".", ".."}
+                for part in path.split("/")
+            )
+            or not isinstance(branch, str)
+            or not 1 <= len(branch) <= 200
+        ):
+            raise ValueError()
+        languages = get(b, "/languages")
+        if (
+            not isinstance(languages, dict)
+            or len(languages) > 50
+            or any(
+                not isinstance(name, str)
+                or not 1 <= len(name) <= 100
+                or type(percent) not in (int, float)
+                or not 0 <= percent <= 100
+                for name, percent in languages.items()
+            )
+        ):
+            raise ValueError()
+        return {
+            "repository_path": path,
+            "web_url": b["url"] + "/" + path,
+            "default_branch": branch,
+            "languages": sorted(languages),
+        }
+    except (KeyError, TypeError, ValueError):
+        raise FetchError("remote_metadata_invalid") from None
+
+
+def resolve(b, ref):
+    if not allowed_ref(ref, b["allowed_refs"]):
+        raise FetchError("ref_not_allowed")
+    data = get(b, "/repository/branches/" + quote(ref, safe=""))
+    try:
+        sha = data["commit"]["id"]
+        if data["name"] != ref or not isinstance(sha, str) or not SHA.fullmatch(sha):
+            raise ValueError()
+        return sha
+    except (KeyError, TypeError, ValueError):
+        raise FetchError("remote_metadata_invalid") from None
