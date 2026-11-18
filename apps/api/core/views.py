@@ -74,6 +74,8 @@ def project_metadata(user, project):
     return {
         "id": project.id,
         "name": project.name,
+        "technology_stack": project.technology_stack,
+        "team_name": project.team_name,
         "organization_id": project.organization_id,
         "group_id": project.group_id,
         **access,

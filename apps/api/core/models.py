@@ -39,6 +39,8 @@ class Group(Entity):
 
 
 class Project(Entity):
+    technology_stack = models.CharField(max_length=200, blank=True)
+    team_name = models.CharField(max_length=200, blank=True)
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
     group = models.ForeignKey(Group, null=True, blank=True, on_delete=models.PROTECT)
     name = models.CharField(max_length=200)

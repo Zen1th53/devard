@@ -33,6 +33,8 @@ class StrictInput(serializers.Serializer):
 
 
 class ProjectInput(StrictInput):
+    technology_stack = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    team_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
     name = serializers.CharField(max_length=200, allow_blank=False)
     organization_id = serializers.UUIDField()
     group_id = serializers.UUIDField(required=False, allow_null=True)

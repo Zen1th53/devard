@@ -178,6 +178,14 @@
                       "null"
                     ],
                     "format": "uuid"
+                  },
+                  "technology_stack": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "team_name": {
+                    "type": "string",
+                    "maxLength": 200
                   }
                 }
               }
@@ -1945,6 +1953,67 @@
           }
         }
       }
+    },
+    "/projects/portfolio": {
+      "get": {
+        "operationId": "projectPortfolio",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "gate",
+            "schema": {
+              "enum": [
+                "pass",
+                "fail",
+                "pending",
+                "error",
+                "expired",
+                "not_evaluated"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized project portfolio, filters before 20-row pagination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Portfolio"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filters"
+          },
+          "403": {
+            "description": "Authentication required"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2009,6 +2078,12 @@
                 }
               }
             }
+          },
+          "technology_stack": {
+            "type": "string"
+          },
+          "team_name": {
+            "type": "string"
           }
         },
         "required": [
@@ -2017,7 +2092,9 @@
           "permissions",
           "organization_id",
           "group_id",
-          "sources"
+          "sources",
+          "technology_stack",
+          "team_name"
         ]
       },
       "Run": {
@@ -3254,6 +3331,93 @@
           "static_scanners",
           "git_available",
           "dast_available"
+        ]
+      },
+      "PortfolioProject": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gate_status": {
+            "enum": [
+              "not_evaluated",
+              "pending",
+              "pass",
+              "fail",
+              "error",
+              "expired"
+            ]
+          },
+          "severity_counts": {
+            "$ref": "#/components/schemas/SeverityCounts"
+          },
+          "scan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OverviewRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_active_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project",
+          "organization",
+          "namespace",
+          "owners",
+          "gate_status",
+          "severity_counts",
+          "scan",
+          "has_active_run"
+        ]
+      },
+      "Portfolio": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioProject"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "results",
+          "total",
+          "next_page"
         ]
       }
     }

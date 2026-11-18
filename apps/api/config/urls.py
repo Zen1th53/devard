@@ -4,6 +4,7 @@ from core import (
     gates,
     health,
     oidc,
+    portfolio,
     project_views,
     runner_views,
     sbom_views,
@@ -13,6 +14,7 @@ from core import (
 from django.urls import path
 
 urlpatterns = [
+    path("api/v1/projects/portfolio", portfolio.Portfolio.as_view()),
     path("api/v1/activity", dashboard.Activity.as_view()),
     path("api/v1/projects/<uuid:id>/overview", dashboard.Overview.as_view()),
     path("api/v1/projects/<uuid:id>/scan-capabilities", dashboard.Capabilities.as_view()),

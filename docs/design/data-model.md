@@ -68,7 +68,7 @@ project и canonical payload hash: тот же payload возвращает пр
 другой — 409. Индексы project/status/severity, run/job, finding/occurrence.
 Большие отчёты в storage, не base64 в БД. Metadata переживают удаление blob.
 
-Связи соответствуют `apps/api/core/models.py`, migrations 0001–0011.
+Связи соответствуют `apps/api/core/models.py`, migrations 0001–0012.
 [Архитектура и развитие](architecture.md) · [Бизнес-логика](business-logic.md).
 
 SBOM сохраняет spec version, coverage/warnings, artifact и provenance; components
@@ -83,3 +83,6 @@ unique(finding, revision). Изменение и AuditEvent атомарны. AP
 Observation.severity фиксируется parser при finalize. Старые observations имеют
 unknown и требуют нового анализа для gate. PolicyVersion хранит JSON + SHA256;
 GateEvaluation — inputs/hash, actor/time, status/reasons и expires_at.
+
+Project.technology_stack и team_name — объявленные метаданные до 200 символов,
+не RBAC bindings. Старые значения пусты; team label не является Group membership.
