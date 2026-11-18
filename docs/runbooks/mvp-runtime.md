@@ -234,3 +234,43 @@ GET `/api/v1/scan-runs/:id/gate`. POST `/api/v1/gates/evaluate` принимае
 `{"run_id":"…"}`, session + CSRF обязательны. Повторная оценка сохраняется отдельно
 и не продлевает срок старого анализа. Для CI пока нет enforcement/service token:
 не используйте этот baseline как подтверждение GitLab exact-SHA acceptance.
+
+## GitLab source (до CI enforcement)
+
+1. Создать platform project; взять UUID из портфеля.
+2. Оператор сервера добавляет approved HTTPS origin и project-bound credential.
+   Пример (токен вводится скрыто, не в command line):
+
+```sh
+.venv/bin/python infra/dev/configure_gitlab.py \
+  --instance corp --url https://gitlab.example.com \
+  --project PLATFORM_PROJECT_UUID --remote-project NUMERIC_GITLAB_ID \
+  --secret-ref project-source --allowed-ref main --allowed-ref 'release/*'
+```
+
+CLI пишет .local/gitlab.json 0600. Можно использовать --token-file /private/path
+0600 вместо hidden prompt. Для замены существующего ref нужен --replace. Используйте
+проверенный project access token с read_api + read_repository; минимальный role,
+поддержку token type и edition уточнить на вашем instance. Deploy token без API
+доступа не подходит текущему adapter. Не пересылайте JSON или токены в чат.
+
+3. В Scanning → GitLab выбрать approved доступ и «Проверить и подключить».
+4. Ввести разрешённую ветку; optional expected SHA должен равняться её HEAD.
+   «Получить исходники и запустить анализ» создаёт durable import. После получения
+   source появится ссылка на обычный run. Arbitrary historical SHA/MR/tags пока нет.
+5. В run/Gate видны snapshot SHA256 и GitLab commit SHA отдельно. CI/merge этим
+   ещё не блокируется. При смене token scopes/allowed refs проверить подключение
+   снова; старые imports с другой connection revision не завершаются.
+
+serve.py теперь запускает services.fetcher вместе с API/orchestrator/Vite;
+restart_control_plane.py перезапускает также fetcher. Git должен быть установлен
+в control plane. Worker стартует отдельно командой `.venv/bin/python -m services.fetcher`
+только если он не запущен supervisor. Зависшие imports переходят в interrupted
+после 180s; повтор — новая пользовательская попытка, не скрытый retry.
+
+Opt-in протокольный стенд с настоящим Git/сканерами/UI:
+`caffeinate -diu .venv/bin/python tests/e2e/gitlab_fixture_runtime.py` на macOS.
+Он временно включает HTTP только loopback, создаёт demo project, восстанавливает
+настройки в finally и не заменяет уже настроенный GitLab. Evidence содержит
+real_gitlab_server:false. Для настоящей приёмки нужны instance URL/version/edition
+и тестовый репозиторий, затем отдельно GitLab CI enforcement checks.

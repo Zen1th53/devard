@@ -30,7 +30,8 @@
 2. Temporal single-scanner workflow/admission и outbox dispatcher реализованы;
    реальные worker/server restart, history replay, duplicate delivery проверены.
    Multi-job/retry foundation реализован (ADR 0006); runner identity/revocation остаётся.
-3. GitLab exact SHA, approved instances/refs и credentials через secret_ref.
+3. GitLab source exact SHA, approved instances/refs и secret_ref реализованы;
+   реальный instance и CI pipeline/MR binding пока не приняты.
 4. Gitleaks, Syft→Grype, immutable versions/digests/feed provenance, real runs — выполнено.
 5. Ручной finding lifecycle/triage и SBOM UI — выполнено. Policy и воспроизводимый
    exact-SHA security gate — следующий блок.
@@ -183,3 +184,22 @@ optional declared stack/team сохраняются в БД (migration 0012), р
 Проверки: 74 PostgreSQL integration, 40 unit; 9 browser scenarios прошли,
 TS/Vite build, OpenAPI/generated DTO и Ruff прошли. Исторические recovery и
 полный real scanner rerun в этом блоке не повторялись; полный MVP ещё не принят.
+
+## GitLab source slice — текущая итерация
+
+Реализованы approved project-bound secret refs, connection verification,
+branch HEAD → exact SHA, durable import/cancel/recovery, safe Git blob export,
+snapshot origin/provenance, static-gitlab-v1 и соответствующий UX. ADR 0013.
+Настоящие Git fetch + четыре scanners + UI/gate прошли на **protocol fixture**;
+real_gitlab_server:false. Это не приёмка реального GitLab и не CI enforcement.
+Реальные instance/version/edition/test repository по-прежнему нужны; CI service
+identity, pipeline/MR binding, webhooks/template/enforcement — следующий блок.
+
+Проверки source slice: 83 PostgreSQL integration, 44 unit, 6 frontend tests;
+10 browser regressions и отдельный protocol-fixture browser с реальными Git,
+S3 и всеми четырьмя scanners прошли. Expected SHA mismatch, отмена/late worker,
+отзыв membership/account, connection revision и source identity проверены.
+OpenAPI/generated DTO, Ruff, migrations и TS/Vite build прошли. Vite private
+runtime-file access закрыт и проверен 403 на probe без секретов. После fixture
+GitLab настройки удалены, UI/API/fetcher восстановлены. Реальный GitLab server,
+version/edition и CI enforcement не считаются принятыми.

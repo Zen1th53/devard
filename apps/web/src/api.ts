@@ -19,10 +19,10 @@ async function readResponse<T>(response:Response):Promise<T>{
   }
   return response.status===204?undefined as T:response.json();
 }
-export async function api<T>(path:string, data?:unknown, method?:string):Promise<T> {
+export async function api<T>(path:string, data?:unknown, method?:string, extraHeaders?:Record<string,string>):Promise<T> {
   const multipart = data instanceof FormData;
   const response = await fetch('/api/v1'+path,{credentials:'same-origin',method:method ?? (data===undefined?'GET':'POST'),
-    headers:{...(data===undefined||multipart?{}:{'Content-Type':'application/json'}),...(data===undefined?{}:{'X-CSRFToken':csrf})},
+    headers:{...extraHeaders,...(data===undefined||multipart?{}:{'Content-Type':'application/json'}),...(data===undefined?{}:{'X-CSRFToken':csrf})},
     body:data===undefined?undefined:multipart?data:JSON.stringify(data)});
   return readResponse<T>(response);
 }

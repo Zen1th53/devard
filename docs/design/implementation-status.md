@@ -3,7 +3,7 @@
 Актуальная карта: [архитектура](architecture.md), [бизнес-логика](business-logic.md),
 [файлы](repository-map.md), [план MVP](mvp-plan.md).
 
-Текущее состояние: ZIP → Semgrep + Gitleaks + Syft → Grype → сохранённые
+Текущее состояние: ZIP / approved GitLab branch → exact SHA → Semgrep + Gitleaks + Syft → Grype → сохранённые
 находки/SBOM → UI; ручной triage и ZIP baseline security gate реализованы.
 Остаются расширение policy, GitLab exact SHA/enforcement, runner identity и финальная
 интегрированная приёмка. Далее — хронологический журнал, старые ограничения
@@ -144,3 +144,22 @@ optional declared stack/team сохраняются в БД (migration 0012), р
 Проверки: 74 PostgreSQL integration, 40 unit; 9 browser scenarios прошли,
 TS/Vite build, OpenAPI/generated DTO и Ruff прошли. Исторические recovery и
 полный real scanner rerun в этом блоке не повторялись; полный MVP ещё не принят.
+
+## GitLab source slice — текущая итерация
+
+Реализованы approved project-bound secret refs, connection verification,
+branch HEAD → exact SHA, durable import/cancel/recovery, safe Git blob export,
+snapshot origin/provenance, static-gitlab-v1 и соответствующий UX. ADR 0013.
+Настоящие Git fetch + четыре scanners + UI/gate прошли на **protocol fixture**;
+real_gitlab_server:false. Это не приёмка реального GitLab и не CI enforcement.
+Реальные instance/version/edition/test repository по-прежнему нужны; CI service
+identity, pipeline/MR binding, webhooks/template/enforcement — следующий блок.
+
+Проверки source slice: 83 PostgreSQL integration, 44 unit, 6 frontend tests;
+10 browser regressions и отдельный protocol-fixture browser с реальными Git,
+S3 и всеми четырьмя scanners прошли. Expected SHA mismatch, отмена/late worker,
+отзыв membership/account, connection revision и source identity проверены.
+OpenAPI/generated DTO, Ruff, migrations и TS/Vite build прошли. Vite private
+runtime-file access закрыт и проверен 403 на probe без секретов. После fixture
+GitLab настройки удалены, UI/API/fetcher восстановлены. Реальный GitLab server,
+version/edition и CI enforcement не считаются принятыми.

@@ -14,6 +14,8 @@
 │   │       ├── models.py            # БД: domain entities, constraints
 │   │       ├── services.py          # upload snapshot / create run
 │   │       ├── execution.py         # lease / finalize / aggregation / cancel / retry
+│   │       ├── gitlab.py            # approved origin / secret refs / bounded API / ref resolve
+│   │       ├── repositories.py      # connection / import / cancel API and permissions
 │   │       ├── portfolio.py         # scoped portfolio / search / effective gate / pagination
 │   │       ├── dashboard.py         # scoped Live Jobs / project pulse / capabilities / list metadata
 │   │       ├── gates.py             # baseline policy / captured inputs / evaluator / history API
@@ -38,6 +40,7 @@
 │       ├── Shell.tsx               # Header / Sidebar / project switcher / Live Jobs
 │       ├── Workspace.tsx           # project routes and page data
 │       ├── Overview.tsx            # gate/KPI/trend/categories/Pipeline
+│       ├── GitLabSource.tsx        # connection / source import stages / expected SHA
 │       ├── Scanning.tsx            # ZIP upload / immutable scanner capabilities
 │       ├── Findings.tsx            # server filters / table / accessible drawer
 │       ├── FindingContent.tsx      # shared evidence / triage / remediation
@@ -54,6 +57,7 @@
 │       └── style.css
 ├── services/
 │   ├── orchestrator/               # Temporal workflow, activities, outbox dispatcher
+│   ├── fetcher/                    # durable source queue / credential-isolated Git blob export
 │   └── runner/                     # trusted Linux executor / Podman runtime
 ├── scanners/adapters/semgrep/
 │   ├── languages.py                # supported suffixes shared with snapshot reader
@@ -88,6 +92,7 @@
 ```text
 .local/
 ├── dev-env.json                  # приватная конфигурация, не печатать/не коммитить
+├── gitlab.json                   # optional project-bound credential backing, 0600
 ├── scanner-profile.json          # runtime-verified local profile
 ├── postgres/ / pgdata/           # binaries / PostgreSQL data
 ├── identity/                    # Keycloak/JDK/config

@@ -14,6 +14,9 @@ flowchart LR
   API --> AUTH[Authorization: additive project/group roles]
   API --> SVC[Бизнес-сервисы: snapshots / runs / finalize / memberships / triage / gate / project pulse / portfolio]
   SVC --> DB[(PostgreSQL :5432)]
+  FETCH[Source fetcher / durable import queue] --> DB
+  FETCH -->|Approved origin / exact SHA / no checkout| GLAB[GitLab]
+  FETCH -->|Validated immutable snapshot| S3
   SVC --> S3[(S3: SeaweedFS :8333)]
   REAP[Orchestrator: Temporal worker + outbox dispatcher] --> DB
   REAP <--> TEMP[(Temporal :7233 / durable history)]
@@ -54,7 +57,7 @@ Source-sensitive snippets и raw artifacts требуют отдельных п�
 flowchart TD
   NOW[Готово: ZIP / четыре scanners / SBOM / triage / ZIP gate / OIDC / RBAC / S3 / Temporal]
   NOW --> P[1. Расширение policy: holds / waivers / mandatory inheritance]
-  P --> G[2. GitLab approved instance / exact SHA / secret_ref]
+  P --> G[2. GitLab source implemented; real instance acceptance / CI binding next]
   G --> R[3. Runner identity / revocation]
   R --> E[4. GitLab CI enforcement + integrated E2E / independent review]
   E --> MVP[Static MVP принят]
@@ -69,7 +72,8 @@ per-runner identity/revocation ещё остаются. Детали: [ADR 0004]
 Миграция multi-job/attempt и агрегация coverage выполнены (ADR 0006).
 Configured live plan: Semgrep + Gitleaks + Syft → Grype (ADR 0007/0008).
 Ручной triage реализован (ADR 0009). ZIP baseline gate реализован (ADR 0010); следующий этап — GitLab binding и расширение policy. Gate нельзя считать pass при missing/error/partial обязательном scanner.
-ZIP не получает фиктивный Git SHA. GitLab-приёмка зависит от реального instance,
+ZIP не получает фиктивный Git SHA. GitLab source import реализован (ADR 0013); CI binding/enforcement ещё отсутствуют.
+GitLab-приёмка зависит от реального instance,
 его version/edition и тестового проекта; эти параметры пока не предоставлены.
 
 ## Связанные карты и правила обновления

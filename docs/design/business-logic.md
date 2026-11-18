@@ -217,3 +217,43 @@ KPI «активные» исключают resolved/false_positive; weekly tren
 Portfolio использует последний созданный run для gate и активный run для состояния
 исполнения, если такой есть. Не подставляет результаты другого проекта и не выводит
 pass из нулевых counts. Подробнее: [ADR 0012](../adr/0012-project-portfolio.md).
+
+## GitLab source → exact SHA → scan
+
+```mermaid
+sequenceDiagram
+  actor U as Maintainer / Developer
+  participant UI as GitLabSource
+  participant API as repositories.py
+  participant DB as PostgreSQL
+  participant F as Source fetcher
+  participant G as Approved GitLab
+  U->>UI: Проверить approved binding
+  UI->>API: repository POST secret_ref
+  API->>G: Project metadata / default branch / languages
+  API->>DB: Connection revision + audit
+  U->>UI: Ref + optional expected SHA
+  UI->>API: Create import + Idempotency-Key
+  API->>DB: Queued SourceImport
+  F->>DB: Claim + deadline
+  F->>G: Resolve branch → SHA; fetch that SHA
+  F->>F: Verify commit/tree; export blobs; inspect ZIP
+  F->>DB: Check status / scope / revision / actor
+  F->>DB: Snapshot origin + run + audit atomically
+  UI->>API: Poll import → link to run
+  Note over F,DB: Existing Temporal/scanner flow begins after import
+```
+
+| Ответственность | Код |
+|---|---|
+| Approved instance/secret_ref, bounded API и branch resolve | `core/gitlab.py` |
+| Scope/permissions, idempotency, connection revision/cancel | `core/repositories.py` |
+| Claim/recovery/finalization before scan | `services/fetcher/__main__.py` |
+| Isolated Git env, exact SHA и safe blob export | `services/fetcher/git.py` |
+| Commit-bound evaluation | `core/gates.py: GITLAB_POLICY/capture/verdict` |
+| Configure local protected binding | `infra/dev/configure_gitlab.py` |
+| UX source selection / stages / immutable links | `GitLabSource.tsx`, `RunPage.tsx`, `FindingContent.tsx` |
+
+Для нового GitLab контекста нет фиктивного ZIP SHA=commit mapping; bytes и Git
+identity сохраняются отдельно. CI pipeline/MR binding и enforcement остаются
+следующим блоком. [ADR 0013](../adr/0013-gitlab-source-import.md).
