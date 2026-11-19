@@ -99,3 +99,8 @@ expiry/revocation) and CICheck (token, unique token/pipeline, captured context,
 SourceImport, pinned PolicyVersion, saved GateEvaluation). No bearer plaintext is
 stored. CI gate inputs include exact instance/project/ref/SHA/pipeline/source;
 interactive ZIP/GitLab imports keep their existing source identity semantics.
+
+Credential rotation now advances RepositoryConnection.revision even when the private
+reference and public metadata stay identical; same-token verification is idempotent.
+CI/source-import revision fences invalidate old identities after token replacement.
+No new migration; source secrets remain exclusively in private backing. ADR 0016.

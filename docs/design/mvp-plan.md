@@ -237,3 +237,15 @@ client/YAML реализованы (ADR 0015). UX токенов находит�
 
 DAST, SonarScanner/Trivy/CodeQL, Jira/GitLab tickets, custom rulesets и отдельные
 scan exclusions остаются дальнейшим расширением после Static MVP.
+
+## После реальной локальной GitLab-приёмки
+
+GitLab CE 19.5.6 установлен в Docker; source/protected-push CI, fail→pass, revoke,
+rotation и restart проверены на настоящем GitLab Runner. ADR 0016. Первый пункт
+предыдущего списка закрыт для этого локального instance и реализованного push scope.
+
+Главный следующий блок теперь подтверждён тестом: защита от удаления/подмены gate
+job/client/CI variables. Сейчас green pipeline без AppSec всё ещё можно merge.
+Нужны trusted CI configuration/client, GitLab OIDC exchange и конкретные правила
+MR/merged-results/fork/release; затем runner identities/revocation, hold и независимая
+итоговая приёмка. Static MVP целиком ещё не принят.

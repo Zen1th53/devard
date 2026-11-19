@@ -1,0 +1,40 @@
+# Local acceptance stand only. Images are resolved to immutable digests by install.py.
+services:
+  gitlab:
+    image: ${GITLAB_IMAGE:?Run install.py first}
+    container_name: appsec-gitlab
+    hostname: gitlab.local
+    restart: unless-stopped
+    shm_size: 256m
+    mem_limit: 8g
+    ports:
+      - "127.0.0.1:8929:8929"
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://127.0.0.1:8929'
+        nginx['listen_port'] = 8929
+        letsencrypt['enable'] = false
+        prometheus_monitoring['enable'] = false
+        alertmanager['enable'] = false
+        gitlab_rails['gitlab_signup_enabled'] = false
+        gitlab_rails['usage_ping_enabled'] = false
+        puma['worker_processes'] = 2
+        sidekiq['concurrency'] = 5
+    volumes:
+      - gitlab-config:/etc/gitlab
+      - gitlab-logs:/var/log/gitlab
+      - gitlab-data:/var/opt/gitlab
+  runner:
+    image: ${RUNNER_IMAGE:?Run install.py first}
+    container_name: appsec-gitlab-runner
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - gitlab-runner-config:/etc/gitlab-runner
+      - /var/run/docker.sock:/var/run/docker.sock
+    profiles: [runner]
+volumes:
+  gitlab-config:
+  gitlab-logs:
+  gitlab-data:
+  gitlab-runner-config:

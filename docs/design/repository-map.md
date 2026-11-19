@@ -126,3 +126,8 @@ push, deploy или независимое принятие MVP.
 - `integrations/gitlab/`: stdlib Python client and protected-push YAML example.
 - `tests/integration/test_ci.py`, `tests/unit/test_ci_client.py`: identity/context
   boundaries; protocol-fixture browser uses real fetch/scanners and the actual client.
+
+`infra/dev/gitlab/`: Docker GitLab/Runner compose, verified host OCI loader, bootstrap
+and loopback tunnel. `tests/e2e/gitlab_selfhosted_runtime.py`, `_boundaries.py`,
+`_restart.py` and `gitlab-selfhosted.spec.ts`: opt-in real GitLab acceptance; separate
+from the lightweight protocol fixture. All live secrets/state remain under .local.

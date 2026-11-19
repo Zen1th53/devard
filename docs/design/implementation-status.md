@@ -197,3 +197,29 @@ workspace, оба OIDC origins и private-file deny. Это сервисный b
 attestation job identity. Реальный GitLab/version/edition, MR/tag/fork context,
 обязательность merge/release, webhooks/statuses, runner identity/revoke, hold и
 независимая интегральная приёмка остаются.
+
+## Real Docker GitLab CE acceptance — 2026-11-18 local
+
+Реальный GitLab **CE 19.5.6** и GitLab Docker Runner установлены в отдельном профиле
+Colima. Это уже real_gitlab_server:true, не protocol fixture. Подключение и CI token
+выданы через UI. Pipeline 2 дал fail на уязвимом commit, pipeline 3 — pass после
+исправления; работали четыре настоящих сканера. Wrong SHA/project/instance/MR/policy
+отклонены, idempotency и CI revoke проверены. GitLab source credential revoke → 503;
+rotation → прежний CI token 401; новый CI token → последний pipeline 10 pass.
+Restart GitLab и AppSec сохранил repo SHA, pipeline и тот же saved gate/policy/context.
+
+Найден и исправлен дефект: token-only rotation при стабильном secret_ref не менял
+connection revision. Добавлен regression test; same-token verify остаётся idempotent.
+
+**Обнаруженный незакрытый обход:** удалить AppSec job, получить green pipeline и
+merge HTTP 200 оказалось возможно. Pipeline success requirement не доказывает,
+что AppSec выполнялся. Test repository восстановлен, pipeline 10 pass. Mandatory
+merge/release, trusted CI configuration/client, OIDC, MR/tag/fork, per-runner identity,
+hold и независимая интегральная приёмка по-прежнему не закрыты. ADR 0016.
+
+Итоговые проверки этой итерации: 109 PostgreSQL integration, 59 unit; OpenAPI,
+generated DTO, Ruff, migration check и TS/Vite build прошли. Два real-GitLab browser
+сценария (setup и GitLab/AppSec inspection) прошли; настоящие GitLab pipelines,
+credential boundary checks и restart выполнены отдельными runtime scripts.
+Итоговый Docker GitLab healthy, Runner запущен. Credentials и state оставлены в
+private .local; конфигурация активного подключения/CI восстановлена после probes.

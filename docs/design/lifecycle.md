@@ -79,3 +79,8 @@ queued → resolving → fetching → processing → completed, failed/cancelled
 GET CI status is pending until import/run terminates; then save one gate, return
 pass/fail/error/expired. Import failure is error. Repeated polls cannot select a new
 run or extend gate TTL; revoked identity or unavailable GitLab returns denial/error.
+
+GitLab source token replacement increments connection revision: in-flight imports
+and issued CI identities with the prior revision are invalid. Same-token verify
+does not advance revision. Real GitLab revoke/replacement and final pass were
+exercised; GitLab outage yields CI 503 instead of returning saved pass. ADR 0016.

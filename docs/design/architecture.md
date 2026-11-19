@@ -73,8 +73,9 @@ per-runner identity/revocation ещё остаются. Детали: [ADR 0004]
 Configured live plan: Semgrep + Gitleaks + Syft → Grype (ADR 0007/0008).
 Ручной triage реализован (ADR 0009). ZIP baseline gate реализован (ADR 0010); следующий этап — GitLab binding и расширение policy. Gate нельзя считать pass при missing/error/partial обязательном scanner.
 ZIP не получает фиктивный Git SHA. GitLab source import реализован (ADR 0013); CI service token и protected-push pipeline/SHA binding реализованы (ADR 0015); real GitLab enforcement ещё не принят.
-GitLab-приёмка зависит от реального instance,
-его version/edition и тестового проекта; эти параметры пока не предоставлены.
+Локальный реальный GitLab CE 19.5.6 развёрнут в Docker и прошёл source/protected-push CI
+приёмку (ADR 0016). Обход через удаление CI job подтверждён; обязательность
+merge/release ещё не принята.
 
 ## Связанные карты и правила обновления
 
@@ -87,3 +88,7 @@ GitLab-приёмка зависит от реального instance,
 карты в том же коммите. Для нового этапа переносить узлы из planned только после
 реального исполнения и соответствующих проверок. Исторические ADR и MARSHAL
 design inputs сохраняются; фактическая текущая карта находится здесь.
+
+Локальная GitLab-инфраструктура: отдельная Docker/Colima VM, persistent GitLab
+volumes, GitLab Docker Runner и loopback API tunnel. Scanner VM не заменена.
+Схема production TLS/network и обязательные MR checks этим стендом не заявляются.

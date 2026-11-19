@@ -274,3 +274,8 @@ pins policy and queues exact-SHA import → four scanners → saved CI-context g
 client exits zero only for fresh pass. Token revoke/expiry or issuer/connection
 changes deny access. Human APIs do not accept this bearer token. MR/tag/fork, OIDC
 workload exchange and mandatory merge/release protection remain pending real GitLab.
+
+Real local GitLab CE acceptance (ADR 0016): vulnerable push → failed CI; fixed push
+→ successful CI; token/source-credential revoke and rotation fail closed; repository,
+pipeline and saved gate survive restart. Deleting AppSec job still permits a green
+pipeline/merge in the test project. Mandatory merge/release remains an explicit gap.
