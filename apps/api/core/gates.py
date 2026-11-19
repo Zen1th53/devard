@@ -34,6 +34,11 @@ GITLAB_CI_POLICY = {
     "version": "static-gitlab-ci-v1",
     "evaluator_version": "gitlab-ci-gate-v1",
 }
+GITLAB_OIDC_POLICY = {
+    **GITLAB_CI_POLICY,
+    "version": "static-gitlab-oidc-v1",
+    "evaluator_version": "gitlab-oidc-gate-v1",
+}
 TERMINAL = {"completed", "partial", "failed", "cancelled", "timed_out"}
 SEVERITIES = {"info", "low", "medium", "high", "critical"}
 
@@ -51,7 +56,7 @@ def reason(code, scanner=None, finding_id=None, observation_id=None):
 def verdict(inputs, policy):
     """Only captured JSON inputs; evaluation time is an explicit input."""
     reasons, blockers = [], []
-    if policy["version"] in {"static-gitlab-v1", "static-gitlab-ci-v1"}:
+    if policy["version"] in {"static-gitlab-v1", "static-gitlab-ci-v1", "static-gitlab-oidc-v1"}:
         source = inputs.get("source", {})
         if (
             source.get("kind") != "gitlab"
@@ -68,7 +73,7 @@ def verdict(inputs, policy):
             )
         ):
             reasons.append(reason("source_identity_missing"))
-    if policy["version"] == "static-gitlab-ci-v1":
+    if policy["version"] in {"static-gitlab-ci-v1", "static-gitlab-oidc-v1"}:
         context = inputs.get("ci_context", {})
         source = inputs.get("source", {})
         if (
@@ -76,12 +81,42 @@ def verdict(inputs, policy):
                 context.get(key) != source.get(key)
                 for key in ("instance_url", "remote_project_id", "ref", "commit_sha")
             )
-            or context.get("source") != "push"
+            or context.get("source")
+            not in (
+                {"push", "merge_request_event"}
+                if policy["version"] == "static-gitlab-oidc-v1"
+                else {"push"}
+            )
             or type(context.get("pipeline_id")) is not int
             or context.get("pipeline_id", 0) < 1
         ):
             reasons.append(reason("ci_context_mismatch"))
     now = parse_datetime(inputs["evaluated_at"])
+    if policy["version"] == "static-gitlab-oidc-v1":
+        identity = inputs.get("ci_identity", {})
+        context = inputs.get("ci_context", {})
+        if (
+            any(
+                type(identity.get(key)) is not int or identity.get(key, 0) < 1
+                for key in ("job_id", "runner_id", "trust_revision")
+            )
+            or identity.get("issuer") != context.get("instance_url")
+            or not isinstance(identity.get("audience"), str)
+            or not re.fullmatch(r"urn:appsec:ci:[a-f0-9-]{36}", identity.get("audience", ""))
+            or not isinstance(identity.get("jti_sha256"), str)
+            or not re.fullmatch(r"[a-f0-9]{64}", identity.get("jti_sha256", ""))
+            or type(identity.get("expires_at")) is not int
+            or identity.get("expires_at", 0) <= now.timestamp()
+            or (
+                context.get("source") == "merge_request_event"
+                and (
+                    type(context.get("mr_iid")) is not int
+                    or context.get("mr_iid", 0) < 1
+                    or not context.get("target_ref")
+                )
+            )
+        ):
+            reasons.append(reason("ci_identity_invalid"))
     expires = None
     finished = parse_datetime(inputs["finished_at"]) if inputs["finished_at"] else None
     if finished:
@@ -208,6 +243,8 @@ def evaluate(actor, run_id):
     inputs = capture(run, now)
     if check:
         inputs["ci_context"] = check.context
+        if check.trust_id:
+            inputs["ci_identity"] = check.identity
     status, reasons, expires = verdict(inputs, policy.document)
     result = GateEvaluation.objects.create(
         run=run,

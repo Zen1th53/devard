@@ -279,3 +279,13 @@ Real local GitLab CE acceptance (ADR 0016): vulnerable push → failed CI; fixed
 → successful CI; token/source-credential revoke and rotation fail closed; repository,
 pipeline and saved gate survive restart. Deleting AppSec job still permits a green
 pipeline/merge in the test project. Mandatory merge/release remains an explicit gap.
+
+## Trusted GitLab CI and detached MR (ADR 0017)
+
+Manager configures pinned external CI path/runner IDs → GitLab signed job identity →
+server verifies signature/claims and live project/job/pipeline → frozen source and
+policy → four scanners → job-specific gate. Configured trust disables bearer fallback,
+even paused. Detached same-project MR must reference current source SHA, approved
+source/target refs and protected target; failed/skipped pipelines block native merge.
+A successful job is still cached by GitLab: later gate expiry/hold requires a live
+merge control; it is not provided by native pipeline-success settings alone.

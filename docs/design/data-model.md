@@ -71,7 +71,7 @@ project и canonical payload hash: тот же payload возвращает пр
 другой — 409. Индексы project/status/severity, run/job, finding/occurrence.
 Большие отчёты в storage, не base64 в БД. Metadata переживают удаление blob.
 
-Связи соответствуют `apps/api/core/models.py`, migrations 0001–0015.
+Связи соответствуют `apps/api/core/models.py`, migrations 0001–0016.
 [Архитектура и развитие](architecture.md) · [Бизнес-логика](business-logic.md).
 
 SBOM сохраняет spec version, coverage/warnings, artifact и provenance; components
@@ -104,3 +104,10 @@ Credential rotation now advances RepositoryConnection.revision even when the pri
 reference and public metadata stay identical; same-token verification is idempotent.
 CI/source-import revision fences invalidate old identities after token replacement.
 No new migration; source secrets remain exclusively in private backing. ADR 0016.
+
+Migration 0016 adds CITrust (connection revision, manager, pinned external config path,
+allowed GitLab Runner IDs, enabled/revision/activation), and a second CICheck identity
+variant. DB enforces exactly one of token or trust+job; unique(trust,job). CICheck
+retains trust revision and safe signed identity, including a hash of JTI, never JWT
+plaintext. New job snapshots also capture the pinned config path so later trust edits
+do not rewrite provenance. Policy/run/source/gate bindings remain immutable. ADR 0017.

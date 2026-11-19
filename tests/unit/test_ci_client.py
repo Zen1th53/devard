@@ -120,3 +120,34 @@ def test_expired_pass_is_rejected_locally():
     stale["expires_at"] = "2000-01-01T00:00:00Z"
     with pytest.raises(ci.Failure, match="Expired"):
         ci.validate(stale, ci.context_from_env(env()))
+
+
+def test_oidc_mr_client_uses_project_scoped_endpoints_and_exact_context(tmp_path, monkeypatch):
+    values = {
+        **env(),
+        "APPSEC_OIDC_TOKEN": "signed-job-token." + "a" * 150,
+        "APPSEC_PROJECT_ID": "22222222-2222-4222-8222-222222222222",
+        "CI_PIPELINE_SOURCE": "merge_request_event",
+        "CI_COMMIT_REF_PROTECTED": "false",
+        "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "feature/test",
+        "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": "main",
+        "CI_MERGE_REQUEST_IID": "4",
+    }
+    context = ci.context_from_env(values)
+    assert (
+        context["mr_iid"] == 4
+        and context["source"] == "merge_request_event"
+        and context["ref"] == "feature/test"
+    )
+    paths = []
+
+    def request(base, token, path, payload=None, timeout=20):
+        paths.append(path)
+        return {**result("pending" if payload else "pass"), "context": context}
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ci, "request", request)
+    assert ci.run(values) == 0
+    assert paths[0] == "/ci/projects/" + values["APPSEC_PROJECT_ID"] + "/checks"
+    assert paths[1].startswith(paths[0] + "/")
+    assert values["APPSEC_OIDC_TOKEN"] not in (tmp_path / "appsec-gate.json").read_text()

@@ -2710,6 +2710,251 @@
           }
         }
       }
+    },
+    "/projects/{id}/ci-trust": {
+      "get": {
+        "operationId": "ciTrustSettings",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CITrustSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unsupported context"
+          },
+          "401": {
+            "description": "Invalid/expired job identity"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflicting job/context"
+          },
+          "503": {
+            "description": "GitLab unavailable or trust/job/context changed; never pass"
+          }
+        }
+      },
+      "post": {
+        "operationId": "ciTrustConfigure",
+        "x-permission": "credential:write",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CITrust"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unsupported context"
+          },
+          "401": {
+            "description": "Invalid/expired job identity"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflicting job/context"
+          },
+          "503": {
+            "description": "GitLab unavailable or trust/job/context changed; never pass"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CITrustInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ci/projects/{id}/checks": {
+      "post": {
+        "operationId": "oidcCheckCreate",
+        "x-permission": "ci:oidc",
+        "security": [
+          {
+            "gitlabIDToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CICheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unsupported context"
+          },
+          "401": {
+            "description": "Invalid/expired job identity"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflicting job/context"
+          },
+          "503": {
+            "description": "GitLab unavailable or trust/job/context changed; never pass"
+          },
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CICheck"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CIContext"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ci/projects/{id}/checks/{check_id}": {
+      "get": {
+        "operationId": "oidcCheckPoll",
+        "x-permission": "ci:oidc",
+        "security": [
+          {
+            "gitlabIDToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "check_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CICheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unsupported context"
+          },
+          "401": {
+            "description": "Invalid/expired job identity"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflicting job/context"
+          },
+          "503": {
+            "description": "GitLab unavailable or trust/job/context changed; never pass"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2727,6 +2972,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Project/connection-bound expiring service token; only CI endpoints."
+      },
+      "gitlabIDToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "GitLab RS256 ID token for an approved project/job/runner; not a session or runner token."
       }
     },
     "schemas": {
@@ -3751,7 +4002,15 @@
           },
           "inputs": {
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "properties": {
+              "ci_context": {
+                "$ref": "#/components/schemas/CIContext"
+              },
+              "ci_identity": {
+                "$ref": "#/components/schemas/CIJobIdentity"
+              }
+            }
           },
           "source": {
             "$ref": "#/components/schemas/SourceOrigin"
@@ -4423,8 +4682,16 @@
           "source": {
             "type": "string",
             "enum": [
-              "push"
+              "push",
+              "merge_request_event"
             ]
+          },
+          "mr_iid": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "target_ref": {
+            "type": "string"
           }
         }
       },
@@ -4477,7 +4744,8 @@
         "required": [
           "can_manage",
           "ready",
-          "tokens"
+          "tokens",
+          "oidc_required"
         ],
         "properties": {
           "can_manage": {
@@ -4491,6 +4759,9 @@
             "items": {
               "$ref": "#/components/schemas/CIToken"
             }
+          },
+          "oidc_required": {
+            "type": "boolean"
           }
         }
       },
@@ -4598,6 +4869,147 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "CITrustInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "config_path": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "runner_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "config_path",
+          "runner_ids"
+        ]
+      },
+      "CITrust": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "config_path": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "runner_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "connection_revision": {
+            "type": "integer"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "activated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "config_path",
+          "runner_ids",
+          "enabled",
+          "id",
+          "revision",
+          "connection_revision",
+          "audience",
+          "activated_at",
+          "usable"
+        ]
+      },
+      "CITrustSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "trust": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CITrust"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_manage": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "trust",
+          "can_manage"
+        ]
+      },
+      "CIJobIdentity": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "job_id",
+          "runner_id",
+          "jti_sha256",
+          "expires_at",
+          "issuer",
+          "audience",
+          "trust_revision"
+        ],
+        "properties": {
+          "job_id": {
+            "type": "integer"
+          },
+          "runner_id": {
+            "type": "integer"
+          },
+          "jti_sha256": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "integer"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "trust_revision": {
+            "type": "integer"
+          },
+          "config_path": {
+            "type": "string"
           }
         }
       }

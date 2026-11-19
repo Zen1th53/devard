@@ -18,7 +18,15 @@ from rest_framework.views import APIView
 from .authorization import authorize, has_permission
 from .gates import GITLAB_CI_POLICY, digest, evaluate, metadata, pinned_policy
 from .gitlab import FetchError, SourceUnavailable, verify_pipeline
-from .models import AuditEvent, CICheck, CIToken, Project, RepositoryConnection, SourceImport
+from .models import (
+    AuditEvent,
+    CICheck,
+    CIToken,
+    CITrust,
+    Project,
+    RepositoryConnection,
+    SourceImport,
+)
 from .project_views import StrictInput
 from .repositories import verified_binding
 from .services import Conflict
@@ -30,6 +38,7 @@ def token_valid(token):
     return (
         token.revoked_at is None
         and token.expires_at > timezone.now()
+        and not CITrust.objects.filter(connection=token.connection).exists()
         and token.connection.project_id == token.project_id
         and token.connection.revision == token.connection_revision
         and all(
@@ -45,13 +54,17 @@ def token_valid(token):
 
 
 def validate_check(check):
+    if check.policy.sha256 != digest(check.policy.document):
+        raise FetchError("ci_policy_invalid")
+    if check.trust_id:
+        from .ci_oidc import validate_saved
+
+        return validate_saved(check)
     token = CIToken.objects.select_related("issued_by", "connection", "project").get(
         id=check.token_id
     )
     if not token_valid(token):
         raise FetchError("ci_identity_revoked")
-    if check.policy.sha256 != digest(check.policy.document):
-        raise FetchError("ci_policy_invalid")
     return verify_pipeline(verified_binding(token.connection), check.context)
 
 
@@ -96,7 +109,14 @@ class Tokens(APIView):
             ready = False
         rows = CIToken.objects.filter(project=p).order_by("-created_at")[:50] if manage else []
         return Response(
-            {"can_manage": manage, "ready": ready, "tokens": [token_metadata(t) for t in rows]}
+            {
+                "can_manage": manage,
+                "ready": ready,
+                "oidc_required": CITrust.objects.filter(connection=connection).exists()
+                if connection
+                else False,
+                "tokens": [token_metadata(t) for t in rows],
+            }
         )
 
     def post(self, request, id):
@@ -110,6 +130,10 @@ class Tokens(APIView):
             c = RepositoryConnection.objects.filter(project=p).first()
             if not c:
                 raise serializers.ValidationError("Сначала подключите GitLab.")
+            if CITrust.objects.filter(connection=c).exists():
+                raise serializers.ValidationError(
+                    "Для проекта настроен OIDC trust. Используйте GitLab ID token; bearer fallback отключён."
+                )
             try:
                 verified_binding(c)
             except FetchError:

@@ -75,6 +75,10 @@
     "CIToken",
     "SourceImport",
     "PolicyVersion",
-    "GateEvaluation"
+    "GateEvaluation",
+    "CITrust"
+  ],
+  "CITrust": [
+    "RepositoryConnection"
   ]
 }

@@ -43,18 +43,26 @@ def origin(value):
 
 def context_from_env(env):
     try:
-        if env["CI_PIPELINE_SOURCE"] != "push" or env.get("CI_COMMIT_TAG"):
+        mr = env["CI_PIPELINE_SOURCE"] == "merge_request_event" and bool(
+            env.get("APPSEC_OIDC_TOKEN")
+        )
+        if (env["CI_PIPELINE_SOURCE"] != "push" and not mr) or env.get("CI_COMMIT_TAG"):
             raise ValueError()
-        if env.get("CI_COMMIT_REF_PROTECTED") != "true":
+        if not mr and env.get("CI_COMMIT_REF_PROTECTED") != "true":
             raise ValueError()
         context = {
             "instance_url": origin(env["CI_SERVER_URL"]),
             "remote_project_id": int(env["CI_PROJECT_ID"]),
             "pipeline_id": int(env["CI_PIPELINE_ID"]),
-            "ref": env["CI_COMMIT_REF_NAME"],
+            "ref": env["CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"] if mr else env["CI_COMMIT_REF_NAME"],
             "commit_sha": env["CI_COMMIT_SHA"],
-            "source": "push",
+            "source": "merge_request_event" if mr else "push",
         }
+        if mr:
+            context.update(
+                mr_iid=int(env["CI_MERGE_REQUEST_IID"]),
+                target_ref=env["CI_MERGE_REQUEST_TARGET_BRANCH_NAME"],
+            )
         if min(context["remote_project_id"], context["pipeline_id"]) < 1 or not re.fullmatch(
             r"[a-f0-9]{40}", context["commit_sha"]
         ):
@@ -114,23 +122,31 @@ def run(env=os.environ):
     context = context_from_env(env)
     try:
         base = origin(env["APPSEC_API_URL"])
-        token = env["APPSEC_CI_TOKEN"]
-        if not re.fullmatch(r"asoc_ci_[A-Za-z0-9_-]{43}", token):
-            raise ValueError()
+        oidc = bool(env.get("APPSEC_OIDC_TOKEN"))
+        token = env["APPSEC_OIDC_TOKEN"] if oidc else env["APPSEC_CI_TOKEN"]
+        if oidc:
+            project = env["APPSEC_PROJECT_ID"]
+            if not re.fullmatch(r"[a-f0-9-]{36}", project) or not 100 < len(token) <= 16384:
+                raise ValueError()
+            checks_path = "/ci/projects/" + project + "/checks"
+        else:
+            checks_path = "/ci/checks"
+            if not re.fullmatch(r"asoc_ci_[A-Za-z0-9_-]{43}", token):
+                raise ValueError()
         budget = int(env.get("APPSEC_CI_TIMEOUT", "1200"))
         if not 1 <= budget <= 1800:
             raise ValueError()
     except (KeyError, ValueError):
         raise Failure("Set APPSEC_API_URL, APPSEC_CI_TOKEN and timeout 1..1800 seconds") from None
     deadline = time.monotonic() + budget
-    result = validate(request(base, token, "/ci/checks", context, timeout=min(20, budget)), context)
+    result = validate(request(base, token, checks_path, context, timeout=min(20, budget)), context)
     check_id, policy_hash = result["id"], result["policy_sha256"]
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise Failure("CI gate timeout")
         result = validate(
-            request(base, token, "/ci/checks/" + check_id, timeout=min(20, remaining)),
+            request(base, token, checks_path + "/" + check_id, timeout=min(20, remaining)),
             context,
             check_id,
             policy_hash,

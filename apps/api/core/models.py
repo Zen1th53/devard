@@ -382,7 +382,11 @@ class CIToken(Entity):
 
 
 class CICheck(Entity):
-    token = models.ForeignKey(CIToken, on_delete=models.PROTECT)
+    token = models.ForeignKey(CIToken, null=True, on_delete=models.PROTECT)
+    trust = models.ForeignKey("CITrust", null=True, on_delete=models.PROTECT)
+    trust_revision = models.PositiveIntegerField(null=True)
+    job_id = models.PositiveBigIntegerField(null=True)
+    identity = models.JSONField(default=dict)
     source_import = models.OneToOneField(SourceImport, on_delete=models.PROTECT)
     pipeline_id = models.PositiveBigIntegerField()
     context = models.JSONField()
@@ -391,5 +395,24 @@ class CICheck(Entity):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["token", "pipeline_id"], name="ci_pipeline_identity")
+            models.UniqueConstraint(fields=["token", "pipeline_id"], name="ci_pipeline_identity"),
+            models.UniqueConstraint(fields=["trust", "job_id"], name="ci_oidc_job_identity"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(token__isnull=False, trust__isnull=True, job_id__isnull=True)
+                    | models.Q(token__isnull=True, trust__isnull=False, job_id__isnull=False)
+                ),
+                name="ci_identity_exclusive",
+            ),
         ]
+
+
+class CITrust(Entity):
+    connection = models.OneToOneField(RepositoryConnection, on_delete=models.PROTECT)
+    connection_revision = models.PositiveIntegerField()
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    config_path = models.CharField(max_length=1000)
+    runner_ids = models.JSONField()
+    enabled = models.BooleanField(default=True)
+    revision = models.PositiveIntegerField(default=1)
+    activated_at = models.DateTimeField()

@@ -84,3 +84,13 @@ GitLab source token replacement increments connection revision: in-flight import
 and issued CI identities with the prior revision are invalid. Same-token verify
 does not advance revision. Real GitLab revoke/replacement and final pass were
 exercised; GitLab outage yields CI 503 instead of returning saved pass. ADR 0016.
+
+## GitLab workload identity
+
+CITrust revision, connection revision, manager rights and enabled state fence imports
+and result reads. Signed JWT expiry/running job/current MR source are checked.
+Same trust/job/context/JTI is idempotent; another job cannot retrieve its check.
+Job retries create new job identities; completed/canceled jobs cannot poll a fresh
+pass. Pausing trust fails closed without re-enabling legacy bearer authentication.
+Historical gates remain project-readable and replayable. Long-delayed merge freshness
+and newly applied hold remain a separate lifecycle boundary. ADR 0017.

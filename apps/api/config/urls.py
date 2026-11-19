@@ -1,5 +1,6 @@
 from core import (
     ci,
+    ci_oidc,
     dashboard,
     events,
     gates,
@@ -16,6 +17,9 @@ from core import (
 from django.urls import path
 
 urlpatterns = [
+    path("api/v1/projects/<uuid:id>/ci-trust", ci_oidc.TrustSettings.as_view()),
+    path("api/v1/ci/projects/<uuid:id>/checks", ci_oidc.Checks.as_view()),
+    path("api/v1/ci/projects/<uuid:id>/checks/<uuid:check_id>", ci_oidc.Check.as_view()),
     path("api/v1/projects/<uuid:id>/ci-tokens", ci.Tokens.as_view()),
     path("api/v1/projects/<uuid:id>/ci-tokens/<uuid:token_id>/revoke", ci.Revoke.as_view()),
     path("api/v1/ci/checks", ci.Checks.as_view()),
