@@ -1,6 +1,6 @@
 # Техническая архитектура и развитие
 
-Актуализировано 2026-11-18 по коду, включая четыре scanner jobs, ручной triage, ZIP security gate и workspace UI с портфелем проектов. Это карта текущей реализации,
+Актуализировано 2026-11-18 по коду, включая четыре scanner jobs, ручной triage, ZIP security gate и workspace UI с портфелем проектов, trusted GitLab CI/OIDC и same-project detached MR. Это карта текущей реализации,
 а не подтверждение готовности всего MVP. Исходное ТЗ не изменяется.
 
 ## Реализованная система
@@ -11,6 +11,8 @@ flowchart LR
   WEB -->|HTTP API + session/CSRF| API[Django / DRF :8000]
   WEB -->|SSE статусов; REST fallback| API
   API <-->|OIDC code + PKCE| IDP[Keycloak :8180]
+  CI[Trusted GitLab job / no source checkout] -->|GitLab ID token + exact context| API
+  API -->|Configured JWKS + live job/pipeline/settings| GLAB
   API --> AUTH[Authorization: additive project/group roles]
   API --> SVC[Бизнес-сервисы: snapshots / runs / finalize / memberships / triage / gate / project pulse / portfolio]
   SVC --> DB[(PostgreSQL :5432)]
@@ -57,7 +59,7 @@ Source-sensitive snippets и raw artifacts требуют отдельных п�
 flowchart TD
   NOW[Готово: ZIP / четыре scanners / SBOM / triage / ZIP gate / OIDC / RBAC / S3 / Temporal]
   NOW --> P[1. Расширение policy: holds / waivers / mandatory inheritance]
-  P --> G[2. GitLab source implemented; protected-push CI binding; real instance / MR enforcement next]
+  P --> G[2. CI remaining: delayed merge freshness / fork / merged-result / release]
   G --> R[3. Runner identity / revocation]
   R --> E[4. GitLab CI enforcement + integrated E2E / independent review]
   E --> MVP[Static MVP принят]
@@ -72,10 +74,11 @@ per-runner identity/revocation ещё остаются. Детали: [ADR 0004]
 Миграция multi-job/attempt и агрегация coverage выполнены (ADR 0006).
 Configured live plan: Semgrep + Gitleaks + Syft → Grype (ADR 0007/0008).
 Ручной triage реализован (ADR 0009). ZIP baseline gate реализован (ADR 0010); следующий этап — GitLab binding и расширение policy. Gate нельзя считать pass при missing/error/partial обязательном scanner.
-ZIP не получает фиктивный Git SHA. GitLab source import реализован (ADR 0013); CI service token и protected-push pipeline/SHA binding реализованы (ADR 0015); real GitLab enforcement ещё не принят.
+ZIP не получает фиктивный Git SHA. GitLab source import реализован (ADR 0013); CI service token/protected push реализованы (ADR 0015); trusted external CI/OIDC и same-project detached MR реализованы и проверены (ADR 0017).
 Локальный реальный GitLab CE 19.5.6 развёрнут в Docker и прошёл source/protected-push CI
-приёмку (ADR 0016). Обход через удаление CI job подтверждён; обязательность
-merge/release ещё не принята.
+приёмку (ADR 0016). Обход удаления job закрыт для Developer через закреплённый
+внешний CI-файл и клиент; MR fail/pass/skip/права проверены (ADR 0017).
+Свежесть при отложенном merge, hold и release ещё не приняты.
 
 ## Связанные карты и правила обновления
 
@@ -91,4 +94,4 @@ design inputs сохраняются; фактическая текущая ка
 
 Локальная GitLab-инфраструктура: отдельная Docker/Colima VM, persistent GitLab
 volumes, GitLab Docker Runner и loopback API tunnel. Scanner VM не заменена.
-Схема production TLS/network и обязательные MR checks этим стендом не заявляются.
+Схема production TLS/network и полный merge/release lifecycle этим стендом не заявляются.

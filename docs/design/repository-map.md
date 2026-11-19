@@ -131,3 +131,15 @@ push, deploy или независимое принятие MVP.
 and loopback tunnel. `tests/e2e/gitlab_selfhosted_runtime.py`, `_boundaries.py`,
 `_restart.py` and `gitlab-selfhosted.spec.ts`: opt-in real GitLab acceptance; separate
 from the lightweight protocol fixture. All live secrets/state remain under .local.
+
+## Trusted CI/OIDC/MR slice
+
+- `apps/api/core/ci_oidc.py`: trusted settings, bounded JWKS/RS256, live job/pipeline
+  verification, detached same-project MR binding and dedicated CI authentication.
+- `integrations/gitlab/trusted_config.py`: self-contained pinned external job; embeds
+  reviewed client, no checkout/project execution, Python isolated mode.
+- `apps/web/src/CITrustSetup.tsx`, `GatePanel.tsx`: trust administration and captured
+  pipeline/job/MR/config provenance.
+- `tests/integration/test_ci_oidc.py`: signed identity, roles/CSRF, downgrade/replay
+  and trust/claim boundaries. `gitlab_oidc_*.py` and `gitlab-oidc.spec.ts`: real GitLab
+  push/MR/bypass/permissions/skip/final replay and UI acceptance.

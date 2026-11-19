@@ -81,3 +81,69 @@ Boundaries test намеренно создаёт MR с удалённым AppSe
 возможен при зелёном pipeline. После probe он возвращает approved job и безопасный
 код, ротирует credentials и получает новый pass. **Mandatory merge enforcement
 не принят**; подробности и границы дальнейшей работы — ADR 0016.
+
+## Актуальное продолжение: trusted CI / OIDC / detached MR
+
+После ADR 0017 стенд использует закреплённый внешний CI-файл и GitLab ID token.
+Legacy `APPSEC_CI_TOKEN` и прежние AppSec project variables удалены. Старые bearer
+acceptance scripts выше описывают исторический срез; они не должны заново включать
+bearer fallback для проекта с CITrust. Для OIDC использовать отдельные scripts:
+
+```sh
+caffeinate -diu -t 14400 .venv/bin/python tests/e2e/gitlab_oidc_runtime.py
+caffeinate -diu -t 14400 .venv/bin/python tests/e2e/gitlab_oidc_mr.py
+caffeinate -diu -t 14400 .venv/bin/python tests/e2e/gitlab_oidc_permissions.py
+caffeinate -diu -t 14400 .venv/bin/python tests/e2e/gitlab_oidc_skip.py
+```
+
+`gitlab_oidc_runtime.py` — setup test, запускать без активных CI jobs: смена trust
+инвалидирует прежнюю revision и задаёт новый activation fence. Он создаёт отдельный
+публичный policy project без секретов; write остаётся у security owner. GitLab source
+credential имеет **read-only** scopes read_api/read_repository и роль Maintainer для
+доступа к metadata поля запрета pipeline variable override. AppSec не получает write
+scope для source/CI identity validation. Не заменять этот токен bootstrap admin PAT.
+
+Для другого доверенного GitLab-проекта:
+
+```sh
+.venv/bin/python integrations/gitlab/trusted_config.py \
+  --project PLATFORM_PROJECT_UUID --api-url https://appsec.example \
+  --image python@sha256:VERIFIED_64_HEX_DIGEST > /tmp/appsec.yml
+```
+
+Проверить runtime image и runner tag (stand default: appsec-local), сохранить файл в
+отдельном security project и получить полный commit SHA. Задать source project
+`ci_config_path=appsec.yml@security/trusted-ci:FULL_SHA`,
+`only_allow_merge_if_pipeline_succeeds=true`, `allow_merge_on_skipped_pipeline=false`,
+`ci_pipeline_variables_minimum_override_role=no_one_allowed`. Policy repo должен быть
+доступен pipeline users на чтение; права записи им не давать. Файл самодостаточен,
+не запускает клиент из source repo и не делает checkout.
+
+В Scanning → GitLab → Доверенная проверка GitLab CI указать тот же pinned path и
+разрешённые GitLab Runner IDs, применить trust. Audience фиксирован:
+`urn:appsec:ci:<PLATFORM_PROJECT_UUID>`. Обычные bearer CI-токены после этого не
+принимаются; pause trust тоже не включает fallback. После credential/connection
+rotation заново проверить настройки и обновить trust. Fork, tags, merged-results и
+merge trains будут отклонены; source/target refs MR должны входить в allowed scope,
+target branch защищена. Stand scope: main + feature/*.
+
+Реальные результаты: удалённый job/подменённый client/shadow module → pipeline 40
+fail; исправленный source → 41 pass. MR !3: 42 fail / merge 405, новый SHA → 43 pass /
+merge 200. Developer: settings/policy/variables запрещены. `[ci skip]` → skipped
+pipeline 46 / merge 405. Evidence: `.local/evidence/gitlab-oidc.json` (без JWT).
+Последние pipeline IDs и replay count читаются из этого файла.
+
+Browser проверка:
+
+```sh
+APPSEC_GITLAB_OIDC_E2E=1 pnpm --filter @appsec/web exec playwright test gitlab-oidc.spec.ts
+```
+
+Граница: нативный GitLab хранит green pipeline после окончания job. Проверка свежести
+при отложенном merge, новый hold/revocation после green и release approval требуют
+отдельного merge-контроля. Полный production merge/release enforcement не заявлен.
+
+Итоговый проверочный push этой итерации — pipeline 49 pass. Восемь сохранённых
+OIDC gate replay совпали. Pipeline 48 подтвердил работу без legacy AppSec secret;
+49 также зафиксировал pinned config path в identity snapshot. Live CI-файл
+сверен с output текущего генератора. Все pipeline IDs актуальны для этого test project.

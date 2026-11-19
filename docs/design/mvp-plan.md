@@ -249,3 +249,17 @@ job/client/CI variables. Сейчас green pipeline без AppSec всё ещё
 Нужны trusted CI configuration/client, GitLab OIDC exchange и конкретные правила
 MR/merged-results/fork/release; затем runner identities/revocation, hold и независимая
 итоговая приёмка. Static MVP целиком ещё не принят.
+
+## После trusted CI/OIDC/MR
+
+Удаление job/замена client больше не обходит gate для обычного Developer в настроенном
+GitLab CE стенде. Protected push и detached same-project MR работают через signed job
+identity и pinned external config. Проверены реальные fail/pass, новый MR SHA,
+merge 405/200, variable/role boundaries и skipped pipeline. ADR 0017.
+
+Следующий приоритет: авторитетный контроль merge при истёкшем gate, новом hold или
+изменившейся policy после уже зелёного job. Native pipeline-success check хранит
+исторический green; нужен live merge control/broker с ограниченными merge rights.
+Затем — merged-result/fork/train/release semantics, отдельные ASOC runner credentials
+с rotation/revoke, hold/approval и независимая интегральная приёмка. Общая готовность
+Static MVP этим срезом не объявляется.

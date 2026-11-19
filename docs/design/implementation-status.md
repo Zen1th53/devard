@@ -223,3 +223,33 @@ generated DTO, Ruff, migration check и TS/Vite build прошли. Два real-
 credential boundary checks и restart выполнены отдельными runtime scripts.
 Итоговый Docker GitLab healthy, Runner запущен. Credentials и state оставлены в
 private .local; конфигурация активного подключения/CI восстановлена после probes.
+
+## Trusted GitLab CI / workload OIDC / detached MR — текущая итерация
+
+ADR 0017, migration 0016. CI definition/client вынесены в отдельный security GitLab
+project, top-level file pinned по SHA; immutable image, Python isolated mode и no
+checkout. CITrust проверяет внешние настройки/runner IDs и signed GitLab job identity.
+JWKS/RS256, issuer/audience/exp/nbf/iat/project/job/pipeline/ref/SHA сверяются отдельно
+с живыми GitLab API metadata. JWT не сохраняется. Наличие trust отключает legacy
+bearer path, включая paused trust. Добавлены administration UI и pipeline/job/MR
+links в captured gate, отдельный OIDC CI API и source-only detached MR внутри проекта.
+
+Реальный GitLab CE 19.5.6: job/client deletion + shadow module → pipeline 40 fail;
+clean source → 41 pass; MR !3 pipeline 42 fail / merge 405, новый SHA 43 pass / merge
+200. Developer не изменил settings/policy/variables. `[ci skip]` pipeline 46 skipped /
+merge 405. Проектные файлы восстановлены; pipeline 48 pass без legacy CI secret.
+Восемь saved OIDC gates воспроизведены идентично; итоговый pipeline 49 pass. Read-only GitLab metadata credential
+использует Maintainer role для чтения поля variable override; write scope не выдан.
+
+Закрыт ранее подтверждённый Developer-обход через замену source-owned CI job/client
+на этом настроенном стенде. Trusted settings/policy/runner administrators остаются
+границей доверия. GitLab cached green после завершения job не проверяет текущий
+expiry/hold при позднем merge; merge broker/live check, release/hold, forks,
+merged-results/trains, ASOC runner identities и независимая full-MVP приёмка остаются.
+
+Проверки OIDC/MR итерации: 131 PostgreSQL integration, 60 unit, 6 frontend tests,
+TS/Vite build, OpenAPI/generated DTO, Ruff и migration check прошли. Три browser
+сценария прошли: OIDC trust + MR/job/config provenance (desktop/mobile), legacy CI
+setup/download/role boundaries, workspace regression. Pinned live CI file совпал
+с output текущего генератора. Неиспользуемые acceptance source credentials отозваны,
+старые AppSec project variables удалены. Стенд оставлен на OIDC trust.
