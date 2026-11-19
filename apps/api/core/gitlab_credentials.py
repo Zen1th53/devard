@@ -140,6 +140,9 @@ def provision(
                         "organization_id": str(p.organization_id),
                     }
                 reference = "ui-project-" + p.id.hex
+                credential_changed = (
+                    original["credentials"].get(reference, {}).get("token") != token
+                )
                 data["credentials"][reference] = {
                     "platform_project_id": str(p.id),
                     "instance_id": instance_id,
@@ -155,8 +158,8 @@ def provision(
                     **remote,
                     "allowed_refs": allowed_refs,
                 }
-                changed = previous is not None and any(
-                    getattr(previous, k) != v for k, v in values.items()
+                changed = previous is not None and (
+                    credential_changed or any(getattr(previous, k) != v for k, v in values.items())
                 )
                 c, _ = RepositoryConnection.objects.update_or_create(
                     project=p,

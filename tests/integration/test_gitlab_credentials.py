@@ -139,3 +139,43 @@ def test_db_commit_failure_restores_private_backing(source, monkeypatch):
         )
     assert json.loads(path.read_text()) == json.loads(before)
     assert RepositoryConnection.objects.get().secret_ref == "scoped"
+
+
+def test_token_rotation_increments_connection_revision_but_reverify_does_not(source, monkeypatch):
+    from datetime import timedelta
+
+    from core import gitlab_credentials
+    from core.ci import token_valid
+    from core.models import CIToken
+    from django.utils import timezone
+
+    first, user, _, c, _, path = source
+    endpoint = f"/api/v1/projects/{first.project_id}/repository/credentials"
+    saved = c.post(endpoint, payload(source), format="json")
+    revision = saved.data["connection"]["revision"]
+    connection = RepositoryConnection.objects.get()
+    row = CIToken.objects.create(
+        project=first.project,
+        connection=connection,
+        connection_revision=revision,
+        issued_by=user,
+        name="rotation test",
+        token_sha256="f" * 64,
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
+    assert token_valid(row)
+    assert (
+        c.post(endpoint, payload(source), format="json").data["connection"]["revision"] == revision
+    )
+    remote = {
+        k: getattr(connection, k)
+        for k in ("repository_path", "web_url", "default_branch", "languages")
+    }
+    monkeypatch.setattr(gitlab_credentials, "remote_project", lambda b: remote)
+    changed = c.post(endpoint, payload(source, token="fixture-new-read-only-token"), format="json")
+    assert changed.status_code == 200 and changed.data["connection"]["revision"] == revision + 1
+    assert not token_valid(row)
+    assert (
+        json.loads(path.read_text())["credentials"][connection.secret_ref]["token"]
+        == "fixture-new-read-only-token"
+    )
