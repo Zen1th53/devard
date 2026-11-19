@@ -2955,6 +2955,651 @@
           }
         }
       }
+    },
+    "/projects/{id}/security-holds": {
+      "get": {
+        "operationId": "securityHolds",
+        "x-permission": "gate:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityHolds"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt"
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          }
+        }
+      },
+      "post": {
+        "operationId": "securityHoldCreate",
+        "x-permission": "gate:hold",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityHold"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt"
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityHoldInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/security-holds/{hold_id}/release": {
+      "post": {
+        "operationId": "securityHoldRelease",
+        "x-permission": "gate:hold",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "hold_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityHold"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt"
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityHoldRelease"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/merge-broker": {
+      "get": {
+        "operationId": "mergeBrokerSettings",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeBrokerSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt"
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          }
+        }
+      },
+      "post": {
+        "operationId": "mergeBrokerConfigure",
+        "x-permission": "credential:write",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeBroker"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt"
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeBrokerInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/merge-requests": {
+      "get": {
+        "operationId": "mergeRequests",
+        "x-permission": "gate:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequests"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt"
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          }
+        }
+      }
+    },
+    "/projects/{id}/merge-requests/{iid}/decision": {
+      "get": {
+        "operationId": "mergeDecision",
+        "x-permission": "gate:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt"
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          }
+        }
+      }
+    },
+    "/projects/{id}/merge-requests/{iid}/merge": {
+      "post": {
+        "operationId": "mergeSubmit",
+        "x-permission": "repository:merge",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "iid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeAttempt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeAttempt"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          },
+          "202": {
+            "description": "Outcome pending or unknown; reconcile, do not blindly retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeAttempt"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/merge-attempts": {
+      "get": {
+        "operationId": "mergeAttempts",
+        "x-permission": "gate:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeAttempts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt"
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          }
+        }
+      }
+    },
+    "/projects/{id}/merge-attempts/{attempt_id}/reconcile": {
+      "post": {
+        "operationId": "mergeReconcile",
+        "x-permission": "repository:merge",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeAttempt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt"
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          }
+        }
+      }
+    },
+    "/internal/gitlab/merge-permit": {
+      "post": {
+        "operationId": "mergePermit",
+        "x-permission": "internal:hook",
+        "security": [
+          {
+            "hookSignature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-AppSec-Hook-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergePermit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Admission rejected or conflicting attempt"
+          },
+          "503": {
+            "description": "Dependency unavailable; fail closed"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergePermitInput"
+              }
+            }
+          }
+        },
+        "description": "Raw request body authenticated with per-project HMAC-SHA256 and a one-attempt nonce. Not a session or CI-token endpoint."
+      }
     }
   },
   "components": {
@@ -2978,6 +3623,12 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "GitLab RS256 ID token for an approved project/job/runner; not a session or runner token."
+      },
+      "hookSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-AppSec-Hook-Signature",
+        "description": "Per-project HMAC-SHA256 of exact request body, bound to a single merge attempt nonce."
       }
     },
     "schemas": {
@@ -4014,6 +4665,18 @@
           },
           "source": {
             "$ref": "#/components/schemas/SourceOrigin"
+          },
+          "active_holds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityHoldSnapshot"
+            }
+          },
+          "invalidation_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4029,7 +4692,9 @@
           "input_sha256",
           "reasons",
           "inputs",
-          "source"
+          "source",
+          "active_holds",
+          "invalidation_reason"
         ]
       },
       "RunGate": {
@@ -5012,6 +5677,544 @@
             "type": "string"
           }
         }
+      },
+      "SecurityHoldSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mr_iid": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "mr_iid",
+          "reason",
+          "created_at",
+          "expires_at"
+        ]
+      },
+      "SecurityHold": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mr_iid": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "released_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "released_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "release_reason": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "mr_iid",
+          "reason",
+          "created_at",
+          "expires_at",
+          "project_id",
+          "created_by",
+          "released_at",
+          "released_by",
+          "release_reason",
+          "active"
+        ]
+      },
+      "SecurityHolds": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityHold"
+            }
+          },
+          "can_manage": {
+            "type": "boolean"
+          },
+          "security_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "results",
+          "can_manage",
+          "security_revision"
+        ]
+      },
+      "SecurityHoldInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mr_iid": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        },
+        "required": [
+          "reason",
+          "expires_at"
+        ]
+      },
+      "SecurityHoldRelease": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "MergeBroker": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "secret_ref": {
+            "type": "string"
+          },
+          "target_ref": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "secret_ref",
+          "target_ref",
+          "enabled",
+          "revision",
+          "ready"
+        ]
+      },
+      "MergeBrokerInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "secret_ref": {
+            "type": "string"
+          },
+          "target_ref": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "secret_ref",
+          "target_ref"
+        ]
+      },
+      "MergeBrokerSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "broker": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MergeBroker"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bindings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "secret_ref": {
+                  "type": "string"
+                },
+                "target_refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "secret_ref",
+                "target_refs"
+              ]
+            }
+          },
+          "can_manage": {
+            "type": "boolean"
+          },
+          "can_merge": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "broker",
+          "bindings",
+          "can_manage",
+          "can_merge"
+        ]
+      },
+      "MergeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "iid": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "iid",
+          "title",
+          "sha",
+          "source_branch",
+          "target_branch",
+          "web_url"
+        ]
+      },
+      "MergeRequests": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeRequest"
+            }
+          }
+        },
+        "required": [
+          "results"
+        ]
+      },
+      "MergeAuthorization": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source_sha": {
+            "type": "string"
+          },
+          "target_sha": {
+            "type": "string"
+          },
+          "target_ref": {
+            "type": "string"
+          },
+          "pipeline_id": {
+            "type": "integer"
+          },
+          "gate_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "check_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "security_revision": {
+            "type": "integer"
+          },
+          "trust_revision": {
+            "type": "integer"
+          },
+          "policy_sha256": {
+            "type": "string"
+          },
+          "bot_user_id": {
+            "type": "integer"
+          }
+        },
+        "required": []
+      },
+      "MergeDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/MergeAuthorization"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "allowed",
+          "code",
+          "decision",
+          "checked_at"
+        ]
+      },
+      "MergeAttempt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mr_iid": {
+            "type": "integer"
+          },
+          "expected_sha": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "armed",
+              "unknown",
+              "rejected",
+              "merged"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "gate_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "merge_commit_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "mr_iid",
+          "expected_sha",
+          "status",
+          "code",
+          "gate_id",
+          "created_at",
+          "finished_at",
+          "merge_commit_sha"
+        ]
+      },
+      "MergeAttempts": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeAttempt"
+            }
+          }
+        },
+        "required": [
+          "results"
+        ]
+      },
+      "MergeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          }
+        },
+        "required": [
+          "expected_sha"
+        ]
+      },
+      "MergePermitInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "gl_repository": {
+            "type": "string"
+          },
+          "gl_id": {
+            "type": "string"
+          },
+          "protocol": {
+            "enum": [
+              "web"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "old_sha": {
+            "type": "string"
+          },
+          "new_sha": {
+            "type": "string"
+          },
+          "parents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "attempt_id",
+          "nonce",
+          "project_id",
+          "gl_repository",
+          "gl_id",
+          "protocol",
+          "ref",
+          "old_sha",
+          "new_sha",
+          "parents"
+        ]
+      },
+      "MergePermit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "allow"
+        ]
       }
     }
   }

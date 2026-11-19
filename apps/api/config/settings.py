@@ -87,3 +87,8 @@ GRYPE_PROFILE = os.environ.get("APPSEC_GRYPE_PROFILE", "")
 GITLAB_CONFIG_PATH = Path(os.environ.get("APPSEC_GITLAB_CONFIG", BASE_DIR / ".local/gitlab.json"))
 # Only for explicit integration fixtures on loopback; never a general HTTP bypass.
 GITLAB_LOCAL_HTTP = os.environ.get("APPSEC_GITLAB_LOCAL_HTTP", "0") == "1"
+
+# Merge credentials are independent from read-only source credentials.
+GITLAB_MERGE_CONFIG_PATH = Path(
+    os.environ.get("APPSEC_GITLAB_MERGE_CONFIG", BASE_DIR / ".local/gitlab-merge.json")
+)

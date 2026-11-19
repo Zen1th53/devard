@@ -1,7 +1,20 @@
 """Filtered portfolio of accessible projects; no fabricated repository metadata."""
 
-from django.db.models import Case, CharField, Count, F, OuterRef, Q, Subquery, Value, When
-from django.db.models.functions import Cast
+from django.db.models import (
+    BigIntegerField,
+    Case,
+    CharField,
+    Count,
+    Exists,
+    F,
+    IntegerField,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
+from django.db.models.functions import Cast, Coalesce
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -9,7 +22,7 @@ from rest_framework.views import APIView
 
 from .authorization import accessible_projects
 from .dashboard import JOB_TERMINAL
-from .models import Finding, GateEvaluation, Membership, Observation, ScanRun
+from .models import Finding, GateEvaluation, Membership, Observation, ScanRun, SecurityHold
 from .views import project_metadata, run_metadata
 
 TERMINAL = ["completed", "partial", "failed", "cancelled", "timed_out"]
@@ -33,6 +46,9 @@ class Portfolio(APIView):
         evaluations = GateEvaluation.objects.filter(run_id=OuterRef("latest_run_id")).order_by(
             "-evaluated_at", "-id"
         )
+        holds = SecurityHold.objects.filter(
+            project_id=OuterRef("id"), released_at__isnull=True, expires_at__gt=timezone.now()
+        ).filter(Q(mr_iid__isnull=True) | Q(mr_iid=OuterRef("last_gate_mr_iid")))
         query = (
             accessible_projects(request.user)
             .select_related("organization", "group")
@@ -43,10 +59,27 @@ class Portfolio(APIView):
             .annotate(
                 last_gate_status=Subquery(evaluations.values("status")[:1]),
                 last_gate_expiry=Subquery(evaluations.values("expires_at")[:1]),
+                last_gate_revision=Coalesce(
+                    Cast(
+                        Subquery(evaluations.values("inputs__security_revision")[:1]),
+                        IntegerField(),
+                    ),
+                    Value(0),
+                ),
+                last_gate_mr_iid=Cast(
+                    Subquery(evaluations.values("inputs__ci_context__mr_iid")[:1]),
+                    BigIntegerField(),
+                ),
                 project_id_text=Cast("id", output_field=CharField()),
             )
+            .annotate(active_hold=Exists(holds))
             .annotate(
                 gate_status=Case(
+                    When(last_gate_status="pass", active_hold=True, then=Value("fail")),
+                    When(
+                        Q(last_gate_status="pass") & ~Q(last_gate_revision=F("security_revision")),
+                        then=Value("expired"),
+                    ),
                     When(last_gate_status__isnull=True, then=Value("not_evaluated")),
                     When(last_gate_status="pending", then=Value("pending")),
                     When(last_gate_expiry__lte=timezone.now(), then=Value("expired")),

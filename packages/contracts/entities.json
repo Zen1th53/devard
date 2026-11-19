@@ -80,5 +80,16 @@
   ],
   "CITrust": [
     "RepositoryConnection"
+  ],
+  "SecurityHold": [
+    "Project"
+  ],
+  "MergeBroker": [
+    "RepositoryConnection"
+  ],
+  "MergeAttempt": [
+    "Project",
+    "MergeBroker",
+    "GateEvaluation"
   ]
 }

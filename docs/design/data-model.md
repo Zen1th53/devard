@@ -111,3 +111,8 @@ variant. DB enforces exactly one of token or trust+job; unique(trust,job). CIChe
 retains trust revision and safe signed identity, including a hash of JTI, never JWT
 plaintext. New job snapshots also capture the pinned config path so later trust edits
 do not rewrite provenance. Policy/run/source/gate bindings remain immutable. ADR 0017.
+
+
+## Merge admission / Security Hold — 2026-11-19
+
+Migration 0017: Project.security_revision; SecurityHold(project, optional MR IID, reason, expiry, creator/releaser and release reason/time); MergeBroker(connection revision, responsible manager, private secret ref, target, enabled/revision); MergeAttempt(actor, source SHA, idempotency key/payload hash, captured authorization, deadline, nonce hash, status/code, gate and independently committed hook receipt SHA/time). Unique(project,idempotency_key). Tokens/HMAC keys are not DB fields or public DTOs. Historical gate inputs capture Hold snapshots/revision. ADR 0018.

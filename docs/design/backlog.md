@@ -17,3 +17,8 @@ AC04 всех static adapters, AC05 cross-tool, AC17 import idempotency.
 Linux runtime, независимая current-source проверка H1. Не требуется до contracts.
 GitLab version/tier и enforcement проверяются перед этапом 1/2, CodeQL license —
 перед активацией, production DAST сети/окна — перед этапом 4.
+
+
+## Merge admission / Security Hold — 2026-11-19
+
+Closed in the managed local same-project detached-MR slice: delayed merge freshness and basic expiring reasoned Security Hold, with separate merge bot, server hook, current-policy gate replay and outcome reconciliation (ADR 0018). Remaining: production hook/DNS/TLS/secret-store rollout, ASOC runner identities and revoke/rotation, merged-result/fork/train/release semantics, waiver/approval, independent integrated acceptance; then DAST and additional engines/ticket integrations.

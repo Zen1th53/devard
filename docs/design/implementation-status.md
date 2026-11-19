@@ -253,3 +253,14 @@ TS/Vite build, OpenAPI/generated DTO, Ruff и migration check прошли. Тр
 setup/download/role boundaries, workspace regression. Pinned live CI file совпал
 с output текущего генератора. Неиспользуемые acceptance source credentials отозваны,
 старые AppSec project variables удалены. Стенд оставлен на OIDC trust.
+
+
+## Merge admission / Security Hold — 2026-11-19
+
+ADR 0018 / migration 0017: live exact-SHA merge broker, managed GitLab pre-receive enforcement, durable receipt/reconciliation and Security Hold authority/history/UI implemented. Hold create/release increments project revision, stale PASS remains invalid; portfolio/overview/gate metadata use effective state. Source and merge secrets are separate private files. Real CE four-scanner acceptance passed: native merge denied, expiry/wrong SHA/Hold rejected, release does not revive PASS, new CI passes, admission API outage denies, broker merge succeeds with matching receipt. Per-runner identities, broader MR/release semantics, waivers and independent full-MVP acceptance remain outstanding.
+
+Validation for this slice: 151 PostgreSQL integration, 68 unit, 6 frontend and four
+browser scenarios passed, together with TS/Vite, Ruff, OpenAPI/DTO and migration
+checks. Real MR !6 pipelines 53/54, server hook receipt and outage/freshness/Hold
+boundaries passed; 38 historical gate replays matched. This is the configured local
+GitLab CE scope, not independent complete Static MVP or production acceptance.

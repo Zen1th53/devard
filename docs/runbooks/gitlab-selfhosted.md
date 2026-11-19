@@ -147,3 +147,57 @@ APPSEC_GITLAB_OIDC_E2E=1 pnpm --filter @appsec/web exec playwright test gitlab-o
 OIDC gate replay совпали. Pipeline 48 подтвердил работу без legacy AppSec secret;
 49 также зафиксировал pinned config path в identity snapshot. Live CI-файл
 сверен с output текущего генератора. Все pipeline IDs актуальны для этого test project.
+
+## Live merge control and Security Hold — current stand
+
+ADR 0018 supersedes the delayed-merge gap above for configured same-project detached
+MRs into `main`. In Home, use «Контроль слияний и Security Hold». Maintainer checks an
+MR and explicitly merges its displayed exact SHA; the server rechecks current state.
+Direct native GitLab merge is intentionally denied, even for root, by the managed
+hook. Feature branch pushes remain available; direct `main` pushes are disabled.
+
+A separate Security Approver can create a reasoned, expiring project/MR Hold and
+release it with a reason. Owner cannot self-assign approval authority. After any
+Hold change, rerun the MR pipeline: its old PASS remains invalid. An MR-only Hold
+also invalidates previous PASS throughout the project via a conservative revision.
+
+Install on the dedicated local project (administrator operation):
+
+```sh
+.venv/bin/python infra/dev/gitlab/install_merge_hook.py
+```
+
+Requires the existing Docker/Colima stand, real source connection, trusted OIDC CI
+and running API tunnel. This creates a project merge bot and server hook, and a
+restricted bridge relay. The installer refuses unknown existing hooks. CE's API
+cannot update access levels with PATCH; the installer updates the existing rule via
+Rails and verifies push=0/merge=40, without an unprotected interval.
+
+Merge secrets: `.local/gitlab-merge.json`, mode 0600; override via
+`APPSEC_GITLAB_MERGE_CONFIG`. They are independent from `.local/gitlab.json` source
+credentials and never belong in CI variables or a browser form. Bot token expiry
+needs operational rotation and revalidation; no expiry bypass exists.
+
+If the host/VM restarts, ensure the API is ready, run `infra/dev/gitlab/tunnel.py`
+with the venv Python, and check `appsec-gitlab-merge-relay` is running. Its sole route
+is `/api/v1/internal/gitlab/merge-permit` on guest bridge `172.17.0.1:18001`, forwarding
+to guest loopback tunnel `127.0.0.1:18000`. Unsigned requests return 403. Nothing is
+bound to a LAN interface. Production needs stable DNS/TLS and managed hook rollout.
+
+An unknown merge outcome is not a failure to retry automatically. Use «Сверить
+исход»; this only reads GitLab. Matching MR/merge SHA and receipt establish success.
+Unresolved consumed permits stay blocked for investigation. Do not manually mark
+an unknown attempt successful or delete its receipt to force a retry.
+
+Real acceptance:
+
+```sh
+.venv/bin/python tests/e2e/gitlab_merge_runtime.py
+APPSEC_GITLAB_MERGE_E2E=1 pnpm --filter @appsec/web exec playwright test merge-control.spec.ts
+```
+
+Read actual pipeline/MR/SHA IDs from `.local/evidence/gitlab-merge.json`. The runtime
+expiry probe temporarily moves and restores the real gate expiry; scanner evidence
+is not altered. Local evidence contains no tokens or hook nonces. Older scripts
+that directly commit to `main` or native-merge a green MR are historical acceptance
+scripts, and must not be rerun against the managed target without adapting them.

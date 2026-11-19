@@ -94,3 +94,8 @@ Job retries create new job identities; completed/canceled jobs cannot poll a fre
 pass. Pausing trust fails closed without re-enabling legacy bearer authentication.
 Historical gates remain project-readable and replayable. Long-delayed merge freshness
 and newly applied hold remain a separate lifecycle boundary. ADR 0017.
+
+
+## Merge admission / Security Hold — 2026-11-19
+
+MergeAttempt: pending -> rejected or armed (durable before PUT); armed -> merged/rejected/unknown; pending/armed/unknown reconcile to merged only with matching real GitLab state and hook receipt, or to rejected for expired permit-free open attempts. A consumed but unresolved permit remains blocked. Hold: active until explicit reasoned release or expiry. Create/release changes the project security revision permanently; expiry/release does not revive earlier PASS. Locks order admission; no retroactive rollback of an already admitted GitLab ref write. ADR 0018.

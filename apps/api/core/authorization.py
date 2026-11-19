@@ -19,6 +19,7 @@ DEVELOPER = VIEWER | {
 }
 ANALYST = DEVELOPER | {"finding:triage", "profile:edit", "scan:run:dast", "authprofile:use"}
 MAINTAINER = DEVELOPER | {
+    "repository:merge",
     "project:edit",
     "membership:manage",
     "repository:edit",

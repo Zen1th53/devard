@@ -143,3 +143,8 @@ from the lightweight protocol fixture. All live secrets/state remain under .loca
 - `tests/integration/test_ci_oidc.py`: signed identity, roles/CSRF, downgrade/replay
   and trust/claim boundaries. `gitlab_oidc_*.py` and `gitlab-oidc.spec.ts`: real GitLab
   push/MR/bypass/permissions/skip/final replay and UI acceptance.
+
+
+## Merge admission / Security Hold — 2026-11-19
+
+Live admission: apps/api/core/holds.py and merge_broker.py; models/migration 0017; integrations/gitlab/merge_hook.py; infra/dev/gitlab/install_merge_hook.py and merge_relay.py; apps/web/src/MergeControl.tsx and GatePanel.tsx. Tests: test_holds.py, test_merge_broker.py, test_merge_hook.py, gitlab_merge_runtime.py and merge-control.spec.ts. OpenAPI/DTOs include Hold, broker, decision, attempt, reconciliation and signed permit endpoints.

@@ -5,6 +5,8 @@ from core import (
     events,
     gates,
     health,
+    holds,
+    merge_broker,
     oidc,
     portfolio,
     project_views,
@@ -17,6 +19,23 @@ from core import (
 from django.urls import path
 
 urlpatterns = [
+    path("api/v1/internal/gitlab/merge-permit", merge_broker.Permit.as_view()),
+    path("api/v1/projects/<uuid:id>/merge-broker", merge_broker.Settings.as_view()),
+    path("api/v1/projects/<uuid:id>/merge-requests", merge_broker.MergeRequests.as_view()),
+    path(
+        "api/v1/projects/<uuid:id>/merge-requests/<int:iid>/decision",
+        merge_broker.Decision.as_view(),
+    ),
+    path("api/v1/projects/<uuid:id>/merge-requests/<int:iid>/merge", merge_broker.Merge.as_view()),
+    path("api/v1/projects/<uuid:id>/merge-attempts", merge_broker.Attempts.as_view()),
+    path(
+        "api/v1/projects/<uuid:id>/merge-attempts/<uuid:attempt_id>/reconcile",
+        merge_broker.Reconcile.as_view(),
+    ),
+    path("api/v1/projects/<uuid:id>/security-holds", holds.Holds.as_view()),
+    path(
+        "api/v1/projects/<uuid:id>/security-holds/<uuid:hold_id>/release", holds.Release.as_view()
+    ),
     path("api/v1/projects/<uuid:id>/ci-trust", ci_oidc.TrustSettings.as_view()),
     path("api/v1/ci/projects/<uuid:id>/checks", ci_oidc.Checks.as_view()),
     path("api/v1/ci/projects/<uuid:id>/checks/<uuid:check_id>", ci_oidc.Check.as_view()),

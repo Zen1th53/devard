@@ -91,6 +91,8 @@ def verdict(inputs, policy):
             or context.get("pipeline_id", 0) < 1
         ):
             reasons.append(reason("ci_context_mismatch"))
+    if inputs.get("security_holds"):
+        blockers.append(reason("security_hold"))
     now = parse_datetime(inputs["evaluated_at"])
     if policy["version"] == "static-gitlab-oidc-v1":
         identity = inputs.get("ci_identity", {})
@@ -202,6 +204,7 @@ def capture(run, evaluated_at):
             }
         )
     return {
+        "security_revision": run.project.security_revision,
         "run_id": str(run.id),
         "snapshot_id": str(run.snapshot_id),
         "archive_sha256": run.snapshot.archive_sha256,
@@ -245,6 +248,9 @@ def evaluate(actor, run_id):
         inputs["ci_context"] = check.context
         if check.trust_id:
             inputs["ci_identity"] = check.identity
+    from .holds import snapshot
+
+    inputs["security_holds"] = snapshot(run.project_id, inputs.get("ci_context", {}).get("mr_iid"))
     status, reasons, expires = verdict(inputs, policy.document)
     result = GateEvaluation.objects.create(
         run=run,
@@ -268,7 +274,20 @@ def metadata(result):
     status = result.status
     if result.expires_at and timezone.now() >= result.expires_at and status != "pending":
         status = "expired"
+    from .holds import snapshot
+
+    current_holds = snapshot(
+        result.run.project_id, result.inputs.get("ci_context", {}).get("mr_iid")
+    )
+    revision = Project.objects.get(id=result.run.project_id).security_revision
+    invalidation = "expired" if status == "expired" else None
+    if result.status == "pass" and current_holds:
+        status, invalidation = "fail", "security_hold"
+    elif result.status == "pass" and revision != result.inputs.get("security_revision", 0):
+        status, invalidation = "expired", "security_context_changed"
     return {
+        "active_holds": current_holds,
+        "invalidation_reason": invalidation,
         "id": result.id,
         "run_id": result.run_id,
         "snapshot_id": result.inputs["snapshot_id"],

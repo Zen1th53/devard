@@ -289,3 +289,8 @@ even paused. Detached same-project MR must reference current source SHA, approve
 source/target refs and protected target; failed/skipped pipelines block native merge.
 A successful job is still cached by GitLab: later gate expiry/hold requires a live
 merge control; it is not provided by native pipeline-success settings alone.
+
+
+## Merge admission / Security Hold — 2026-11-19
+
+Security Approver alone creates/releases expiring reasoned Holds. Each change increments a conservative project security revision, including MR-scoped Holds; release/expiry never revives an older PASS. Broker merge requires the current same-project MR head pipeline, successful trusted job, exact source/target SHAs, fresh immutable-policy PASS and no applicable Hold. GitLab server hook enforces the admission boundary for direct UI/API/Git actions. Unknown outcomes use read-only reconciliation, never blind PUT retry. ADR 0018.

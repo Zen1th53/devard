@@ -22,7 +22,9 @@ test('trusted OIDC CI settings and captured MR/job identity in the UI',async({pa
  await page.screenshot({path:path.join(root,'.local/evidence/oidc-trust-mobile.png'),fullPage:true});
  await page.setViewportSize({width:1280,height:900});
  await page.goto('/scan-runs/'+evidence.mr_passed.run_id);
- await expect(page.getByTestId('gate-status')).toContainText('Пройден');
+ const historical=await (await page.request.get('/api/v1/scan-runs/'+evidence.mr_passed.run_id+'/gate')).json();
+ await expect(page.getByTestId('gate-status')).toContainText(({pass:'Пройден',expired:'Срок действия истёк',fail:'Заблокирован'} as Record<string,string>)[historical.latest.status]);
+ expect(historical.latest.evaluated_status).toBe('pass');
  await expect(page.getByRole('link',{name:'Job #'+evidence.mr_passed.job_id,exact:true})).toBeVisible();
  await expect(page.getByRole('link',{name:'!'+evidence.mr_passed.mr_iid,exact:true})).toBeVisible();
  await page.screenshot({path:path.join(root,'.local/evidence/oidc-mr-gate.png'),fullPage:true});

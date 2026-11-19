@@ -263,3 +263,8 @@ merge 405/200, variable/role boundaries и skipped pipeline. ADR 0017.
 Затем — merged-result/fork/train/release semantics, отдельные ASOC runner credentials
 с rotation/revoke, hold/approval и независимая интегральная приёмка. Общая готовность
 Static MVP этим срезом не объявляется.
+
+
+## Merge admission / Security Hold — 2026-11-19
+
+Live delayed-merge freshness and basic Security Hold are implemented for the managed local GitLab CE same-project detached-MR scope (ADR 0018). Direct native merge is blocked by a server hook; broker rechecks gate age, current SHA/job/policy/trust and Holds. New priority: per-runner ASOC identities with rotation/revocation, then explicit merged-result/fork/train/release semantics, waiver/approval workflow, and independent integrated acceptance. DAST, scanner/ruleset expansion and tracker integrations remain later product scope. Full Static MVP is not declared accepted.

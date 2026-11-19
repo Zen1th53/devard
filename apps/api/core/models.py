@@ -39,6 +39,7 @@ class Group(Entity):
 
 
 class Project(Entity):
+    security_revision = models.PositiveIntegerField(default=0)
     technology_stack = models.CharField(max_length=200, blank=True)
     team_name = models.CharField(max_length=200, blank=True)
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
@@ -416,3 +417,58 @@ class CITrust(Entity):
     enabled = models.BooleanField(default=True)
     revision = models.PositiveIntegerField(default=1)
     activated_at = models.DateTimeField()
+
+
+class SecurityHold(Entity):
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_security_holds"
+    )
+    reason = models.TextField()
+    expires_at = models.DateTimeField()
+    mr_iid = models.PositiveBigIntegerField(null=True)
+    released_at = models.DateTimeField(null=True)
+    released_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.PROTECT,
+        related_name="released_security_holds",
+    )
+    release_reason = models.TextField(blank=True)
+
+
+class MergeBroker(Entity):
+    connection = models.OneToOneField(RepositoryConnection, on_delete=models.PROTECT)
+    connection_revision = models.PositiveIntegerField()
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    secret_ref = models.CharField(max_length=100)
+    target_ref = models.CharField(max_length=200)
+    revision = models.PositiveIntegerField(default=1)
+    enabled = models.BooleanField(default=True)
+
+
+class MergeAttempt(Entity):
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    broker = models.ForeignKey(MergeBroker, on_delete=models.PROTECT)
+    broker_revision = models.PositiveIntegerField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    mr_iid = models.PositiveBigIntegerField()
+    expected_sha = models.CharField(max_length=40)
+    idempotency_key = models.CharField(max_length=128)
+    request_sha256 = models.CharField(max_length=64)
+    status = models.CharField(max_length=20, default="pending")
+    code = models.CharField(max_length=100, blank=True)
+    gate = models.ForeignKey(GateEvaluation, null=True, on_delete=models.PROTECT)
+    authorization = models.JSONField(default=dict)
+    nonce_sha256 = models.CharField(max_length=64)
+    deadline = models.DateTimeField(null=True)
+    permit_new_sha = models.CharField(max_length=40, blank=True)
+    permit_used_at = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "idempotency_key"], name="merge_request_idempotency"
+            )
+        ]

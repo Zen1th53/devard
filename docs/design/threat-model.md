@@ -16,3 +16,8 @@ runner/недоверенный scanner; archive/report/parser. Local demo не 
 
 Остаточные риски: kernel escape; компрометация host/admin; локальные demo credentials;
 непроверенные runtime/версии. Продакшн и hostile multi-tenancy не поддержаны.
+
+
+## Merge admission / Security Hold — 2026-11-19
+
+Managed-target direct merge/push bypass is denied by a project server hook binding actual old/new ref, two parents, bot identity and one-attempt signed permit. HTTP/API or DB uncertainty cannot issue an automatic second merge. GitLab/host administrators and the merge-bot API credential remain trusted; removing the hook is outside the boundary, and a local hash alone does not attest installation. Admission serialization cannot undo a ref write already admitted before a new Hold. Detached-source checks do not prove safety of the synthetic merged tree. ADR 0018.

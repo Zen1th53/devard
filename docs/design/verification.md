@@ -37,3 +37,27 @@ CI подготовлен, удалённо не запускался. Неза�
 проверка выполняется отдельно от автора; её итог и границы действуют только для
 source SHA256 из .local/evidence/independent-review.md. Это не cross-provider review.
 Автоматические проверки автора сами по себе не означают принятия H1.
+
+## Merge admission / Hold verification — 2026-11-19
+
+151 PostgreSQL integration + 68 unit tests (219 total), 6 frontend tests, TS/Vite
+build, OpenAPI validation/generated DTO check, Ruff, migration drift and diff checks
+passed. Added separate-connection hook/Project-lock ordering and concurrent Hold
+checks, audit/DB commit-loss recovery, no blind timeout retry, malformed HMAC/nonce/
+parents/bot requests and freshness/trust/policy rejection tests. Scanner successes
+are fixture states only in integration tests; real scanner claims use runtime E2E.
+
+Real GitLab CE MR !6: pipelines 53 and 54 passed all four scanners; direct native
+merge denied, temporary expiry probe restored afterward, wrong SHA and Hold denied,
+release did not revive the old gate, fresh pipeline succeeded, relay outage denied
+merge, then broker merge succeeded with receipt/SHA match. Evidence:
+`.local/evidence/gitlab-merge.json`. Thirty-eight saved gates replay identically;
+no unresolved merge attempts remain. GitLab healthy, Runner/relay running, target
+push=0/merge=40, source and merge credential configs separate.
+
+Four browser scenarios passed: explicit independent approval role/Hold create and
+release reasons/history (desktop/mobile), actual merge receipt/configuration
+(desktop/mobile), OIDC trust plus historical gate provenance/effective status, and
+workspace regression. The Hold browser test verified self-grant returns 403 and
+used a separate SSO user; temporary approval membership was removed afterward.
+Original specification and native README/instruction files were not changed.

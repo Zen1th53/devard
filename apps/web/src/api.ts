@@ -2,7 +2,7 @@ export type {Project, Run, Finding, Detail, JobList} from "../../../packages/con
 import type {Run} from "../../../packages/contracts/client";
 let csrf = '';
 export class ApiError extends Error {
-  constructor(message:string, public status:number){super(message);this.name='ApiError';}
+  constructor(message:string, public status:number, public code?:string){super(message);this.name='ApiError';}
 }
 function messages(value:unknown,prefix=''):string[]{
   if(typeof value==='string')return [prefix+value];
@@ -15,7 +15,7 @@ async function readResponse<T>(response:Response):Promise<T>{
     const fallback:Record<number,string>={401:'Сессия истекла. Войдите снова.',403:'Действие недоступно. Проверьте права доступа и обновите страницу.',404:'Объект не найден или доступ отозван.',409:'Запрос конфликтует с текущим состоянием. Обновите данные.',413:'Размер загрузки превышает допустимый лимит.'};
     const body=await response.json().catch(()=>null);
     const details=response.status<500?messages(body&&typeof body.detail==='string'?body.detail:body).slice(0,8).join(' · '):'';
-    throw new ApiError(details||fallback[response.status]||'Сервис недоступен. Повторите запрос позже.',response.status);
+    throw new ApiError(details||fallback[response.status]||'Сервис недоступен. Повторите запрос позже.',response.status,typeof body?.code==='string'?body.code:undefined);
   }
   return response.status===204?undefined as T:response.json();
 }
