@@ -1,0 +1,118 @@
+import json
+
+import pytest
+
+from scanners.adapters.source_checks import parse_report, report, rows_from_engine
+from scanners.adapters.source_runtime import collect, stage_inputs
+
+
+def test_osv_filters_requirements_without_passing_project_options(tmp_path):
+    (tmp_path / "input").mkdir()
+    (tmp_path / "input/requirements.txt").write_text(
+        "--index-url https://registry.invalid\nLib_A==1.1 # pin\n-e .\nother>=2\n"
+    )
+    assert stage_inputs("osv", tmp_path, [{"path": "requirements.txt", "bytes": 72}])
+    assert (tmp_path / "selected/requirements.txt").read_text() == "lib-a==1.1\n"
+    assert list((tmp_path / "selected").iterdir()) == [tmp_path / "selected/requirements.txt"]
+
+
+def test_osv_aliases_and_snapshot_binding():
+    profile = {"scanner_version": "2.3.3", "database_sha256": "a" * 64}
+    entry = {
+        "source": {"path": "/input/requirements.txt", "type": "lockfile"},
+        "packages": [
+            {
+                "package": {"name": "lib-a", "version": "1.1", "ecosystem": "PyPI"},
+                "vulnerabilities": [
+                    {"id": "CVE-2025-12345"},
+                    {
+                        "id": "PYSEC-2025-1",
+                        "aliases": ["CVE-2025-12345"],
+                        "database_specific": {"severity": "HIGH"},
+                    },
+                ],
+            }
+        ],
+    }
+    raw = collect(
+        {"scanner": "osv", "profile": profile}, json.dumps({"results": [entry]}).encode(), 1
+    )
+    source = {"requirements.txt": b"# pins\nLib_A==1.1\n"}
+    rows, coverage = parse_report(raw, "osv", source, profile)
+    assert coverage == "partial" and len(rows) == 1 and rows[0]["severity"] == "high"
+    assert rows[0]["start_line"] == 2
+    for changed in [("requirements.txt", b"lib-a==2"), ("requirements-dev.txt", b"lib-a==1.1")]:
+        with pytest.raises(ValueError):
+            parse_report(raw, "osv", dict([changed]), profile)
+    with pytest.raises(ValueError):
+        parse_report(raw, "osv", source, {**profile, "database_sha256": "b" * 64})
+    with pytest.raises(ValueError):
+        rows_from_engine("osv", {"results": []}, "2.3.3", 1)
+
+
+def test_checkov_metadata_only_and_coordinates():
+    profile = {"scanner_version": "3.2.531"}
+    check = {
+        "check_id": "CKV_DOCKER_7",
+        "file_abs_path": "/input/Dockerfile",
+        "file_line_range": [1, 1],
+        "code_block": ["sensitive"],
+    }
+    doc = {
+        "check_type": "dockerfile",
+        "summary": {
+            "checkov_version": "3.2.531",
+            "resource_count": 1,
+            "parsing_errors": 0,
+            "failed": 1,
+        },
+        "results": {"failed_checks": [check]},
+    }
+    safe = collect({"scanner": "checkov", "profile": profile}, json.dumps(doc).encode(), 1)
+    assert b"sensitive" not in safe
+    rows, coverage = parse_report(safe, "checkov", {"Dockerfile": b"FROM base:latest\n"}, profile)
+    assert coverage == "partial" and rows[0]["severity"] == "unknown"
+    for change in [{"file_abs_path": "/etc/hosts"}, {"check_id": "unreviewed"}]:
+        with pytest.raises(ValueError):
+            rows_from_engine(
+                "checkov",
+                {**doc, "results": {"failed_checks": [{**check, **change}]}},
+                "3.2.531",
+                1,
+            )
+    bad = report("checkov", profile, [["CKV_DOCKER_7", 2, 9]])
+    with pytest.raises(ValueError):
+        parse_report(bad, "checkov", {"Dockerfile": b"FROM base"}, profile)
+    assert parse_report(report("checkov", profile, []), "checkov", {}, profile) == (
+        [],
+        "unsupported",
+    )
+
+
+def test_checkov_terraform_snapshot_resource_and_scope(tmp_path):
+    from scanners.adapters.source_checks import selected_paths
+
+    content = b'resource "aws_db_instance" "test" {\n publicly_accessible = true\n}\n'
+    source = {"infra/db.tf": content}
+    profile = {"scanner_version": "3.2.531"}
+    good = ["CKV_AWS_17", "infra/db.tf", "aws_db_instance.test", 1, 3]
+    parsed, coverage = parse_report(report("checkov", profile, [good]), "checkov", source, profile)
+    assert coverage == "partial" and parsed[0]["metadata"]["resource"] == "aws_db_instance.test"
+    for row in [
+        ["CKV_AWS_17", "../outside.tf", "aws_db_instance.test", 1, 3],
+        ["CKV_AWS_17", "infra/db.tf", "external value", 1, 3],
+        ["CKV_DOCKER_3", "infra/db.tf", "Dockerfile", 1, 3],
+    ]:
+        with pytest.raises(ValueError):
+            parse_report(report("checkov", profile, [row]), "checkov", source, profile)
+    assert selected_paths(
+        "checkov",
+        [
+            {"path": "ignore/.checkov.yaml", "bytes": 123},
+            {"path": "test.py", "bytes": 5},
+            {"path": "infra/db.tf", "bytes": len(content)},
+            {"path": "nested/Dockerfile", "bytes": 5},
+        ],
+    ) == ["infra/db.tf", "nested/Dockerfile"]
+    with pytest.raises(ValueError):
+        selected_paths("checkov", [{"path": "infra/db.tf", "bytes": 5 * 1024 * 1024}])

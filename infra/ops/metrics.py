@@ -32,6 +32,7 @@ def collect(env_file):
         SourceImport,
     )
     from core.runner_models import RunnerIdentity
+    from core.tracker_models import SonarSubmission
     from django.db import connection
     from django.utils import timezone
 
@@ -47,6 +48,8 @@ def collect(env_file):
             "appsec_active_runs": ScanRun.objects.filter(
                 status__in=["pending", "preparing", "queued", "running", "processing", "cancelling"]
             ).count(),
+            "appsec_queued_sonar_submissions": SonarSubmission.objects.filter(status="queued").count(),
+            "appsec_running_sonar_submissions": SonarSubmission.objects.filter(status="running",deadline__gt=now).count(),
             "appsec_queued_jobs": ScannerJob.objects.filter(status="queued").count(),
             "appsec_running_jobs": ScannerJob.objects.filter(status="running").count(),
             "appsec_failed_jobs": ScannerJob.objects.filter(status="failed").count(),

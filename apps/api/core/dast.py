@@ -19,13 +19,14 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from services.dast.openapi_scope import METHODS, classify
+from services.dast.openapi_scope import METHODS, classify, scenario_paths
 
 from .authorization import authorize, has_permission
 from .dast_models import DastOccurrence, DastRun, DastTarget
 from .gates import digest
-from .models import AuditEvent, Finding, Project
+from .models import AuditEvent, Finding, Project, RepositoryConnection, SourceSnapshot
 from .openapi_yaml import parse_openapi_yaml
+from .postman import convert as convert_postman
 from .project_views import StrictInput
 from .runner_identities import authenticate, usable
 from .runner_models import RunnerIdentity
@@ -87,11 +88,67 @@ def binding(target):
                 raise ValueError() from None
         if target.auth_ref and target.auth_ref not in value.get("auth", {}):
             raise ValueError()
+        auth = value.get("auth", {}).get(target.auth_ref, {})
+        if auth.get("type") in {"form", "oidc"} and parsed.scheme != "https":
+            raise ValueError()
+        if "deployment" in value:
+            dep = value["deployment"]
+            if (
+                not isinstance(dep, dict)
+                or set(dep) != {"repository", "commit_sha", "image_id"}
+                or not isinstance(dep["repository"], str)
+                or not re.fullmatch(r"[a-f0-9]{40}", dep["commit_sha"])
+                or not re.fullmatch(r"sha256:[a-f0-9]{64}", dep["image_id"])
+            ):
+                raise ValueError()
+            repo = RepositoryConnection.objects.filter(
+                project_id=target.project_id, web_url=dep["repository"]
+            ).first()
+            if (
+                not repo
+                or not SourceSnapshot.objects.filter(
+                    project_id=target.project_id,
+                    origin__kind="gitlab",
+                    origin__remote_project_id=repo.remote_project_id,
+                    origin__web_url=repo.web_url,
+                    origin__commit_sha=dep["commit_sha"],
+                ).exists()
+            ):
+                raise ValueError()
         return value
     except (ValueError, KeyError, TypeError):
         raise serializers.ValidationError(
             "Target has no approved isolated network binding"
         ) from None
+
+
+def runner_auth(target, b):
+    profile = b.get("auth", {}).get(target.auth_ref)
+    if not profile or profile.get("type") != "oidc":
+        return profile
+    from services.dast.oidc_session import profile_id, session_path
+
+    path = session_path(settings.DAST_CONFIG_PATH, target.network_ref, target.auth_ref)
+    try:
+        info = path.stat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_size > 8192:
+            raise ValueError()
+        session = json.loads(path.read_text())
+        if (
+            session["binding"] != profile_id(b, profile)
+            or session["expires_at"] <= timezone.now().timestamp()
+            or not isinstance(session["value"], str)
+            or not 1 <= len(session["value"]) <= 4096
+        ):
+            raise ValueError()
+        return {
+            **profile,
+            "type": "bearer",
+            "value": session["value"],
+            "expires_at": session["expires_at"],
+        }
+    except (OSError, TypeError, ValueError, KeyError):
+        raise serializers.ValidationError("Renew the target OIDC session") from None
 
 
 def ready(target):
@@ -116,6 +173,7 @@ def target_data(t):
         "approved_by": t.approved_by.username if t.approved_by_id else None,
         "openapi_paths": len(t.openapi.get("paths", {})),
         "eligible_gets": scope.eligible_gets,
+        "scenario_steps": len(scenario_paths(t.openapi)),
         "skipped_operations": scope.skipped,
         "deployment_provenance": "unknown",
     }
@@ -127,6 +185,7 @@ def run_data(r):
         "target_id": r.target_id,
         "target_revision": r.target_revision,
         "scanner": r.scanner,
+        "mode": r.profile.get("mode", "baseline"),
         "status": r.status,
         "coverage": r.coverage,
         "diagnostic_code": r.diagnostic_code,
@@ -134,7 +193,9 @@ def run_data(r):
         "finished_at": r.finished_at,
         "findings": r.dastoccurrence_set.count(),
         "report_sha256": r.report_sha256 or None,
-        "deployment_provenance": "unknown",
+        "deployment_provenance": "image_revision_observed"
+        if r.health.get("deployment")
+        else "unknown",
         "health": r.health,
     }
 
@@ -193,6 +254,13 @@ def validate_openapi(spec, origin):
             or any(c in path for c in ["..", "\\", "?", "#", "\x00"])
         ):
             raise serializers.ValidationError("Invalid API path")
+    sequence = spec.get("x-asoc-get-sequence")
+    if "x-asoc-get-sequence" in spec and (
+        not isinstance(sequence, list)
+        or len(sequence) > 100
+        or any(not isinstance(path, str) or path not in spec["paths"] for path in sequence)
+    ):
+        raise serializers.ValidationError("Invalid ordered GET sequence")
     if "path_limit" in classify(spec).skipped:
         raise serializers.ValidationError("Baseline supports at most 100 distinct paths")
     return spec
@@ -203,12 +271,18 @@ class TargetInput(StrictInput):
     network_ref = serializers.CharField(max_length=100)
     auth_ref = serializers.CharField(max_length=100, required=False, default="", allow_blank=True)
     max_rps = serializers.IntegerField(min_value=1, max_value=25, default=5)
+    postman = serializers.JSONField(required=False)
+    environment = serializers.JSONField(required=False)
     openapi = serializers.JSONField(required=False)
     openapi_yaml = serializers.CharField(
         required=False, trim_whitespace=False, max_length=512 * 1024
     )
 
     def validate(self, data):
+        if "postman" in data and ("openapi" in data or "openapi_yaml" in data):
+            raise serializers.ValidationError("Supply one API specification")
+        if "environment" in data and "postman" not in data:
+            raise serializers.ValidationError("Environment requires a Postman collection")
         if "openapi_yaml" in data:
             if "openapi" in data:
                 raise serializers.ValidationError("Supply one OpenAPI document")
@@ -226,6 +300,9 @@ class Targets(APIView):
                     "network_ref": key,
                     "origin": v["origin"],
                     "auth_refs": list(v.get("auth", {})),
+                    "auth_methods": {
+                        ref: auth.get("type", "") for ref, auth in v.get("auth", {}).items()
+                    },
                     "scanners": list(v.get("scanners", {})),
                 }
                 for key, v in config()["networks"].items()
@@ -261,6 +338,10 @@ class Targets(APIView):
             value = config()["networks"].get(values["network_ref"], {})
             if str(value.get("project_id")) != str(id):
                 raise serializers.ValidationError("Unknown project network binding")
+            if "postman" in values:
+                values["openapi"] = convert_postman(
+                    values.pop("postman"), values.pop("environment", {}), value["origin"]
+                )
             target = DastTarget(
                 project=p, origin=value["origin"], created_by=request.user, **values
             )
@@ -308,7 +389,9 @@ class Approve(APIView):
 class RunInput(StrictInput):
     target_id = serializers.UUIDField()
     scanner = serializers.ChoiceField(choices=sorted(SCANNERS))
-    mode = serializers.ChoiceField(choices=["baseline", "healthcheck"], default="baseline")
+    mode = serializers.ChoiceField(
+        choices=["baseline", "healthcheck", "scenario"], default="baseline"
+    )
 
 
 class Runs(APIView):
@@ -355,12 +438,18 @@ class Runs(APIView):
                 raise serializers.ValidationError("Target requires independent approval")
             validate_openapi(t.openapi, t.origin)
             b = binding(t)
-            if t.origin.startswith("https://") and (
-                data.validated_data["mode"] != "healthcheck"
-                or data.validated_data["scanner"] != "zap"
+            runner_auth(t, b)
+            if t.origin.startswith("https://") and data.validated_data["scanner"] != "zap":
+                raise serializers.ValidationError(
+                    "HTTPS requires the certificate-verified passive ZAP collector"
+                )
+            if data.validated_data["mode"] == "scenario" and (
+                data.validated_data["scanner"] != "zap"
+                or not t.origin.startswith("https://")
+                or not scenario_paths(t.openapi)
             ):
                 raise serializers.ValidationError(
-                    "HTTPS supports the certificate-verified healthcheck only"
+                    "Scenario requires HTTPS and an approved GET sequence"
                 )
             profile = b.get("scanners", {}).get(data.validated_data["scanner"])
             if (
@@ -385,6 +474,7 @@ class Runs(APIView):
                 scanner=data.validated_data["scanner"],
                 profile={
                     **profile,
+                    **({"deployment": b["deployment"]} if "deployment" in b else {}),
                     "mode": data.validated_data["mode"],
                     "max_rps": t.max_rps,
                     "openapi_sha256": digest(t.openapi),
@@ -539,6 +629,15 @@ class Lease(Internal):
             r.save()
             return Response(status=204)
         b = binding(r.target)
+        try:
+            auth = runner_auth(r.target, b)
+        except serializers.ValidationError:
+            r.status = "failed"
+            r.coverage = "partial"
+            r.diagnostic_code = "target_login_expired"
+            r.finished_at = timezone.now()
+            r.save()
+            return Response(status=204)
         r.status = "running"
         r.runner = self.runner
         r.runner_revision = self.runner.revision
@@ -563,7 +662,7 @@ class Lease(Internal):
                 "scanner": r.scanner,
                 "network": b["network"],
                 "target_container": b["target_container"],
-                "auth": b.get("auth", {}).get(r.target.auth_ref),
+                "auth": auth,
                 "openapi": r.target.openapi,
                 **(
                     {"tls_ca_pem": b["tls_ca_pem"]}
@@ -596,7 +695,8 @@ class Complete(Internal):
         health = body.get("health", {})
         if (
             not isinstance(health, dict)
-            or set(health) - {"status_code", "auth_verified", "latency_ms"}
+            or set(health)
+            - {"status_code", "auth_verified", "latency_ms", "deployment", "scenario"}
             or (
                 health
                 and (
@@ -607,6 +707,45 @@ class Complete(Internal):
             )
         ):
             raise serializers.ValidationError("Invalid health evidence")
+        if "scenario" in health or (
+            r.profile.get("mode") == "scenario" and body["status"] in {"completed", "partial"}
+        ):
+            steps = health.get("scenario")
+            paths = scenario_paths(r.target.openapi)
+            if (
+                r.profile.get("mode") != "scenario"
+                or not isinstance(steps, list)
+                or not paths
+                or len(steps) != len(paths)
+                or any(
+                    not isinstance(step, dict)
+                    or set(step) != {"path", "status"}
+                    or step["path"] != path
+                    or type(step["status"]) is not int
+                    or not 100 <= step["status"] <= 599
+                    for step, path in zip(steps, paths)
+                )
+                or (
+                    body["status"] == "completed"
+                    and (
+                        classify(r.target.openapi).skipped
+                        or any(not 200 <= step["status"] < 300 for step in steps)
+                    )
+                )
+            ):
+                raise serializers.ValidationError("Invalid ordered scenario evidence")
+        expected = r.profile.get("deployment")
+        observed = health.get("deployment")
+        if "deployment" in health or (expected and body["status"] in {"completed", "partial"}):
+            if (
+                not expected
+                or not isinstance(observed, dict)
+                or set(observed) != set(expected) | {"container_id"}
+                or any(observed.get(key) != value for key, value in expected.items())
+                or not isinstance(observed.get("container_id"), str)
+                or not re.fullmatch(r"[a-f0-9]{64}", observed["container_id"])
+            ):
+                raise serializers.ValidationError("Invalid deployment evidence")
         if "latency_ms" in health and (
             type(health["latency_ms"]) not in {int, float}
             or not 0 <= health["latency_ms"] <= 10000000
@@ -617,6 +756,7 @@ class Complete(Internal):
             "",
             "healthcheck_ok",
             "baseline_get_only",
+            "scenario_partial",
             "runtime_boundaryerror",
             "runtime_runtimeerror",
             "runtime_valueerror",
@@ -643,10 +783,12 @@ class Complete(Internal):
                 "Unsupported OpenAPI operations require partial coverage"
             )
         rows = body.get("results", [])
-        if rows and r.profile.get("mode") == "healthcheck":
+        if rows and r.profile.get("mode") in {"healthcheck", "scenario"}:
             raise serializers.ValidationError("Health checks cannot produce findings")
         approved_paths = set(classify(r.target.openapi).paths)
         sanitized = []
+        auth = runner_auth(r.target, binding(r.target)) if rows else None
+        secret = (auth or {}).get("value", "")
         for item in rows:
             if not isinstance(item, dict) or set(item) - {
                 "template_id",
@@ -695,8 +837,6 @@ class Complete(Internal):
                     value.encode("utf-8", errors="strict")
             except (ValueError, UnicodeError):
                 raise serializers.ValidationError("Invalid result text") from None
-            auth = binding(r.target).get("auth", {}).get(r.target.auth_ref, {})
-            secret = auth.get("value", "")
             sanitized.append(
                 {k: v.replace(secret, "[REDACTED]") if secret else v for k, v in item.items()}
             )
@@ -763,7 +903,10 @@ class Complete(Internal):
                         "title": item["title"],
                         "profile_sha256": digest(r.profile),
                         "matcher": item.get("matcher", "")[:200],
-                        "deployment_provenance": "unknown",
+                        "deployment_provenance": "image_revision_observed"
+                        if observed
+                        else "unknown",
+                        **({"deployment": observed} if observed else {}),
                     },
                 },
             )

@@ -186,7 +186,7 @@ def test_cancel_during_fetch_rejects_late_completion(source, monkeypatch):
     submit(source)
     original = worker.export
 
-    def cancelled(root, b, path, sha, check):
+    def cancelled(root, b, path, sha, check, **kwargs):
         SourceImport.objects.update(status="cancelled", diagnostic_code="cancelled_by_user")
         return original(root, b, path, sha, check)
 
@@ -226,7 +226,7 @@ def test_account_revoked_during_fetch_cannot_create_run(source, monkeypatch):
     submit(source)
     original = worker.export
 
-    def revoke(root, b, path, sha, check):
+    def revoke(root, b, path, sha, check, **kwargs):
         result = original(root, b, path, sha, check)
         get_user_model().objects.filter(id=user.id).update(is_active=False)
         return result

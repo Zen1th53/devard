@@ -10,6 +10,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import gitlab_review
 from .authorization import authorize, has_permission
 from .gitlab import FetchError, SourceUnavailable, allowed_ref, binding, project, public_bindings
 from .models import AuditEvent, Project, RepositoryConnection, SourceImport
@@ -41,8 +42,18 @@ class CredentialInput(StrictInput):
 
 
 class ImportInput(StrictInput):
-    ref = serializers.CharField(max_length=200)
+    ref = serializers.CharField(max_length=200, required=False)
+    mr_iid = serializers.IntegerField(min_value=1, max_value=2147483647, required=False)
+    mr_ref = serializers.ChoiceField(choices=["head", "merge", "train"], required=False)
     expected_sha = serializers.RegexField(r"^[a-f0-9]{40}$", required=False)
+
+    def validate(self, attrs):
+        if "ref" in attrs:
+            if "mr_iid" in attrs or "mr_ref" in attrs:
+                raise serializers.ValidationError("Choose a branch or a merge request")
+        elif not {"mr_iid", "mr_ref", "expected_sha"}.issubset(attrs):
+            raise serializers.ValidationError("MR review requires an IID, ref type and exact SHA")
+        return attrs
 
 
 def verified_binding(connection):
@@ -226,11 +237,24 @@ class Imports(APIView):
                 raise serializers.ValidationError("Сначала подключите GitLab-репозиторий.")
             try:
                 b = verified_binding(c)
-                if not allowed_ref(data.validated_data["ref"], b["allowed_refs"]):
+                payload = dict(data.validated_data)
+                if "mr_iid" in payload:
+                    review = gitlab_review.capture(b, payload.pop("mr_iid"), payload.pop("mr_ref"))
+                    if review["analyzed_sha"] != payload["expected_sha"]:
+                        raise Conflict("GitLab reports a different SHA for this merge request")
+                    payload.update(ref=review["ref"], review_context=review)
+                if not allowed_ref(payload["ref"], b["allowed_refs"]):
                     raise serializers.ValidationError(
                         "Ветка не входит в разрешённый scope подключения."
                     )
-            except FetchError:
+            except FetchError as exc:
+                if exc.code in {
+                    "ref_not_allowed",
+                    "mr_context_changed",
+                    "mr_target_unverified",
+                    "mr_pipeline_unverified",
+                }:
+                    raise serializers.ValidationError(exc.code) from None
                 raise SourceUnavailable() from None
             row = SourceImport.objects.create(
                 project=p,
@@ -239,7 +263,7 @@ class Imports(APIView):
                 created_by=request.user,
                 idempotency_key=key,
                 request_sha256=payload_hash,
-                **data.validated_data,
+                **payload,
             )
             AuditEvent.objects.create(
                 project=p, actor=request.user, action="source_import.created", resource_id=row.id

@@ -51,6 +51,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project")
     parser.add_argument("--require-zap", action="store_true")
+    parser.add_argument(
+        "--https", action="store_true", help="Prepare a separate TLS fixture and form login"
+    )
     args = parser.parse_args()
     state = json.loads((ROOT / ".local/gitlab-selfhosted/state.json").read_text())
     project = args.project or state["project_id"]
@@ -61,11 +64,15 @@ def main():
     ref = "local-dast-" + project.replace("-", "")[:8]
     network = "appsec-dast-" + project.replace("-", "")[:12]
     target = "appsec-dast-target-" + project.replace("-", "")[:8]
+    if args.https:
+        ref += "-tls"
+        network += "-tls"
+        target += "-tls"
     profiles = {}
-    for scanner in ["nuclei", "zap"]:
+    for scanner in ["zap"] if args.https else ["nuclei", "zap"]:
         found = podman("image", "inspect", IMAGES[scanner], check=False)
         if found.returncode:
-            if scanner == "nuclei" or args.require_zap:
+            if scanner == "nuclei" or args.require_zap or args.https:
                 raise SystemExit("Required pinned scanner image is not installed: " + scanner)
             continue
         image = json.loads(found.stdout)[0]
@@ -129,21 +136,47 @@ def main():
     token = old.get("auth", {}).get("acceptance-bearer", {}).get("value") or secrets.token_urlsafe(
         32
     )
-    private = ROOT / ".local/dast-fixture-token"
+    private = ROOT / ".local" / ("dast-fixture-token-" + ref)
+    private.touch(mode=0o600, exist_ok=True)
     private.write_text(token)
     private.chmod(0o600)
     home = guest("sh", "-c", 'printf %s "$HOME"').stdout.decode()
     identity = guest("id", "-u").stdout.decode().strip()
     gid = guest("id", "-g").stdout.decode().strip()
-    guest("mkdir", "-p", home + "/.config/appsec-dast")
-    guest("chmod", "700", home + "/.config/appsec-dast")
+    secrets_dir = home + "/.config/appsec-dast" + ("/" + ref if args.https else "")
+    guest("mkdir", "-p", secrets_dir)
+    guest("chmod", "700", secrets_dir)
     subprocess.run(
-        [str(LIMA), "copy", str(private), "appsec:" + home + "/.config/appsec-dast/token"],
+        [str(LIMA), "copy", str(private), "appsec:" + secrets_dir + "/token"],
         env=ENV,
         check=True,
         stdout=subprocess.DEVNULL,
     )
-    guest("chmod", "600", home + "/.config/appsec-dast/token")
+    guest("chmod", "600", secrets_dir + "/token")
+    tls_mount = []
+    if args.https:
+        key, cert = secrets_dir + "/tls.key", secrets_dir + "/tls.crt"
+        if guest("test", "-f", cert, check=False).returncode:
+            guest(
+                "openssl",
+                "req",
+                "-x509",
+                "-nodes",
+                "-newkey",
+                "rsa:2048",
+                "-days",
+                "30",
+                "-subj",
+                "/CN=appsec-target",
+                "-addext",
+                "subjectAltName=DNS:appsec-target",
+                "-keyout",
+                key,
+                "-out",
+                cert,
+            )
+        guest("chmod", "600", key)
+        tls_mount = ["-v", key + ":/fixture/tls.key:ro,Z", "-v", cert + ":/fixture/tls.crt:ro,Z"]
     existing = podman("network", "inspect", network, check=False)
     if existing.returncode:
         podman("network", "create", "--internal", network)
@@ -185,7 +218,8 @@ def main():
         "--volume",
         "/workspace/services/dast/fixture.py:/fixture/server.py:ro,Z",
         "--volume",
-        home + "/.config/appsec-dast/token:/fixture/token:ro,Z",
+        secrets_dir + "/token:/fixture/token:ro,Z",
+        *tls_mount,
         "--entrypoint",
         "python3",
         IMAGES["fixture"],
@@ -215,9 +249,20 @@ def main():
             },
         },
     }
+    if args.https:
+        binding = config["networks"][ref]
+        binding["origin"] = "https://appsec-target:8443"
+        binding["tls_ca_pem"] = guest("cat", cert).stdout.decode()
+        binding["auth"]["acceptance-form"] = {
+            **binding["auth"]["acceptance-bearer"],
+            "type": "form",
+            "username": "dast-user",
+            "login_path": "/login",
+            "cookie_name": "session",
+        }
     private_json(config_path, config)
     private_json(
-        ROOT / ".local/dast-state.json",
+        ROOT / ".local" / ("dast-tls-state.json" if args.https else "dast-state.json"),
         {
             "project_id": project,
             "network_ref": ref,

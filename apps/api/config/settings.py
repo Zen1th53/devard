@@ -101,6 +101,9 @@ CSRF_TRUSTED_ORIGINS = [v for v in os.environ.get("APPSEC_CSRF_TRUSTED_ORIGINS",
 if os.environ.get("APPSEC_TRUST_PROXY") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+SOURCE_CHECK_PROJECT_IDS = set(os.environ.get("APPSEC_SOURCE_CHECK_PROJECT_IDS", "").split(","))
+OSV_PROFILE = os.environ.get('APPSEC_OSV_PROFILE', '')
+CHECKOV_PROFILE = os.environ.get('APPSEC_CHECKOV_PROFILE', '')
 TRIVY_PROFILE = os.environ.get("APPSEC_TRIVY_PROFILE", "")
 
 TRIVY_PROJECT_IDS = {v for v in os.environ.get("APPSEC_TRIVY_PROJECT_IDS", "").split(",") if v}

@@ -106,7 +106,9 @@
         "gitleaks",
         "syft",
         "grype",
-        "trivy"
+        "trivy",
+        "osv",
+        "checkov"
       ]
     },
     "attempt_number": {

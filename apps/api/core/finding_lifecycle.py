@@ -28,7 +28,7 @@ def digest(value):
 
 
 def lineage(source):
-    if source.get("kind") != "gitlab":
+    if source.get("kind") != "gitlab" or source.get("merge_request"):
         return None
     fields = ["kind", "instance_url", "remote_project_id", "repository_path", "ref"]
     if (

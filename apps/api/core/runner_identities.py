@@ -17,7 +17,7 @@ from .models import AuditEvent, Project
 from .project_views import StrictInput
 from .runner_models import RunnerIdentity
 
-SCANNERS = {"semgrep", "gitleaks", "syft", "grype", "trivy", "nuclei", "zap"}
+SCANNERS = {"semgrep", "gitleaks", "syft", "grype", "trivy", "osv", "checkov", "nuclei", "zap", "sonar"}
 TOKEN = re.compile(r"^asoc_runner_[A-Za-z0-9_-]{43}$")
 ACTIONS = ("credential:write", "source:read", "scan:run:static")
 
@@ -66,6 +66,12 @@ def invalidate_attempts(runner, diagnostic):
         runner=runner, attempt__status__in=execution.ACTIVE_ATTEMPTS
     ).values_list("attempt_id", flat=True)
     invalidate_ids(list(ids), diagnostic)
+
+    from .tracker_models import SonarSubmission
+
+    SonarSubmission.objects.filter(runner=runner, status="running").update(
+        status="interrupted", finished_at=timezone.now()
+    )
 
     from .dast_models import DastRun
 
@@ -123,7 +129,7 @@ def metadata(row):
 class RunnerInput(StrictInput):
     name = serializers.CharField(min_length=1, max_length=100)
     scanners = serializers.ListField(
-        child=serializers.ChoiceField(choices=sorted(SCANNERS)), min_length=1, max_length=7
+        child=serializers.ChoiceField(choices=sorted(SCANNERS)), min_length=1, max_length=len(SCANNERS)
     )
 
     def validate_scanners(self, value):

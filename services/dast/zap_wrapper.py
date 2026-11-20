@@ -1,20 +1,24 @@
-"""Trusted in-container HTTP-only ZAP passive collector and scope/RPS proxy.
+"""Trusted in-container HTTP and HTTPS passive collector and scope/RPS proxy.
 
 Only explicit approved GET paths are fetched; no spider/forms/active scan. The
 upstream proxy checks every request's exact origin/method/path and injects secrets
 only there. ZAP APIs listen exclusively on scanner-container loopback.
 """
 
+import base64
 import http.client
 import json
 import os
 import re
 import ssl
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -25,8 +29,12 @@ class Boundary:
         self.parsed = urllib.parse.urlsplit(self.origin)
         self.tls = None
         if self.parsed.scheme == "https":
-            if self.origin != "https://appsec-target:8443" or config.get("mode") != "healthcheck":
-                raise ValueError("HTTPS requires the approved healthcheck origin and mode")
+            if self.origin != "https://appsec-target:8443" or config.get("mode") not in {
+                "healthcheck",
+                "baseline",
+                "scenario",
+            }:
+                raise ValueError("HTTPS requires the approved TLS origin and mode")
             self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
             self.tls.load_verify_locations(cadata=config["tls_ca_pem"])
@@ -42,16 +50,18 @@ class Boundary:
         self.health = None
         self.forwarded = 0
 
-    def fetch(self, path, method="GET", headers=None):
+    def fetch(self, path, method="GET", headers=None, body=None):
         with self.lock:
             time.sleep(max(0, self.last + self.delay - time.monotonic()))
             self.last = time.monotonic()
+            if self.auth and self.auth.get("expires_at", float("inf")) <= time.time():
+                raise ValueError("OIDC session expired")
             clean = {
                 k: v
                 for k, v in (headers or {}).items()
                 if k.lower() in {"accept", "content-type", "user-agent"}
             }
-            if self.auth:
+            if self.auth and self.auth["type"] != "form":
                 name = "Authorization" if self.auth["type"] == "bearer" else "Cookie"
                 clean[name] = ("Bearer " if self.auth["type"] == "bearer" else "") + self.auth[
                     "value"
@@ -66,7 +76,7 @@ class Boundary:
                 )
             try:
                 started = time.monotonic()
-                connection.request(method, path, headers=clean)
+                connection.request(method, path, headers=clean, body=body)
                 response = connection.getresponse()
                 body = response.read(2 * 1024 * 1024 + 1)
                 if len(body) > 2 * 1024 * 1024:
@@ -79,6 +89,39 @@ class Boundary:
                 )
             finally:
                 connection.close()
+
+    def login(self):
+        if not self.auth or self.auth["type"] != "form":
+            return
+        if not self.tls:
+            raise ValueError("Form requires TLS")
+        data = urllib.parse.urlencode(
+            {"username": self.auth["username"], "password": self.auth["value"]}
+        )
+        status, headers, _, _ = self.fetch(
+            self.auth["login_path"],
+            "POST",
+            {"Content-Type": "application/x-www-form-urlencoded"},
+            data,
+        )
+        if status not in {200, 204, 302, 303}:
+            raise ValueError("Login failed")
+        name = self.auth["cookie_name"]
+        values = []
+        for key, header in headers:
+            if key.lower() == "set-cookie":
+                jar = SimpleCookie()
+                jar.load(header)
+                if (
+                    name in jar
+                    and jar[name]["secure"]
+                    and jar[name]["path"] == "/"
+                    and not jar[name]["domain"]
+                ):
+                    values.append(jar[name].coded_value)
+        if len(values) != 1 or not values[0]:
+            raise ValueError("Missing secure host session")
+        self.auth = {**self.auth, "type": "cookie", "value": name + "=" + values[0]}
 
     def identity(self, force=False):
         if not self.auth:
@@ -152,9 +195,65 @@ def proxy_handler(boundary):
     return Handler
 
 
+def import_tls_exchange(boundary, path, api):
+    # Capture the real verified TLS response. ZAP imports the exchange locally.
+    # CONNECT and replay stay disabled, including for redirect responses.
+    status, headers, body, latency = boundary.fetch(path)
+    content_type = next((v for k, v in headers if k.lower() == "content-type"), "")
+    entry = {
+        "startedDateTime": datetime.now(timezone.utc).isoformat(),
+        "time": latency,
+        "request": {
+            "method": "GET",
+            "url": boundary.origin + path,
+            "httpVersion": "HTTP/1.1",
+            "headers": [{"name": "Host", "value": boundary.parsed.netloc}],
+            "queryString": [],
+            "cookies": [],
+            "headersSize": -1,
+            "bodySize": 0,
+        },
+        "response": {
+            "status": status,
+            "statusText": http.client.responses.get(status, ""),
+            "httpVersion": "HTTP/1.1",
+            "cookies": [],
+            "redirectURL": "",
+            "headers": [{"name": k, "value": v} for k, v in headers],
+            "content": {
+                "size": len(body),
+                "mimeType": content_type,
+                "text": base64.b64encode(body).decode("ascii"),
+                "encoding": "base64",
+            },
+            "headersSize": -1,
+            "bodySize": len(body),
+        },
+        "cache": {},
+        "timings": {"send": 0, "wait": latency, "receive": 0},
+    }
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".har", dir="/tmp") as file:
+        json.dump(
+            {
+                "log": {
+                    "version": "1.2",
+                    "creator": {"name": "ASOC", "version": "1"},
+                    "entries": [entry],
+                }
+            },
+            file,
+        )
+        file.flush()
+        reply = api("exim/action/importHar", {"filePath": file.name, "sendRequests": "false"})
+        if reply.get("Result") != "OK":
+            raise ValueError("Passive TLS import failed")
+    boundary.forwarded += 1
+
+
 def main():
     config = json.loads(Path("/work/config.json").read_text())
     boundary = Boundary(config)
+    boundary.login()
     boundary.identity(True)
     status, _, _, latency = boundary.fetch("/")
     boundary.health = {
@@ -162,7 +261,14 @@ def main():
         "auth_verified": bool(boundary.auth),
         "latency_ms": latency,
     }
-    if config.get("mode") == "healthcheck":
+    if config.get("mode") == "scenario":
+        steps = []
+        for path in config["paths"]:
+            boundary.identity()
+            code, _, _, _ = boundary.fetch(path)
+            steps.append({"path": path, "status": code})
+        boundary.health["scenario"] = steps
+    if config.get("mode") in {"healthcheck", "scenario"}:
         boundary.identity(True)
         Path("/work/report.json").write_text(json.dumps({"alerts": [], "health": boundary.health}))
         return
@@ -229,6 +335,9 @@ def main():
         # alias; no_proxy is removed from this trusted process environment.
         for path in config["paths"]:
             boundary.identity()
+            if boundary.tls:
+                import_tls_exchange(boundary, path, api)
+                continue
             try:
                 with zap.open(boundary.origin + path, timeout=15) as response:
                     response.read(2 * 1024 * 1024 + 1)

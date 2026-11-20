@@ -125,7 +125,7 @@ class SnapshotUpload(APIView):
 class RunInput(serializers.Serializer):
     snapshot_id = serializers.UUIDField()
     semgrep_rules = serializers.ListField(child=serializers.CharField(max_length=120), required=False, allow_empty=False, max_length=32)
-    selected_scanners = serializers.ListField(child=serializers.CharField(), required=False, allow_empty=False, max_length=5)
+    selected_scanners = serializers.ListField(child=serializers.CharField(), required=False, allow_empty=False, max_length=7)
     excluded_paths = serializers.ListField(child=serializers.CharField(max_length=200), required=False, max_length=20)
 
     def to_internal_value(self, data):
@@ -238,8 +238,8 @@ class FindingList(APIView):
             "severity": {"critical", "high", "medium", "low", "info", "unknown"},
             "status": set(Finding.Status.values),
             "disposition": {"active", "false_positive"},
-            "scanner": {"semgrep", "gitleaks", "grype", "syft", "trivy", "nuclei", "zap"},
-            "source": {"sast", "sca", "secrets", "dast"},
+            "scanner": {"semgrep", "gitleaks", "grype", "syft", "trivy", "osv", "checkov", "nuclei", "zap"},
+            "source": {"sast", "sca", "iac", "secrets", "dast"},
         }
         for name, allowed in choices.items():
             value = request.query_params.get(name)
@@ -248,14 +248,14 @@ class FindingList(APIView):
             if value not in allowed:
                 raise serializers.ValidationError("Invalid " + name)
             if name in {"scanner", "source"}:
-                scanner = {"sast": "semgrep", "sca": "grype", "secrets": "gitleaks"}.get(
+                scanner = {"sast": "semgrep", "sca": "grype", "iac": "checkov", "secrets": "gitleaks"}.get(
                     value, value
                 )
                 if value == "dast":
                     query = query.filter(dynamic_occurrences__isnull=False).distinct()
                 elif value == "sca":
                     query = query.filter(
-                        occurrence__observation__attempt__job__scanner__in=["grype", "trivy"]
+                        occurrence__observation__attempt__job__scanner__in=["grype", "trivy", "osv"]
                     ).distinct()
                 elif value in {"nuclei", "zap"}:
                     query = query.filter(dynamic_occurrences__run__scanner=value).distinct()
@@ -360,7 +360,7 @@ class FindingDetail(APIView):
                         "description": o.description,
                         "remediation": o.remediation,
                         "evidence": o.evidence,
-                        "deployment_provenance": "unknown",
+                        "deployment_provenance": o.evidence.get("deployment_provenance", "unknown"),
                     }
                     for o in finding.dynamic_occurrences.select_related("run").order_by(
                         "-created_at"

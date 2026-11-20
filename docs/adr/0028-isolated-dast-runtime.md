@@ -48,10 +48,10 @@ persistence. Application auth secret values never enter browser metadata.
 
 OpenAPI 3 JSON is size/depth bounded. External references, foreign server origins,
 callbacks/webhooks are rejected. Unsupported verbs, parameterized/unresolved paths
-and references produce partial coverage, not a complete API audit. The implemented
-runtime supports the fixed approved HTTP fixture origin. Enterprise HTTPS, arbitrary
+and references produce partial coverage, not a complete API audit. The initial
+runtime supported the fixed approved HTTP fixture origin. Enterprise HTTPS, arbitrary
 network boundaries, form/OIDC login, active attacks, guided scenarios and Nikto are
-not enabled by this ADR; TLS proxy/firewall and target-specific authorization work
+not enabled in that initial profile; TLS proxy/firewall and target-specific authorization work
 must precede their activation.
 
 ## Verification
@@ -71,6 +71,63 @@ checks target/auth metadata, gate scope, result drawer and absence of credential
 
 ## Проверка HTTPS и импорт OpenAPI
 
-Для привязки к `https://appsec-target:8443` оператор задаёт публичный PEM доверенной CA в поле `tls_ca_pem` приватной конфигурации сети. Хеш CA входит в доказательство привязки. Для этой цели API принимает только `scanner=zap`, `mode=healthcheck`. Python-коллектор в закреплённом образе проверяет цепочку сертификатов, имя хоста и TLS ≥ 1.2 при каждом соединении. Поддерживаются ранее утверждённые Bearer/Cookie-профили. Такой запуск даёт результат доступности. Для target gate нужны отдельные полные baseline-запуски. В изолированном Linux-контейнере `python3 -m tests.e2e.dast_tls_health` проверяет доверенную и чужую CA и истечение сессии во время healthcheck.
+Для привязки к `https://appsec-target:8443` оператор задаёт публичный PEM доверенной CA в поле `tls_ca_pem` приватной конфигурации сети. Хеш CA входит в доказательство привязки. Для этой цели первая версия API принимала только `scanner=zap`, `mode=healthcheck`. Python-коллектор в закреплённом образе проверяет цепочку сертификатов, имя хоста и TLS ≥ 1.2 при каждом соединении. Поддерживаются ранее утверждённые Bearer/Cookie-профили. Такой запуск даёт результат доступности. Для target gate нужны отдельные полные baseline-запуски. В изолированном Linux-контейнере `python3 -m tests.e2e.dast_tls_health` проверяет доверенную и чужую CA и истечение сессии во время healthcheck.
 
 Цель принимает спецификацию OpenAPI 3 в JSON или YAML. YAML до 512 KiB обрабатывается с пределами глубины и количества узлов. Дубли полей, ссылки YAML, пользовательские теги и неоднозначные ключи отклоняются. После нормализации действуют общие проверки origin на уровнях документа, пути и операции. Оператор видит количество доступных GET и причины пропуска. Операции с входными параметрами, телом, ссылкой на описание или шаблоном пути дают неполное покрытие. Для GET с исключённым путём также действует этот предел. Учитываются только результаты с разрешённых маршрутов. Привязки со спецификацией, содержащей пути, требуют нового baseline для текущего PASS после изменения обработки путей.
+
+## HTTPS baseline, scenarios and target login
+
+The current HTTPS binding supports health checks, passive ZAP baseline and ordered
+GET scenarios. Prepare the separate local TLS fixture with the command below.
+Under Scanning → Dynamic Analysis, create a target for the HTTPS binding. Select
+acceptance-form for the local form-login fixture. After independent approval, the
+run history shows identity checks, scenario steps and findings.
+
+```sh
+.venv/bin/python infra/dev/configure_dast.py --https
+.venv/bin/python -m tests.e2e.dast_control_runtime --https
+```
+
+The collector verifies the operator CA and hostname for every TLS connection.
+It imports captured responses into local ZAP using temporary HAR files with
+request replay disabled. The existing two-engine target gate still requires both
+baselines. HTTPS ZAP results are available separately.
+
+Upload a Postman Collection v2.1 JSON and optional environment in the target
+form. The base URL variable must resolve to the approved origin. Eligible literal
+GETs retain folder order and repeats for scenarios. Each step records its HTTP
+status. Non-2xx steps and omitted operations result in partial coverage. Scripts
+and protocol overrides are rejected. A scenario never satisfies the baseline gate.
+
+Form profiles in the private operator configuration use type=form, login_path,
+username, value (password) and cookie_name. The HTTPS collector submits a fixed
+username/password form and accepts a Secure, host-only session cookie with Path=/.
+All authenticated profiles use verify_path, identity_field and expected to verify
+the target user before and after the run.
+
+For target OIDC, register a separate public client supporting Authorization Code,
+PKCE S256 and the exact redirect URI http://127.0.0.1:18731/callback. Its access
+token must grant access to the target API. Set type=oidc, issuer, client_id and
+subject on the private auth profile in addition to the identity check fields.
+The client supports RS256 and same-origin issuer endpoints. From the repo root run
+
+```sh
+.venv/bin/python -m services.dast.oidc_session NETWORK_REF AUTH_REF
+```
+
+Sign in with the browser. The CLI verifies the signature, nonce, issuer, audience,
+subject and expiry. Only the short-lived access token is saved in a private file
+bound to the network, project and profile. Repeat sign-in after expiry. Verify
+this flow with an isolated Keycloak realm using tests/e2e/dast_oidc_login.py.
+
+## Deployment evidence
+
+Add a deployment object to the operator network binding, with repository (the
+project connection web URL), commit_sha (full Git SHA) and image_id (sha256 OCI
+image ID). The API requires a matching imported GitLab snapshot in the same project.
+The runner reads org.opencontainers.image.source and org.opencontainers.image.revision
+from the image. It checks the container ID, start time, image ID and revision at
+both ends of the run. History and finding evidence record image_revision_observed.
+This verifies image identity and OCI labels. Build attestations and mounted
+application contents require separate verification. Review or release authority
+continues to come from the corresponding GitLab gate.

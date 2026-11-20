@@ -121,3 +121,21 @@ def test_selected_rules_bound_to_run_and_job(job):
             [],
             ["appsec.python.eval"],
         )
+
+
+@pytest.mark.parametrize("origin", [{"kind": "zip"}, {"kind": "gitlab", "commit_sha": "a" * 40}])
+def test_source_checks_require_project_activation_and_separate_preliminary_jobs(job, settings, origin):
+    original, _, actor, _ = job
+    original.snapshot.origin = origin
+    original.snapshot.save(update_fields=["origin"])
+    engines = ["osv", "checkov"]
+    args = (actor, original.project_id, original.snapshot_id, "source-checks", engines)
+    with pytest.raises(ValidationError):
+        create_run(*args)
+    settings.SOURCE_CHECK_PROJECT_IDS = {str(original.project_id)}
+    with patch("core.services.inventory_profile", side_effect=lambda name: {"id": name}):
+        run, created = create_run(*args)
+        replay, again = create_run(*args)
+    assert created and not again and run.id == replay.id
+    assert run.profile["preliminary"] and run.snapshot_id == original.snapshot_id
+    assert set(run.jobs.values_list("scanner", flat=True)) == set(engines)

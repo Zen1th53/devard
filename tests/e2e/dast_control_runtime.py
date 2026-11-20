@@ -20,7 +20,10 @@ def main():
     from django.contrib.auth import get_user_model
     from rest_framework.test import APIClient
 
-    state = json.loads((ROOT / ".local/dast-state.json").read_text())
+    tls = "--https" in sys.argv
+    state = json.loads(
+        (ROOT / ".local" / ("dast-tls-state.json" if tls else "dast-state.json")).read_text()
+    )
     project = state["project_id"]
     owner = get_user_model().objects.get(username="owner")
     from core.project_services import grant_role
@@ -40,27 +43,31 @@ def main():
     selected = next(
         x for x in settings.data["bindings"] if x["network_ref"] == state["network_ref"]
     )
-    auth = next(x for x in selected["auth_refs"] if "bearer" in x)
-    target = c.post(
-        prefix + "/targets",
-        {
-            "name": "Authenticated isolated acceptance " + str(int(time.time())),
-            "network_ref": state["network_ref"],
-            "auth_ref": auth,
-            "max_rps": 5,
-            "openapi": {
-                "openapi": "3.0.3",
-                "info": {"title": "Approved fixture", "version": "1"},
-                "servers": [{"url": selected["origin"]}],
-                "paths": {
-                    "/private": {
-                        "get": {"responses": {"200": {"description": "Expected identity"}}}
-                    }
-                },
+    auth = next(x for x in selected["auth_refs"] if ("form" if tls else "bearer") in x)
+    target_input = {
+        "name": "Authenticated isolated acceptance " + str(int(time.time())),
+        "network_ref": state["network_ref"],
+        "auth_ref": auth,
+        "max_rps": 5,
+        "openapi": {
+            "openapi": "3.0.3",
+            "info": {"title": "Approved fixture", "version": "1"},
+            "servers": [{"url": selected["origin"]}],
+            "paths": {
+                "/private": {"get": {"responses": {"200": {"description": "Expected identity"}}}}
             },
         },
-        format="json",
-    )
+    }
+    if tls:
+        del target_input["openapi"]
+        target_input["postman"] = {
+            "info": {
+                "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+            },
+            "item": [{"request": "{{base}}/private"}, {"request": "{{base}}/api/me"}],
+        }
+        target_input["environment"] = {"values": [{"key": "base", "value": selected["origin"]}]}
+    target = c.post(prefix + "/targets", target_input, format="json")
     assert target.status_code == 201, target.data
     tid = str(target.data["id"])
     denied = c.post(
@@ -83,7 +90,12 @@ def main():
         "unapproved_run_http": denied.status_code,
         "runs": [],
     }
-    for scanner, mode in [("nuclei", "healthcheck"), ("nuclei", "baseline"), ("zap", "baseline")]:
+    modes = (
+        [("zap", "scenario"), ("zap", "baseline")]
+        if tls
+        else [("nuclei", "healthcheck"), ("nuclei", "baseline"), ("zap", "baseline")]
+    )
+    for scanner, mode in modes:
         key = "acceptance-" + scanner + "-" + mode + "-" + str(int(time.time()))
         response = c.post(
             prefix + "/runs",
@@ -110,6 +122,10 @@ def main():
             time.sleep(1)
         assert run.status == "completed", (scanner, mode, run.status, run.diagnostic_code)
         assert run.health["status_code"] == 200 and run.health["auth_verified"] is True
+        if mode == "scenario":
+            assert run.health["scenario"] == [
+                {"path": p, "status": 200} for p in ["/private", "/api/me"]
+            ]
         results = run.dastoccurrence_set.select_related("finding")
         if mode == "baseline":
             assert results.count() > 0
@@ -144,6 +160,11 @@ def main():
     assert listing.status_code == 200 and len(listing.data["results"]) > 0
     assert all(set(f["scanners"]) & {"nuclei", "zap"} for f in listing.data["results"])
     evidence["unified_findings"] = len(listing.data["results"])
+    if tls:
+        from infra.dev.configure_dast import private_json
+
+        private_json(ROOT / ".local/evidence/dast-tls-control-plane.json", evidence)
+        return
     evaluated = c.post(prefix + "/targets/" + tid + "/gate", {}, format="json")
     assert evaluated.status_code == 201, evaluated.data
     assert evaluated.data["status"] == "pass", evaluated.data["reasons"]

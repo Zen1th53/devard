@@ -7,7 +7,7 @@ type Runner={id:string;project_id:string;name:string;revision:number;scanners:st
 type Settings={results:Runner[];can_manage:boolean};
 type Issued={runner:Runner;token:string};
 const scanners=['semgrep','gitleaks','syft','grype'];
-const available=[...scanners,'trivy','nuclei','zap'];
+const available=[...scanners,'trivy','osv','checkov','nuclei','zap','sonar'];
 export function Runners({project}:{project:Project}){
  const cache=useQueryClient();const base='/projects/'+project.id+'/runners';
  const query=useQuery({queryKey:['runners',project.id],queryFn:()=>api<Settings>(base),refetchInterval:15000});

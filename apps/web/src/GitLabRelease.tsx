@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { ReleaseDecision } from '../../../packages/contracts/client';
 import { api } from './api';
+import { GitLabPublications } from './GitLabPublications';
 
 const labels: Record<string, string> = {
   scanner_profile_changed: 'Изменился обязательный профиль. Запустите новый pipeline тега.',
@@ -55,6 +56,6 @@ export function GitLabRelease({ projectId }: { projectId: string }) {
       {result.pipeline_id && <p>Pipeline #{result.pipeline_id}</p>}
       {result.expires_at && <p>Действует до {new Date(result.expires_at).toLocaleString('ru-RU')}</p>}
     </div>}
-    <p className="muted">Публикация релизов управляется правами проекта в GitLab.</p>
+    <GitLabPublications key={projectId} projectId={projectId} decision={result} />
   </section>;
 }

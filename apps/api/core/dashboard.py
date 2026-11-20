@@ -75,6 +75,9 @@ class Activity(APIView):
             run__project__in=accessible_projects(request.user)
         ).exclude(run__status__in=["completed", "partial", "failed", "cancelled", "timed_out"])
         from .dast_models import DastRun
+        from .tracker_models import SonarSubmission
+
+        sonar = SonarSubmission.objects.filter(run__project__in=accessible_projects(request.user))
 
         dynamic = DastRun.objects.filter(target__project__in=accessible_projects(request.user))
         return Response(
@@ -82,9 +85,11 @@ class Activity(APIView):
                 "running_jobs": jobs.filter(
                     status__in=["starting", "running", "collecting"]
                 ).count()
-                + dynamic.filter(status="running").count(),
+                + dynamic.filter(status="running").count()
+                + sonar.filter(status="running",deadline__gt=timezone.now()).count(),
                 "queued_jobs": jobs.filter(status__in=["queued", "blocked"]).count()
-                + dynamic.filter(status="queued").count(),
+                + dynamic.filter(status="queued").count()
+                + sonar.filter(status="queued",created_at__gt=timezone.now()-timedelta(hours=1)).count(),
                 "observed_at": timezone.now(),
             }
         )
@@ -124,15 +129,16 @@ class Overview(APIView):
             for i in range(30)
         ]
         categories = []
-        for name, scanner in [
-            ("SAST", "semgrep"),
-            ("Secrets", "gitleaks"),
-            ("Vulnerable dependencies", "grype"),
+        for name, scanners in [
+            ("SAST", ["semgrep"]),
+            ("Secrets", ["gitleaks"]),
+            ("Vulnerable dependencies", ["grype", "trivy", "osv"]),
+            ("IaC", ["checkov"]),
         ]:
             categories.append(
                 {
                     "name": name,
-                    "count": active.filter(occurrence__observation__attempt__job__scanner=scanner)
+                    "count": active.filter(occurrence__observation__attempt__job__scanner__in=scanners)
                     .distinct()
                     .count(),
                 }
@@ -204,6 +210,8 @@ class Capabilities(APIView):
             ("semgrep", active_profile),
             ("gitleaks", gitleaks_profile),
             ("syft", lambda: inventory_profile("syft")),
+            ("osv", lambda: inventory_profile("osv") if str(id) in settings.SOURCE_CHECK_PROJECT_IDS else None),
+            ("checkov", lambda: inventory_profile("checkov") if str(id) in settings.SOURCE_CHECK_PROJECT_IDS else None),
             ("grype", lambda: inventory_profile("grype")),
             (
                 "trivy",
@@ -214,7 +222,7 @@ class Capabilities(APIView):
         ]:
             try:
                 dependency = "syft" if scanner == "grype" else "semgrep"
-                profile = load() if scanner == "semgrep" or ready.get(dependency) else None
+                profile = load() if scanner in {"semgrep", "osv", "checkov"} or ready.get(dependency) else None
             except ProfileUnavailable:
                 profile = None
             if scanner == "semgrep" and profile:

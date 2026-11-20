@@ -39,6 +39,9 @@ def classify(spec):
     paths = {"/"}
     eligible = 0
     skipped = Counter()
+    omitted = spec.get("x-asoc-postman-skipped", 0)
+    if type(omitted) is int and omitted > 0:
+        skipped["postman_inputs"] = omitted
     for path, item in sorted(spec.get("paths", {}).items()):
         if not isinstance(item, dict):
             skipped["invalid_operation"] += 1
@@ -62,3 +65,18 @@ def classify(spec):
                 paths.add(path)
                 eligible += 1
     return Scope(sorted(paths), eligible, dict(skipped))
+
+
+def scenario_paths(spec):
+    order = spec.get("x-asoc-get-sequence", [])
+    if not isinstance(order, list) or len(order) > 100:
+        return []
+    eligible = set(classify(spec).paths)
+    return [
+        path
+        for path in order
+        if isinstance(path, str)
+        and path in eligible
+        and "get" in spec.get("paths", {}).get(path, {})
+        and not exclusion(path, spec["paths"][path], spec["paths"][path]["get"])
+    ]

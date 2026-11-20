@@ -52,3 +52,19 @@ test('OpenAPI YAML displays eligible GET operations and exclusions before approv
  await expect(row).toContainText('метод вне профиля (1)');
  await expect(row).toContainText('шаблон или неоднозначный путь (1)');
 });
+
+test('HTTPS target exposes the Postman scenario and recorded step results', async ({page}) => {
+ test.skip(process.env.APPSEC_DAST_TLS_E2E !== '1', 'Requires TLS control-plane acceptance');
+ const config = JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
+ const evidence = JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/dast-tls-control-plane.json'),'utf8'));
+ await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
+ await page.goto('/projects/'+evidence.project_id+'/scanning');
+ await page.getByRole('tab',{name:/Dynamic Analysis/}).click();
+ await page.getByRole('combobox',{name:'Утверждённая цель',exact:true}).selectOption(evidence.target_id);
+ await expect(page.getByRole('button',{name:'Проверить GET-сценарий (2)'})).toBeEnabled();
+ const saved = page.getByText('Шаги сценария (2)',{exact:true}).first();
+ await saved.click();
+ await expect(page.getByText('200 · GET /private',{exact:true}).first()).toBeVisible();
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

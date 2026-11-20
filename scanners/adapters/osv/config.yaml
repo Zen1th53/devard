@@ -1,0 +1,3 @@
+# OSV-Scanner offline analysis policy. Only exact pins are passed to the engine.
+ecosystem: PyPI
+source: requirements.txt

@@ -78,7 +78,11 @@ def reason(code, scanner=None, finding_id=None, observation_id=None):
 def verdict(inputs, policy):
     """Only captured JSON inputs; evaluation time is an explicit input."""
     reasons, blockers = [], []
-    if inputs.get("analysis_scope", "full") != "full" or inputs.get("preliminary") is True:
+    if (
+        inputs.get("analysis_scope", "full") != "full"
+        or inputs.get("preliminary") is True
+        or inputs.get("source", {}).get("merge_request")
+    ):
         reasons.append(reason("preliminary_scope"))
     if policy["version"] in {
         "static-gitlab-v1",

@@ -13,6 +13,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 import django  # noqa: E402
 
 django.setup()
+from core import gitlab_review  # noqa: E402
 from core.authorization import authorize  # noqa: E402
 from core.ci import validate_import  # noqa: E402
 from core.gitlab import FetchError, allowed_ref, project, resolve  # noqa: E402
@@ -64,7 +65,14 @@ def process_one():
         if remote["repository_path"] != row.connection.repository_path:
             raise FetchError("connection_changed")
         ci_sha = validate_import(row)
-        sha = ci_sha or resolve(b, row.ref)
+        review = row.review_context
+        if review:
+            mode = row.ref.rsplit("/", 1)[-1]
+            if ci_sha or gitlab_review.capture(b, review["iid"], mode) != review:
+                raise FetchError("mr_context_changed")
+            sha = review["analyzed_sha"]
+        else:
+            sha = ci_sha or resolve(b, row.ref)
         if row.expected_sha and row.expected_sha != sha:
             raise FetchError("ref_moved")
         check(row.id)
@@ -73,7 +81,12 @@ def process_one():
         )
         with tempfile.TemporaryDirectory(prefix="appsec-source-") as temp:
             path, tree = export(
-                Path(temp), b, remote["repository_path"], sha, lambda: check(row.id)
+                Path(temp),
+                b,
+                remote["repository_path"],
+                sha,
+                lambda: check(row.id),
+                review_ref=row.ref if review else None,
             )
             SourceImport.objects.filter(id=row.id, status="fetching").update(status="processing")
             with transaction.atomic():
@@ -86,6 +99,8 @@ def process_one():
                     row.ref, fresh["allowed_refs"]
                 ):
                     raise FetchError("connection_changed")
+                if review and gitlab_review.capture(fresh, review["iid"], mode) != review:
+                    raise FetchError("mr_context_changed")
                 if ci_sha and validate_import(locked) != ci_sha:
                     raise FetchError("ci_context_mismatch")
                 row.created_by.refresh_from_db()
@@ -104,6 +119,8 @@ def process_one():
                     "commit_sha": sha,
                     "tree_sha": tree,
                 }
+                if review:
+                    snapshot.origin["merge_request"] = review
                 snapshot.save(update_fields=["origin"])
                 check(row.id)
                 run, _ = create_run(

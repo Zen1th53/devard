@@ -347,6 +347,7 @@ class RepositoryConnection(Entity):
 
 
 class SourceImport(Entity):
+    review_context = models.JSONField(default=dict)
     project = models.ForeignKey(Project, on_delete=models.PROTECT)
     connection = models.ForeignKey(RepositoryConnection, on_delete=models.PROTECT)
     connection_revision = models.PositiveIntegerField()
@@ -483,6 +484,7 @@ from .finding_lifecycle_models import (  # noqa: E402,F401
     FindingLifecycleEvent,
     FindingReconciliation,
 )
+from .release_models import ReleasePublication  # noqa: E402,F401
 from .runner_models import RunnerAttemptBinding, RunnerIdentity  # noqa: E402,F401
-from .tracker_models import FindingIssue, IssueAttempt, IssueTracker, JiraIssueLink  # noqa: E402,F401
+from .tracker_models import FindingIssue, IssueAttempt, IssueTracker, JiraIssueLink, SonarSubmission  # noqa: E402,F401
 from .waiver_models import RiskWaiver  # noqa: E402,F401

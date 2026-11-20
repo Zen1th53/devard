@@ -4,7 +4,7 @@ import re
 
 from scanners.adapters.semgrep.parser import RULES
 
-SCANNERS = frozenset({"semgrep", "gitleaks", "syft", "grype", "trivy"})
+SCANNERS = frozenset({"semgrep", "gitleaks", "syft", "grype", "trivy", "osv", "checkov"})
 
 
 def exclusions(value):
@@ -29,7 +29,7 @@ def selection(value):
     if (
         not isinstance(value, list)
         or not value
-        or len(value) > 5
+        or len(value) > len(SCANNERS)
         or any(not isinstance(s, str) or s not in SCANNERS for s in value)
         or len(set(value)) != len(value)
     ):

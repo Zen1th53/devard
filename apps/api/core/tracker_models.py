@@ -59,3 +59,21 @@ class JiraIssueLink(Entity):
     issue_key = models.CharField(max_length=64)
     status_label = models.CharField(max_length=100)
     last_synced_at = models.DateTimeField()
+
+
+class SonarSubmission(Entity):
+    """Supplemental external analysis of an immutable GitLab snapshot."""
+    run = models.ForeignKey("core.ScanRun", on_delete=models.PROTECT)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    request_key = models.UUIDField()
+    binding_hash = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, default="queued")
+    runner = models.ForeignKey("core.RunnerIdentity", on_delete=models.PROTECT, null=True)
+    runner_revision = models.PositiveIntegerField(null=True)
+    lease_hash = models.CharField(max_length=64, blank=True)
+    deadline = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+    ce_task_id = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["run", "request_key"], name="sonar_submission_idempotency")]

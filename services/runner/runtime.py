@@ -66,7 +66,7 @@ COLLECT_SHELL = """gitleaks "$@" >/dev/null 2>&1; code=$?; printf '{"exit_code":
 
 def build_argv(job, workspace, owner):
     scanner = job.get("scanner", "semgrep")
-    if scanner not in {"semgrep", "gitleaks", "syft", "grype", "trivy"}:
+    if scanner not in {"semgrep", "gitleaks", "syft", "grype", "trivy", "osv", "checkov"}:
         raise RuntimeError("Unsupported scanner")
     rules_name = "rules.toml" if scanner == "gitleaks" else "rules.yaml"
     remaining = int(datetime.fromisoformat(job["hard_deadline"]).timestamp() - time.time())
@@ -115,6 +115,10 @@ def build_argv(job, workspace, owner):
         "--env=SEMGREP_SEND_METRICS=off",
         "--env=SEMGREP_ENABLE_VERSION_CHECK=0",
     ]
+    if scanner in {"osv", "checkov"}:
+        from scanners.adapters.source_runtime import argv
+
+        return argv(base, job, workspace)
     if scanner == "trivy":
         from scanners.adapters.trivy.runtime import add_argv
 
@@ -275,6 +279,16 @@ class Runtime:
                 raise RuntimeError("Rules checksum mismatch")
             rules.chmod(0o444)
             api.call("heartbeat", {})
+            is_source_check = job.get("scanner") in {"osv", "checkov"}
+            if is_source_check:
+                from scanners.adapters import source_runtime
+                from scanners.adapters.source_checks import report
+
+                if not source_runtime.stage_inputs(job["scanner"], workspace, manifest):
+                    api.report(report(job["scanner"], job["profile"], []))
+                    return {"outcome": "completed", "exit_code": 0}
+                if job["scanner"] == "osv":
+                    source_runtime.database(job)
             if is_trivy:
                 from scanners.adapters.trivy.runtime import database as trivy_database
 
@@ -308,7 +322,7 @@ class Runtime:
                                 "/busybox/cat" if inventory and not is_trivy else "cat",
                                 "/output/exit-code.json",
                             ]
-                            if is_secrets or inventory
+                            if is_secrets or inventory or is_source_check
                             else [
                                 "exec",
                                 name,
@@ -329,6 +343,15 @@ class Runtime:
                     return {"outcome": "timed_out", "exit_code": None}
                 self.reap()
                 time.sleep(2)
+            if is_source_check:
+                if scanner_exit not in (0, 1):
+                    return {"outcome": "failed", "exit_code": scanner_exit}
+                raw = command(["exec", name, "cat", "/output/report.json"])
+                safe = source_runtime.collect(job, raw, scanner_exit)
+                if job["scanner"] == "osv":
+                    source_runtime.database(job)
+                api.report(safe)
+                return {"outcome": "completed", "exit_code": scanner_exit}
             if inventory:
                 if scanner_exit != 0:
                     return {"outcome": "failed", "exit_code": scanner_exit}

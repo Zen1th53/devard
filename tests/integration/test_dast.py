@@ -231,7 +231,7 @@ def test_openapi_review_displays_actual_allowed_scope(target):
     }
 
 
-def test_https_target_requires_bound_ca_and_allows_only_healthcheck(target, settings):
+def test_https_target_requires_bound_ca_and_zap(target, settings):
     from pathlib import Path
 
     import certifi
@@ -266,7 +266,7 @@ def test_https_target_requires_bound_ca_and_allows_only_healthcheck(target, sett
         == 200
     )
     for mode, engine, expected in [
-        ("baseline", "zap", 400),
+        ("baseline", "nuclei", 400),
         ("healthcheck", "nuclei", 400),
         ("healthcheck", "zap", 201),
     ]:
@@ -304,3 +304,133 @@ def test_yaml_import_uses_same_project_scope_and_skipped_counts(target):
     ]:
         response = c.post(prefix + "/targets", {**body, "openapi_yaml": yaml}, format="json")
         assert response.status_code == 400, response.data
+
+
+def test_postman_target_keeps_order_and_discards_private_input(target):
+    from core.dast_models import DastTarget
+    from core.postman import SCHEMAS
+
+    from services.dast.openapi_scope import classify, scenario_paths
+
+    _, _, _, c, prefix, _ = target
+    origin = "http://appsec-target:8080"
+    collection = {
+        "info": {"schema": sorted(SCHEMAS)[0]},
+        "item": [
+            {
+                "name": "Session",
+                "item": [
+                    {"request": "{{base}}/ready"},
+                    {"request": "{{base}}/index"},
+                    {"request": "{{base}}/ready"},
+                    {
+                        "request": {
+                            "method": "GET",
+                            "url": "{{base}}/find?q=test",
+                            "header": [{"key": "X", "value": "private-example"}],
+                        }
+                    },
+                ],
+            }
+        ],
+    }
+    data = {
+        "name": "Postman fixture",
+        "network_ref": "fixture",
+        "postman": collection,
+        "environment": {"values": [{"key": "base", "value": origin}]},
+    }
+    response = c.post(prefix + "/targets", data, format="json")
+    assert response.status_code == 201, response.data
+    normalized = DastTarget.objects.get(pk=response.data["id"]).openapi
+    assert scenario_paths(normalized) == ["/ready", "/index", "/ready"]
+    assert classify(normalized).skipped == {"postman_inputs": 1}
+    assert "private-example" not in json.dumps(normalized)
+    for key, value in [
+        ("event", [{"script": {}}]),
+        ("variable", [{"key": "base", "value": origin}]),
+    ]:
+        folder = collection["item"][0]
+        folder[key] = value
+        assert c.post(prefix + "/targets", data, format="json").status_code == 400
+        del folder[key]
+    data["environment"]["values"][0]["value"] = "https://elsewhere.example"
+    assert c.post(prefix + "/targets", data, format="json").status_code == 400
+
+
+def test_deployment_requires_import_from_current_repository(target, settings):
+    from core.dast import binding
+    from core.dast_models import DastTarget
+    from core.models import RepositoryConnection
+    from django.utils import timezone
+    from rest_framework.exceptions import ValidationError
+
+    run, _, _, _, _, tid = target
+    env = DastTarget.objects.get(pk=tid)
+    path = settings.DAST_CONFIG_PATH
+    config = json.loads(path.read_text())
+    repo = "https://gitlab.example/team/service"
+    dep = {"repository": repo, "commit_sha": "a" * 40, "image_id": "sha256:" + "b" * 64}
+    config["networks"]["fixture"]["deployment"] = dep
+    path.write_text(json.dumps(config))
+    RepositoryConnection.objects.create(
+        project=run.project,
+        remote_project_id=123,
+        web_url=repo,
+        allowed_refs=[],
+        verified_at=timezone.now(),
+    )
+    with pytest.raises(ValidationError):
+        binding(env)
+    snapshot = run.snapshot
+    snapshot.origin = {
+        "kind": "gitlab",
+        "remote_project_id": 123,
+        "web_url": repo,
+        "commit_sha": dep["commit_sha"],
+    }
+    snapshot.save()
+    assert binding(env)["deployment"] == dep
+
+
+def test_oidc_token_is_bound_to_profile_and_expiry(target, settings):
+    import time
+
+    from core.dast import runner_auth
+    from core.dast_models import DastTarget
+    from rest_framework.exceptions import ValidationError
+
+    from services.dast.oidc_session import profile_id, session_path
+
+    _, _, _, _, _, tid = target
+    t = DastTarget.objects.get(pk=tid)
+    profile = {
+        "type": "oidc",
+        "issuer": "https://id.example",
+        "client_id": "target",
+        "subject": "acct",
+        "expected": "alice",
+        "identity_field": "user",
+        "verify_path": "/me",
+    }
+    config = {
+        "project_id": str(t.project_id),
+        "origin": "https://appsec-target:8443",
+        "auth": {t.auth_ref: profile},
+    }
+    path = session_path(settings.DAST_CONFIG_PATH, t.network_ref, t.auth_ref)
+    with pytest.raises(ValidationError):
+        runner_auth(t, config)
+    session = {
+        "value": "sample",
+        "expires_at": int(time.time()) + 60,
+        "binding": profile_id(config, profile),
+    }
+    path.touch(mode=0o600)
+    path.write_text(json.dumps(session))
+    assert runner_auth(t, config)["type"] == "bearer"
+    with pytest.raises(ValidationError):
+        runner_auth(t, {**config, "project_id": "other"})
+    path.write_text(json.dumps({**session, "expires_at": time.time() - 1}))
+    with pytest.raises(ValidationError):
+        runner_auth(t, config)

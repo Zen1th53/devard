@@ -2,6 +2,7 @@
 
 import base64
 import os
+import re
 import signal
 import subprocess
 import time
@@ -85,7 +86,11 @@ def command(root, args, env, check=lambda: None, output=False):
             proc.wait()
 
 
-def export(root, b, path, sha, check=lambda: None):
+def export(root, b, path, sha, check=lambda: None, *, review_ref=None):
+    if review_ref is not None and not re.fullmatch(
+        r"refs/merge-requests/[1-9][0-9]*/(head|merge|train)", review_ref
+    ):
+        raise FetchError("mr_context_changed")
     if not SHA.fullmatch(sha):
         raise FetchError("commit_invalid")
     root = Path(root)
@@ -101,7 +106,7 @@ def export(root, b, path, sha, check=lambda: None):
             "--no-tags",
             "--no-recurse-submodules",
             b["url"] + "/" + path + ".git",
-            sha,
+            review_ref or sha,
         ],
         env,
         check,

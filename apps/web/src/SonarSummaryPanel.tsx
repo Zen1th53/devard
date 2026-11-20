@@ -1,5 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 import type {SonarSummary} from '../../../packages/contracts/client';
+import {SonarSubmissionPanel} from './SonarSubmissionPanel';
 import {api} from './api';
 
 export function SonarSummaryPanel({runId}: {runId: string}) {
@@ -20,5 +21,6 @@ export function SonarSummaryPanel({runId}: {runId: string}) {
           <p><code>{result.commit_sha}</code></p><small>Анализ {result.analysis_id}</small></>
           : <p>{result.state === 'unconfigured' ? 'Оператору нужно привязать проект SonarQube.' : result.state === 'outside_binding' ? 'Источник или ветка вне настроенной привязки SonarQube.' : 'Среди последних 100 анализов основной ветки SonarQube нет записи с этим SHA.'}</p>}
       </div>}
+    <SonarSubmissionPanel runId={runId}/>
   </section>;
 }

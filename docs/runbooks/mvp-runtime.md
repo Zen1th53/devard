@@ -321,3 +321,23 @@ review the actual GitLab edition and pipeline/merge/deploy protections. Tokens a
 service credentials, not proof of which job is calling the API. No tokens in logs,
 artifacts, command arguments, project source or chat. APPSEC_CI_LOCAL_HTTP is only
 for the explicit loopback protocol fixture, never a production HTTP workaround.
+
+## Предварительные проверки OSV-Scanner и Checkov
+
+На локальном ARM64-стенде для проекта GitLab доступны два дополнительных движка.
+
+- **OSV-Scanner 2.3.3** сопоставляет точные версии PyPI в корневом `requirements.txt` с локальной базой OSV. Поиск относится к записанным зависимостям. Поддержка транзитивного графа зависит от полноты самого файла.
+- **Checkov 3.2.531** проверяет `Dockerfile` и Terraform `*.tf`, включая вложенные каталоги. Профиль содержит `CKV_DOCKER_2/3/7` и `CKV_AWS_16/17` для AWS RDS. Сканер получает выбранные файлы в read-only контейнере без сети. Findings показывает путь, строки, ID проверки и ресурс.
+
+Для ZIP откройте **Scanning → Статический анализ → Предварительный анализ ZIP**. Для импортированного GitLab-коммита откройте **карточку запуска → Дополнительный анализ коммита**. Обе операции создают отдельный запуск с тем же snapshot. Поддержанные файлы дают покрытие `partial`, пустая область — `unsupported`.
+
+Чтобы включить профили или обновить базу PyPI на установленном локальном стенде, выполните из корня репозитория следующие команды. Скрипт использует проект из локальной конфигурации GitLab и регистрирует для него отдельную runner identity. Профиль фиксирует дату публикации базы и контрольную сумму. Допустимый возраст базы составляет 72 часа.
+
+```sh
+python3 infra/dev/sync_vm_source.py
+PYTHONPATH="$PWD" .venv/bin/python infra/dev/configure_source_checks.py
+.venv/bin/python infra/dev/restart_control_plane.py
+PYTHONPATH="$PWD" .venv/bin/python tests/e2e/source_checks_runtime.py
+```
+
+Последняя команда загружает ZIP с тестовыми зависимостями и IaC и проверяет сохранённые Observations. Идентификатор запуска и счётчики записываются в `.local/evidence/source-checks.json`.

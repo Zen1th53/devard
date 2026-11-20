@@ -1,0 +1,37 @@
+import {useState} from 'react';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {api} from './api';
+import type {SonarSubmissions} from '../../../packages/contracts/client';
+
+const labels: Record<string, string> = {
+  queued: 'В очереди', running: 'Анализ выполняется',
+  submitted: 'Отчёт отправлен в SonarQube', cancelled: 'Отменено',
+  interrupted: 'Прервано, исход отправки неизвестен', expired: 'Ожидание истекло',
+  rejected: 'Привязка или права изменились',
+};
+
+export function SonarSubmissionPanel({runId}: {runId:string}) {
+  const cache = useQueryClient();
+  const [key,setKey] = useState(() => crypto.randomUUID());
+  const path = '/scan-runs/' + runId + '/sonar/submissions';
+  const queryKey = ['sonar-submissions',runId];
+  const tasks = useQuery({queryKey, queryFn: () => api<SonarSubmissions>(path),
+    refetchInterval: query => query.state.data?.results.some(t => ['queued','running'].includes(t.status)) ? 2000 : false});
+  const refresh = () => cache.invalidateQueries({queryKey});
+  const submit = useMutation({mutationFn: () => api(path, {}, 'POST', {'Idempotency-Key':key}),
+    onSuccess: () => {setKey(crypto.randomUUID()); return refresh();}});
+  const cancel = useMutation({mutationFn: (id:string) => api(path + '/' + id + '/cancel', {}), onSuccess: refresh});
+  const active = tasks.data?.results.find(t => ['queued','running'].includes(t.status));
+  if (!tasks.data?.available && !tasks.data?.results.length && !tasks.error) return null;
+  return <div>
+    <p>Дополнительный анализ передаёт Python-файлы из этого snapshot на привязанный сервер SonarQube.</p>
+    {tasks.data?.can_start && tasks.data.available && !active &&
+      <button disabled={submit.isPending} onClick={() => submit.mutate()}>Запустить SonarScanner</button>}
+    {active && tasks.data?.can_start && <button disabled={cancel.isPending} onClick={() => cancel.mutate(active.id)}>Отменить SonarScanner</button>}
+    {(tasks.error || submit.error || cancel.error) && <p role="alert" className="error">{(tasks.error || submit.error || cancel.error)?.message}</p>}
+    {!!tasks.data?.results.length && <ul>{tasks.data.results.map(item => <li key={item.id}>
+      {labels[item.status] ?? item.status} · {new Date(item.created_at).toLocaleString('ru-RU')}
+      {item.ce_task_id && <> · CE task <code>{item.ce_task_id}</code></>}
+    </li>)}</ul>}
+  </div>;
+}

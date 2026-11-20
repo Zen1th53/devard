@@ -114,3 +114,58 @@ def test_missing_insecure_binding_and_invalid_remote_status(setup, monkeypatch):
     assert client.get(url).status_code == 503
     cfg.unlink()
     assert client.get(url).json() == {"state": "unconfigured"}
+
+
+def test_supplemental_submission_permissions_fencing_and_receipt(setup, job):
+    import uuid
+
+    from core.models import Membership
+
+    run, viewer, url, _, cfg = setup
+    _, _, operator, _ = job
+    config = json.loads(cfg.read_text())
+    config["projects"][str(run.project_id)]["submission"] = {
+        "server_ref": "pinned",
+        "image": "sonarsource/sonar-scanner-cli@sha256:" + "1" * 64,
+    }
+    cfg.write_text(json.dumps(config))
+    url += "/submissions"
+    key = str(uuid.uuid4())
+    assert viewer.post(url, {}, format="json", HTTP_IDEMPOTENCY_KEY=key).status_code == 403
+    Membership.objects.create(project=run.project, user=operator, role="maintainer")
+    user = APIClient()
+    user.force_authenticate(operator)
+
+    def submit(key):
+        return user.post(url, {}, format="json", HTTP_IDEMPOTENCY_KEY=key)
+
+    registered = user.post(
+        f"/api/v1/projects/{run.project_id}/runners",
+        {"name": "sonar", "scanners": ["sonar"]},
+        format="json",
+    )
+    assert registered.status_code == 201
+    runner = APIClient()
+    runner.credentials(HTTP_AUTHORIZATION="Bearer " + registered.json()["token"])
+    first = submit(key)
+    assert first.status_code == 201
+    assert submit(key).json() == first.json()
+    assert submit(str(uuid.uuid4())).status_code == 409
+    base = "/api/v1/internal/sonar/"
+    lease = runner.post(base + "lease", {}, format="json").json()
+    path = base + lease["id"] + "/"
+    headers = {"HTTP_X_SONAR_LEASE": lease["lease"]}
+    assert runner.get(path + "input").status_code in (401, 403)
+    assert runner.get(path + "state", **headers).json() == {"status": "running"}
+    assert user.post(url + "/" + lease["id"] + "/cancel", {}, format="json").status_code == 200
+    assert runner.get(path + "input", **headers).status_code in (401, 403)
+    assert submit(str(uuid.uuid4())).status_code == 201
+    lease = runner.post(base + "lease", {}, format="json").json()
+    got = runner.post(
+        base + lease["id"] + "/complete",
+        {"status": "submitted", "ce_task_id": "receipt"},
+        format="json",
+        HTTP_X_SONAR_LEASE=lease["lease"],
+    )
+    assert got.status_code == 200 and got.json()["ce_task_id"] == "receipt"
+    assert run.gate_evaluations.count() == 0

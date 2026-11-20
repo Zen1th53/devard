@@ -108,7 +108,7 @@ def inventory_profile(scanner):
             key: profile[key]
             for key in ("image", "scanner_version", "rules_sha256", "platform", "license_reviewed")
         }
-        if scanner in {"grype", "trivy"}:
+        if scanner in {"grype", "trivy", "osv"}:
             for field in (
                 "database_sha256",
                 "database_built_at",
@@ -125,6 +125,19 @@ def inventory_profile(scanner):
                 raise ProfileUnavailable(
                     f"База уязвимостей {scanner} старше 72 часов. Обновите подготовленный снимок базы."
                 )
+        if scanner == "osv" and (
+            profile["database_schema"] != "osv-pypi-zip-v1"
+            or profile["database_source"] != "https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip"
+        ):
+            raise ValueError()
+        if scanner in {"osv", "checkov"}:
+            return {
+                **selected,
+                "id": {"osv": "osv-pypi-pins-v1", "checkov": "checkov-dockerfile-terraform-v1"}[scanner],
+                "languages": [],
+                "rule_count": 5 if scanner == "checkov" else 0,
+                "parser_version": scanner + "-source-v1",
+            }
         if scanner == "trivy" and (
             profile["database_schema"] != "2"
             or not re.fullmatch(

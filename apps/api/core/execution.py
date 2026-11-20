@@ -166,7 +166,7 @@ def heartbeat(attempt_id):
         return {"status": run.status}
 
 
-def sources_for(snapshot):
+def sources_for(snapshot, include=supported):
     result = {}
     with (
         seekable(snapshot.object_key, MAX_SOURCE) as source_archive,
@@ -176,12 +176,20 @@ def sources_for(snapshot):
 
         names = {unicodedata.normalize("NFC", item.filename): item for item in archive.infolist()}
         for item in snapshot.manifest:
-            if supported(item["path"]):
+            if include(item["path"]):
                 content = archive.read(names[item["path"]])
                 if hashlib.sha256(content).hexdigest() != item["sha256"]:
                     raise ParseError("snapshot_hash")
                 result[item["path"]] = content
     return result
+
+
+def source_check_report(job, snapshot, report):
+    from scanners.adapters.source_checks import parse_report, selected_paths
+
+    paths = set(selected_paths(job.scanner, snapshot.manifest))
+    sources = sources_for(snapshot, paths.__contains__)
+    return parse_report(report, job.scanner, sources, job.profile)
 
 
 def store_report(attempt_id, content):
@@ -206,6 +214,11 @@ def store_report(attempt_id, content):
                 )
             except ValueError:
                 raise ValidationError("Expected a valid redacted Gitleaks report") from None
+        if attempt.job.scanner in {"osv", "checkov"}:
+            try:
+                source_check_report(attempt.job, run.snapshot, content)
+            except ValueError:
+                raise ValidationError("Expected a bounded scanner report for this snapshot") from None
         attempt.status = "collecting"
         attempt.save(update_fields=["status"])
         digest = hashlib.sha256(content).hexdigest()
@@ -294,6 +307,10 @@ def finalize(attempt_id, payload):
                     )
                     if bool(parsed) != (payload["exit_code"] == 10):
                         raise ParseError("exit_report_mismatch")
+                elif attempt.job.scanner in {"osv", "checkov"}:
+                    parsed, coverage = source_check_report(attempt.job, run.snapshot, report)
+                    if bool(parsed) != (payload["exit_code"] == 1):
+                        raise ParseError("exit_report_mismatch")
                 elif attempt.job.scanner == "syft":
                     from scanners.adapters.syft.parser import parse as parse_sbom
 
@@ -356,18 +373,18 @@ def finalize(attempt_id, payload):
                     path=item["path"],
                     severity=item["severity"],
                     fingerprint=fingerprint,
-                    fingerprint_version="secret-hmac-v1"
-                    if attempt.job.scanner == "gitleaks"
-                    else (
-                        "sca-component-v1"
-                        if attempt.job.scanner in {"grype", "trivy"}
-                        else "sast-v1"
-                    ),
+                    fingerprint_version={
+                        "gitleaks": "secret-hmac-v1",
+                        "grype": "sca-component-v1",
+                        "trivy": "sca-component-v1",
+                        "osv": "sca-pypi-pin-v1",
+                        "checkov": "iac-resource-v1",
+                    }.get(attempt.job.scanner, "sast-v1"),
                     ambiguous=ambiguous,
                 )
             else:
                 ranks = {"unknown": 0, "info": 1, "low": 2, "medium": 3, "high": 4, "critical": 5}
-                if attempt.job.scanner in {"grype", "trivy"} and ranks.get(
+                if attempt.job.scanner in {"grype", "trivy", "osv"} and ranks.get(
                     item["severity"], 0
                 ) > ranks.get(finding.severity, 0):
                     finding.severity = item["severity"]
@@ -421,6 +438,9 @@ def finalize(attempt_id, payload):
                         if attempt.job.scanner in {"grype", "trivy"}
                         else {}
                     ),
+                    **({"database_sha256": attempt.job.profile["database_sha256"],
+                        "database_built_at": attempt.job.profile["database_built_at"]}
+                       if attempt.job.scanner == "osv" else {}),
                     "archive_sha256": run.snapshot.archive_sha256,
                     "report_sha256": artifact.sha256,
                     "run_id": str(run.id),

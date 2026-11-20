@@ -1,0 +1,14 @@
+[Unit]
+Description=AppSec project-scoped OSV and Checkov worker
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=/workspace
+ExecStart=/usr/bin/python3 /workspace/infra/dev/run_guest_runner.py %h/.config/appsec/source-checks-runner-env.json --api http://127.0.0.1:18000 --profile %h/.config/appsec/source-checks-scanner-profile.json --workspace %h/appsec-source-checks --runner-id local-linux-source-checks
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

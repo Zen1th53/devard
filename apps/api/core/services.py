@@ -106,7 +106,8 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
         if snapshot is None:
             raise Http404
         if custom and snapshot.origin.get("kind", "zip") != "zip":
-            raise ValidationError("Preliminary scope is available for manual ZIP snapshots only")
+            if snapshot.origin.get("kind") != "gitlab" or not requested or not set(requested) <= {"osv", "checkov"}:
+                raise ValidationError("Supplementary GitLab snapshots support OSV and Checkov only")
         trivy_enabled = str(project_id) in settings.TRIVY_PROJECT_IDS
         if trivy_enabled and not settings.TRIVY_PROFILE:
             raise ValidationError("Enabled Trivy profile is unavailable")
@@ -117,6 +118,8 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
             )
             if wanted & {"grype", "trivy"}:
                 wanted.add("syft")
+            if wanted & {"osv", "checkov"} and str(project_id) not in settings.SOURCE_CHECK_PROJECT_IDS:
+                raise ValidationError("OSV and Checkov are not enabled for this project")
             if "trivy" in wanted and not trivy_enabled:
                 raise ValidationError("Trivy is not enabled for this project")
             profiles = {
@@ -166,6 +169,8 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
                 if rules is not None:
                     profile.update(semgrep_rules=rules, rule_count=len(rules))
                     run_profile.update(semgrep_rules=rules, rule_count=len(rules))
+        if snapshot.origin.get("merge_request"):
+            run_profile.update(analysis_scope="preliminary", preliminary=True)
         if settings.ORCHESTRATION not in {"legacy", "temporal"}:
             raise ValidationError("Unknown orchestration backend")
         temporal = settings.ORCHESTRATION == "temporal" and bool(profile or custom)
@@ -222,6 +227,12 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
                 required=True,
                 status="blocked",
             )
+        if custom:
+            for scanner in sorted(wanted & {"osv", "checkov"}):
+                ScannerJob.objects.create(
+                    run=run, scanner=scanner, profile=profiles[scanner], max_attempts=2,
+                    status="blocked" if temporal else "queued",
+                )
         OutboxEvent.objects.create(run=run, kind="run.created", payload={"status": run.status})
         AuditEvent.objects.create(
             project=project, actor=user, action="run.created", resource_id=run.id

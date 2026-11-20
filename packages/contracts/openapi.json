@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "AppSec stage 0 \u2014 draft",
+    "title": "AppSec stage 0 — draft",
     "version": "0.1.0"
   },
   "servers": [
@@ -358,14 +358,16 @@
                   "selected_scanners": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 5,
+                    "maxItems": 7,
                     "items": {
                       "enum": [
                         "semgrep",
                         "gitleaks",
                         "syft",
                         "grype",
-                        "trivy"
+                        "trivy",
+                        "osv",
+                        "checkov"
                       ]
                     }
                   },
@@ -2293,10 +2295,53 @@
                   "expected_sha": {
                     "type": "string",
                     "pattern": "^[a-f0-9]{40}$"
+                  },
+                  "mr_iid": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "mr_ref": {
+                    "type": "string",
+                    "enum": [
+                      "head",
+                      "merge",
+                      "train"
+                    ]
                   }
                 },
-                "required": [
-                  "ref"
+                "oneOf": [
+                  {
+                    "required": [
+                      "ref"
+                    ],
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "mr_ref"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mr_iid"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "required": [
+                      "mr_iid",
+                      "mr_ref",
+                      "expected_sha"
+                    ],
+                    "not": {
+                      "required": [
+                        "ref"
+                      ]
+                    }
+                  }
                 ]
               }
             }
@@ -5648,6 +5693,622 @@
           }
         }
       }
+    },
+    "/scan-runs/{id}/sonar/submissions": {
+      "get": {
+        "operationId": "sonarSubmissions",
+        "x-permission": "run:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonarSubmissions"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authority denied"
+          },
+          "409": {
+            "description": "Submission conflict"
+          }
+        }
+      },
+      "post": {
+        "operationId": "startSonarSubmission",
+        "x-permission": "scan:run:static",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonarSubmission"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authority denied"
+          },
+          "409": {
+            "description": "Submission conflict"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonarSubmission"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scan-runs/{id}/sonar/submissions/{job_id}/cancel": {
+      "post": {
+        "operationId": "cancelSonarSubmission",
+        "x-permission": "scan:run:static",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonarSubmission"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authority denied"
+          },
+          "409": {
+            "description": "Submission conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/sonar/lease": {
+      "post": {
+        "operationId": "leaseSonar",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "runnerToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "image",
+                    "server_ref",
+                    "project_key",
+                    "project_id",
+                    "archive_sha256",
+                    "commit_sha",
+                    "report_origin",
+                    "profile",
+                    "id",
+                    "lease",
+                    "deadline"
+                  ],
+                  "properties": {
+                    "image": {
+                      "type": "string"
+                    },
+                    "server_ref": {
+                      "type": "string"
+                    },
+                    "project_key": {
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "archive_sha256": {
+                      "type": "string"
+                    },
+                    "commit_sha": {
+                      "type": "string"
+                    },
+                    "report_origin": {
+                      "type": "string"
+                    },
+                    "profile": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "lease": {
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authority denied"
+          },
+          "409": {
+            "description": "Submission conflict"
+          },
+          "204": {
+            "description": "No work available"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/sonar/{job_id}/input": {
+      "get": {
+        "operationId": "sonarWorkerInput",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "runnerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Sonar-Lease",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authority denied"
+          },
+          "409": {
+            "description": "Submission conflict"
+          }
+        }
+      }
+    },
+    "/internal/sonar/{job_id}/state": {
+      "get": {
+        "operationId": "sonarWorkerState",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "runnerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Sonar-Lease",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "running"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authority denied"
+          },
+          "409": {
+            "description": "Submission conflict"
+          }
+        }
+      }
+    },
+    "/internal/sonar/{job_id}/complete": {
+      "post": {
+        "operationId": "sonarWorkerComplete",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "runnerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Sonar-Lease",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonarSubmission"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authority denied"
+          },
+          "409": {
+            "description": "Submission conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status",
+                  "ce_task_id"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "submitted",
+                      "interrupted"
+                    ]
+                  },
+                  "ce_task_id": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/release-publications": {
+      "get": {
+        "operationId": "releasePublications",
+        "x-permission": "gate:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Publication state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasePublications"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          }
+        }
+      },
+      "post": {
+        "operationId": "publishRelease",
+        "x-permission": "release:publish",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Publication state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasePublication"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "202": {
+            "description": "Publication state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasePublication"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Candidate or operation conflicts with current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseCandidate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/release-publications/{attempt_id}/reconcile": {
+      "post": {
+        "operationId": "reconcileReleasePublication",
+        "x-permission": "release:publish",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Publication state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasePublication"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "400": {
+            "description": "Invalid request"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5955,6 +6616,12 @@
                 "type": "string"
               },
               "context_sha256": {
+                "type": "string"
+              },
+              "resource": {
+                "type": "string"
+              },
+              "ecosystem": {
                 "type": "string"
               },
               "component_ref": {
@@ -7184,6 +7851,56 @@
               },
               "web_url": {
                 "type": "string"
+              },
+              "merge_request": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "iid": {
+                    "type": "integer"
+                  },
+                  "ref": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "enum": [
+                      "head",
+                      "synthetic"
+                    ]
+                  },
+                  "source_project_id": {
+                    "type": "integer"
+                  },
+                  "source_ref": {
+                    "type": "string"
+                  },
+                  "source_sha": {
+                    "type": "string"
+                  },
+                  "target_ref": {
+                    "type": "string"
+                  },
+                  "target_sha": {
+                    "type": "string"
+                  },
+                  "analyzed_sha": {
+                    "type": "string"
+                  },
+                  "pipeline_id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "iid",
+                  "ref",
+                  "mode",
+                  "source_project_id",
+                  "source_ref",
+                  "source_sha",
+                  "target_ref",
+                  "target_sha",
+                  "analyzed_sha"
+                ]
               }
             },
             "required": [
@@ -9348,7 +10065,8 @@
           },
           "deployment_provenance": {
             "enum": [
-              "unknown"
+              "unknown",
+              "image_revision_observed"
             ]
           }
         },
@@ -9395,7 +10113,10 @@
                 "grype",
                 "nuclei",
                 "zap",
-                "trivy"
+                "trivy",
+                "osv",
+                "checkov",
+                "sonar"
               ]
             }
           },
@@ -9467,7 +10188,7 @@
           "scanners": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 7,
+            "maxItems": 10,
             "items": {
               "enum": [
                 "semgrep",
@@ -9476,7 +10197,10 @@
                 "grype",
                 "nuclei",
                 "zap",
-                "trivy"
+                "trivy",
+                "osv",
+                "checkov",
+                "sonar"
               ]
             }
           }
@@ -9617,6 +10341,10 @@
             "enum": [
               "unknown"
             ]
+          },
+          "scenario_steps": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -9658,6 +10386,12 @@
                 "nuclei",
                 "zap"
               ]
+            }
+          },
+          "auth_methods": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
             }
           }
         },
@@ -9724,8 +10458,20 @@
             "minimum": 1,
             "maximum": 25
           },
-          "openapi_yaml": {"type":"string","minLength":1,"maxLength":524288},
+          "openapi_yaml": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 524288
+          },
           "openapi": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "postman": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "environment": {
             "type": "object",
             "additionalProperties": true
           }
@@ -9751,6 +10497,55 @@
             "type": "number",
             "minimum": 0,
             "maximum": 10000000
+          },
+          "deployment": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "commit_sha",
+              "repository",
+              "image_id",
+              "container_id"
+            ],
+            "properties": {
+              "commit_sha": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "image_id": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "container_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "scenario": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "status"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "integer",
+                  "minimum": 100,
+                  "maximum": 599
+                }
+              }
+            }
           }
         },
         "required": []
@@ -9819,11 +10614,19 @@
           },
           "deployment_provenance": {
             "enum": [
-              "unknown"
+              "unknown",
+              "image_revision_observed"
             ]
           },
           "health": {
             "$ref": "#/components/schemas/DastHealth"
+          },
+          "mode": {
+            "enum": [
+              "baseline",
+              "healthcheck",
+              "scenario"
+            ]
           }
         },
         "required": [
@@ -9874,7 +10677,8 @@
           "mode": {
             "enum": [
               "baseline",
-              "healthcheck"
+              "healthcheck",
+              "scenario"
             ]
           }
         },
@@ -10551,6 +11355,194 @@
             ]
           }
         }
+      },
+      "SonarSubmission": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "created_at",
+          "finished_at",
+          "ce_task_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "submitted",
+              "interrupted",
+              "cancelled",
+              "expired",
+              "rejected"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ce_task_id": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SonarSubmissions": {
+        "type": "object",
+        "required": [
+          "available",
+          "can_start",
+          "results"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "can_start": {
+            "type": "boolean"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SonarSubmission"
+            }
+          }
+        }
+      },
+      "ReleaseCandidate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "commit_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "pipeline_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_gate_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "tag",
+          "commit_sha",
+          "pipeline_id",
+          "expected_gate_id"
+        ]
+      },
+      "ReleasePublication": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "commit_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "pipeline_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_gate_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "published",
+              "unknown",
+              "rejected",
+              "conflict"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "tag",
+          "commit_sha",
+          "pipeline_id",
+          "expected_gate_id",
+          "status",
+          "code",
+          "created_at",
+          "finished_at"
+        ]
+      },
+      "ReleasePublications": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "can_publish": {
+            "type": "boolean"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleasePublication"
+            }
+          }
+        },
+        "required": [
+          "configured",
+          "can_publish",
+          "results"
+        ]
       }
     }
   }

@@ -67,7 +67,7 @@ def preflight(lease, allowed_names=()):
             or (
                 (parsed.scheme, parsed.port) == ("https", 8443)
                 and lease["scanner"] == "zap"
-                and lease["profile"].get("mode") == "healthcheck"
+                and lease["profile"].get("mode") in {"baseline", "healthcheck", "scenario"}
                 and isinstance(lease.get("tls_ca_pem"), str)
                 and 1 <= len(lease["tls_ca_pem"]) <= 16384
             )
@@ -130,7 +130,7 @@ def preflight(lease, allowed_names=()):
     if auth:
         if (
             not isinstance(auth, dict)
-            or auth.get("type") not in {"bearer", "cookie"}
+            or auth.get("type") not in {"bearer", "cookie", "form"}
             or not isinstance(auth.get("value"), str)
             or not 1 <= len(auth["value"]) <= 4096
             or any(c in auth["value"] for c in "\r\n\x00")
@@ -140,7 +140,44 @@ def preflight(lease, allowed_names=()):
             or not 1 <= len(auth["expected"]) <= 100
         ):
             raise BoundaryError("auth_profile_invalid")
+    if (
+        auth
+        and auth["type"] == "form"
+        and (
+            parsed.scheme != "https"
+            or lease["scanner"] != "zap"
+            or not re.fullmatch(r"/[a-zA-Z0-9/_-]{1,150}", auth.get("login_path", ""))
+            or not isinstance(auth.get("username"), str)
+            or not 1 <= len(auth["username"]) <= 254
+            or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", auth.get("cookie_name", ""))
+        )
+    ):
+        raise BoundaryError("auth_profile_invalid")
     return rules
+
+
+def observe_deployment(lease):
+    expected = lease["profile"].get("deployment")
+    if expected is None:
+        return None
+    target = json.loads(command(["inspect", lease["target_container"]]))[0]
+    image_id = "sha256:" + target.get("Image", "").removeprefix("sha256:")
+    state = target.get("State", {})
+    if (
+        image_id != expected["image_id"]
+        or not state.get("Running")
+        or not state.get("StartedAt")
+        or not re.fullmatch(r"[a-f0-9]{64}", target.get("Id", ""))
+    ):
+        raise BoundaryError("deployment_changed")
+    image = json.loads(command(["image", "inspect", image_id]))[0]
+    labels = image.get("Labels") or image.get("Config", {}).get("Labels") or {}
+    if (
+        labels.get("org.opencontainers.image.revision") != expected["commit_sha"]
+        or labels.get("org.opencontainers.image.source") != expected["repository"]
+    ):
+        raise BoundaryError("deployment_changed")
+    return {**expected, "container_id": target["Id"]}, state["StartedAt"]
 
 
 def paths(lease):
@@ -470,7 +507,9 @@ def normalize(lease, raw):
             (endpoint.scheme, endpoint.netloc, endpoint.path or "/", "", "")
         )
         for field in ["template_id", "title", "description", "remediation", "matcher"]:
-            item[field] = str(item[field])[:1000]
+            value = str(item[field])[:1000]
+            secret = (lease.get("auth") or {}).get("value")
+            item[field] = value.replace(secret, "[REDACTED]") if secret else value
         if item["severity"] not in {"info", "low", "medium", "high", "critical"}:
             raise BoundaryError("unknown_severity")
         result.append(item)
@@ -484,8 +523,20 @@ def normalize(lease, raw):
 
 def scan(lease, check=lambda: None):
     rules = preflight(lease)
+    deployment = observe_deployment(lease)
     window = QuiescentWindow()
     urls, partial = paths(lease)
+    if lease["profile"].get("mode") == "scenario":
+        from services.dast.openapi_scope import scenario_paths
+
+        urls = scenario_paths(lease.get("openapi", {}))
+        if (
+            not urls
+            or len(urls) > 100
+            or lease["scanner"] != "zap"
+            or not lease["origin"].startswith("https://")
+        ):
+            raise BoundaryError("invalid_scenario")
     name = "appsec-dast-scan-" + str(lease["run_id"]).replace("-", "")
     with tempfile.TemporaryDirectory(prefix="appsec-dast-") as directory:
         workspace = Path(directory)
@@ -496,7 +547,7 @@ def scan(lease, check=lambda: None):
         (workspace / "probe-urls.txt").write_text(lease["origin"].rstrip("/") + "\n")
         auth = lease.get("auth")
         headers = []
-        if auth:
+        if auth and lease["scanner"] == "nuclei":
             headers = [
                 ("Authorization: Bearer " if auth["type"] == "bearer" else "Cookie: ")
                 + auth["value"]
@@ -525,6 +576,8 @@ def scan(lease, check=lambda: None):
             payload = json.loads(report.read_text())
             health = payload["health"]
             raw = payload["alerts"]
+            if "scenario" in health:
+                partial |= any(not 200 <= step["status"] < 300 for step in health["scenario"])
         else:
             health = nuclei_probe(lease, workspace, name + "-before", check, window=window)
             if lease["profile"].get("mode") == "healthcheck":
@@ -535,12 +588,18 @@ def scan(lease, check=lambda: None):
                 raw = read_jsonl(workspace / "report.jsonl")
                 nuclei_probe(lease, workspace, name + "-after", check, window=window)
         check()
+        if deployment is not None:
+            if observe_deployment(lease) != deployment:
+                raise BoundaryError("deployment_changed")
+            health["deployment"] = deployment[0]
         results = normalize(lease, raw)
         healthcheck = lease["profile"].get("mode") == "healthcheck"
         return {
             "status": "partial" if partial and not healthcheck else "completed",
             "diagnostic_code": "healthcheck_ok"
             if healthcheck
+            else "scenario_partial"
+            if partial and lease["profile"].get("mode") == "scenario"
             else "baseline_get_only"
             if partial
             else "",

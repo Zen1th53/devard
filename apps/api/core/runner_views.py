@@ -97,7 +97,7 @@ class Lease(RunnerView):
             not isinstance(scanners, list)
             or not scanners
             or any(
-                not isinstance(s, str) or s not in {"semgrep", "gitleaks", "syft", "grype", "trivy"}
+                not isinstance(s, str) or s not in {"semgrep", "gitleaks", "syft", "grype", "trivy", "osv", "checkov"}
                 for s in scanners
             )
         ):
@@ -149,7 +149,7 @@ class Rules(RunnerView):
         path = RULES_PATH
         if self.attempt.job.scanner == "gitleaks":
             from scanners.adapters.gitleaks.parser import RULES_PATH as path
-        if self.attempt.job.scanner in {"syft", "grype", "trivy"}:
+        if self.attempt.job.scanner in {"syft", "grype", "trivy", "osv", "checkov"}:
             path = settings.BASE_DIR / f"scanners/adapters/{self.attempt.job.scanner}/config.yaml"
         return FileResponse(path.open("rb"))
 

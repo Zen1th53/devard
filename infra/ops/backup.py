@@ -24,6 +24,7 @@ SAFE_DB = re.compile(r"^appsec_restore_[a-z0-9_]{1,40}$")
 SAFE_BUCKET = re.compile(r"^appsec-restore-[a-z0-9-]{1,40}$")
 SECRET_FILES = {
     "source_credentials": ("APPSEC_GITLAB_CONFIG", ".local/gitlab.json"),
+    "release_credentials": ("APPSEC_GITLAB_RELEASE_CONFIG", ".local/gitlab-release.json"),
     "merge_credentials": ("APPSEC_GITLAB_MERGE_CONFIG", ".local/gitlab-merge.json"),
     "runner_credentials": (None, ".local/runner-identities.json"),
     "dast_operator_bindings": ("APPSEC_DAST_CONFIG", ".local/dast.json"),

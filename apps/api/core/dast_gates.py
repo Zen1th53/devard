@@ -60,6 +60,8 @@ def binding_fingerprint(target):
         "openapi_sha256": digest(target.openapi),
         "max_rps": target.max_rps,
     }
+    if "deployment" in b:
+        data["deployment"] = b["deployment"]
     if target.origin.startswith("https://"):
         data["tls_ca_sha256"] = hashlib.sha256(b["tls_ca_pem"].encode()).hexdigest()
     if target.openapi.get("paths"):
@@ -77,6 +79,7 @@ def expected_profile(target, scanner, binding_sha, b=None):
         return None
     return {
         **profile,
+        **({"deployment": b["deployment"]} if "deployment" in b else {}),
         "mode": "baseline",
         "max_rps": target.max_rps,
         "openapi_sha256": digest(target.openapi),
@@ -87,7 +90,7 @@ def expected_profile(target, scanner, binding_sha, b=None):
 def latest_runs(target):
     return {
         scanner: DastRun.objects.filter(target=target, scanner=scanner)
-        .filter(Q(profile__mode__isnull=True) | ~Q(profile__mode="healthcheck"))
+        .filter(Q(profile__mode__isnull=True) | ~Q(profile__mode__in=["healthcheck", "scenario"]))
         .select_related("runner__created_by", "runner__project")
         .order_by("-created_at", "-id")
         .first()
