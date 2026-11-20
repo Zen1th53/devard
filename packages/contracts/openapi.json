@@ -8123,6 +8123,14 @@
                   "target_sha",
                   "analyzed_sha"
                 ]
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "internal",
+                  "public"
+                ]
               }
             },
             "required": [

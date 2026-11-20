@@ -13,7 +13,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 import django  # noqa: E402
 
 django.setup()
-from core import gitlab_review  # noqa: E402
+from core import codeql_ci, gitlab_review  # noqa: E402
 from core.authorization import authorize  # noqa: E402
 from core.ci import configure_stages, validate_import  # noqa: E402
 from core.gitlab import FetchError, allowed_ref, project, resolve  # noqa: E402
@@ -61,10 +61,13 @@ def process_one():
         if row.connection.revision != row.connection_revision:
             raise FetchError("connection_changed")
         b = verified_binding(row.connection)
-        remote = project(b)
+        ci_sha = validate_import(row)
+        if ci_sha and codeql_ci.all_private():
+            remote = project(b, verify_visibility=True)
+        else:
+            remote = project(b)
         if remote["repository_path"] != row.connection.repository_path:
             raise FetchError("connection_changed")
-        ci_sha = validate_import(row)
         review = row.review_context
         if review:
             mode = row.ref.rsplit("/", 1)[-1]
@@ -111,6 +114,7 @@ def process_one():
                     )
                 snapshot.origin = {
                     "kind": "gitlab",
+                    **({"visibility": remote["visibility"]} if "visibility" in remote else {}),
                     "instance_url": b["url"],
                     "remote_project_id": b["project_id"],
                     "repository_path": remote["repository_path"],

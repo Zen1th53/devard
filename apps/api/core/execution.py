@@ -57,10 +57,11 @@ def lease(
     project_id=None,
     exclude_project_ids=(),
     runner_identity=None,
+    run_scope=None,
 ):
-    reap_expired(project_id=project_id)
+    reap_expired(project_id=project_id, run_scope=run_scope)
     with transaction.atomic():
-        candidates = ScanRun.objects.all()
+        candidates = ScanRun.objects.filter(**(run_scope or {}))
         if project_id is not None:
             candidates = candidates.filter(project_id=project_id)
         if exclude_project_ids:
@@ -517,8 +518,8 @@ def aggregate_run(run):
         event(run, status, coverage)
 
 
-def reap_expired(project_id=None):
-    if project_id is None:
+def reap_expired(project_id=None, *, run_scope=None):
+    if project_id is None and run_scope is None:
         from .dast import reap_expired as reap_dast
 
         reap_dast()
@@ -531,6 +532,8 @@ def reap_expired(project_id=None):
         .exclude(job__run__status__in=TERMINAL)
         .values_list("id", flat=True)
     )
+    if run_scope:
+        ids = ids.filter(job__run__in=ScanRun.objects.filter(**run_scope))
     if project_id is not None:
         ids = ids.filter(job__run__project_id=project_id)
     for attempt_id in list(ids):

@@ -84,6 +84,8 @@ def gitlab_server(tmp_path):
                     return
                 if url.path == "/api/v4/projects/7":
                     data = {"id": 7, "path_with_namespace": "org/repo", "default_branch": "main"}
+                    if hasattr(state, "visibility"):
+                        data["visibility"] = state.visibility
                 elif url.path == "/api/v4/projects/7/languages":
                     data = {"Python": 100.0}
                 elif unquote(url.path) == "/api/v4/projects/7/repository/branches/main":

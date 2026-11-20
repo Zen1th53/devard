@@ -16,7 +16,7 @@ export function duration(run:Run){
  return `${Math.floor(seconds/60)} мин ${seconds%60} с${run.finished_at?'':' · выполняется'}`;
 }
 const attemptLabels:Record<string,string>={...statuses,blocked:'Ожидает зависимости',skipped:'Пропущено',leased:'Получено исполнителем',collecting:'Сбор отчёта',succeeded:'Исполнено'};
-const ciLabels:Record<string,string>={...attemptLabels,not_configured:'Не подключён к CI',not_applicable:'Нет подходящих файлов',pending:'Ожидание',pass:'Пройдено',fail:'Не пройдено',error:'Ошибка'};
+const ciLabels:Record<string,string>={...attemptLabels,outside_private_scope:'Только для приватных репозиториев',not_configured:'Не подключён к CI',not_applicable:'Нет подходящих файлов',pending:'Ожидание',pass:'Пройдено',fail:'Не пройдено',error:'Ошибка'};
 const diagnostics:Record<string,string>={report_validation_failed:'Отчёт не прошёл проверку формата, источника или контрольной суммы.',runner_error:'Исполнитель сообщил об ошибке сканирования.',lease_expired:'Исполнитель не продлил аренду задания. При наличии бюджета будет новая попытка.',hard_deadline:'Достигнут жёсткий лимит времени; автоматического повтора нет.'};
 function ErrorBox({error}:{error:unknown}){return error?<p role="alert" className="error">{error instanceof Error?error.message:'Не удалось загрузить данные'}</p>:null;}
 export function RunPage(){const {id}=useParams();return <RunContent key={id} id={id!}/>;}

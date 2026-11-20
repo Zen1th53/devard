@@ -149,9 +149,11 @@ def get(b, path):
         raise FetchError("remote_unavailable") from None
 
 
-def project(b):
+def project(b, *, verify_visibility=False):
     data = get(b, "")
     try:
+        if verify_visibility and data.get("visibility") not in ("private", "internal", "public"):
+            raise FetchError("gitlab_visibility_unverified")
         path = data["path_with_namespace"]
         branch = data["default_branch"]
         if (
@@ -181,6 +183,7 @@ def project(b):
         ):
             raise ValueError()
         return {
+            **({"visibility": data["visibility"]} if verify_visibility else {}),
             "repository_path": path,
             "web_url": b["url"] + "/" + path,
             "default_branch": branch,

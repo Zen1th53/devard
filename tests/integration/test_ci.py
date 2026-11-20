@@ -208,3 +208,29 @@ def test_token_issue_rolls_back_with_audit(source, monkeypatch):
     with pytest.raises(RuntimeError, match="audit unavailable"):
         issue(source)
     assert not CIToken.objects.exists()
+
+@pytest.mark.parametrize("visibility", ["private", "public", "internal", None, "invalid"])
+def test_automatic_codeql_uses_verified_gitlab_visibility(source, settings, visibility):
+    from core import ci as ci_api
+    from core import codeql_ci
+
+    _, _, _, _, server, _ = source
+    settings.CODEQL_CI_PROJECTS = {"all-private"}
+    if visibility is not None:
+        server.visibility = visibility
+    client, _, _ = issue(source)
+    response = client.post("/api/v1/ci/checks", context(server), format="json")
+    assert response.status_code == 202
+    assert process_one()
+    check = CICheck.objects.get()
+    if visibility in (None, "invalid"):
+        assert check.source_import.run_id is None
+        result = client.get(f"/api/v1/ci/checks/{check.id}").data
+        assert (result["status"], result["diagnostic_code"]) == ("error", "gitlab_visibility_unverified")
+        return
+    run = check.source_import.run
+    assert run.snapshot.origin["visibility"] == visibility
+    assert run.jobs.filter(scanner="codeql", required=True).exists() == (visibility == "private")
+    if visibility != "private":
+        assert {"scanner": "codeql", "status": "outside_private_scope"} in ci_api.pipeline_progress(run)["stages"]
+        assert not codeql_ci.process_next(None, None)

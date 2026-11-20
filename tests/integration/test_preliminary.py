@@ -169,13 +169,14 @@ def test_full_ci_freezes_applicable_source_checks(job, settings):
     assert not ScanRun.objects.filter(idempotency_key="ci-unavailable").exists()
 
 
-def test_codeql_ci_records_non_python_snapshot_as_not_applicable(job, settings):
+@pytest.mark.parametrize("mode", ["uuid", "all-private"])
+def test_codeql_ci_records_non_python_snapshot_as_not_applicable(job, settings, mode):
     original, _, actor, _ = job
     snapshot = original.snapshot
-    snapshot.origin = {"kind": "gitlab", "commit_sha": "c" * 40}
+    snapshot.origin = {"kind": "gitlab", "commit_sha": "c" * 40, "visibility": "private"}
     snapshot.manifest = [{"path": "app.go", "bytes": 11}]
     snapshot.save(update_fields=["origin", "manifest"])
-    settings.CODEQL_CI_PROJECTS = {str(original.project_id)}
+    settings.CODEQL_CI_PROJECTS = {mode if mode == "all-private" else str(original.project_id)}
     run, _ = create_run(actor, original.project_id, snapshot.id, "ci-go", ci=True)
     assert run.profile["ci_not_applicable"] == ["codeql"]
     assert not run.jobs.filter(scanner="codeql").exists()

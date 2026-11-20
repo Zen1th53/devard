@@ -111,4 +111,10 @@ TRIVY_PROJECT_IDS = {v for v in os.environ.get("APPSEC_TRIVY_PROJECT_IDS", "").s
 CODEQL_PERSONAL_OWNER = os.environ.get("APPSEC_CODEQL_PERSONAL_OWNER", "")
 CODEQL_PERSONAL_PROJECTS = set(os.environ.get("APPSEC_CODEQL_PERSONAL_PROJECTS", "").split(",")) - {""}
 
-CODEQL_CI_PROJECTS = set(os.environ.get("APPSEC_CODEQL_CI_PROJECTS", "").split(",")) - {""}
+CODEQL_CI_PROJECTS = {
+    value.strip()
+    for value in os.environ.get("APPSEC_CODEQL_CI_PROJECTS", "").split(",")
+    if value.strip()
+}
+if "all-private" in CODEQL_CI_PROJECTS and len(CODEQL_CI_PROJECTS) != 1:
+    raise ValueError("Use all-private alone or specify project UUIDs in APPSEC_CODEQL_CI_PROJECTS")

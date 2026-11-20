@@ -332,7 +332,9 @@ def gate_plan_current(gate):
 
     run = gate.run
     captured = {j["scanner"] for j in gate.inputs.get("jobs", [])}
-    if codeql_ci.enabled(run.project_id) and "codeql" not in captured:
+    if codeql_ci.all_private() and run.snapshot.origin.get("visibility") not in ("private", "internal", "public"):
+        return False
+    if codeql_ci.enabled(run.project_id, run.snapshot.origin) and "codeql" not in captured:
         if any(f["path"].endswith(".py") for f in run.snapshot.manifest):
             return False
     if str(run.project_id) in settings.SOURCE_CHECK_PROJECT_IDS:
@@ -380,7 +382,13 @@ def pipeline_progress(run):
         {"scanner": s, "status": "not_applicable"} for s in run.profile.get("ci_not_applicable", [])
     )
     stages.extend(
-        {"scanner": s, "status": "not_configured"} for s in run.profile.get("ci_not_configured", [])
+        {
+            "scanner": s,
+            "status": "outside_private_scope"
+            if s == "codeql" and run.snapshot.origin.get("visibility") in ("public", "internal")
+            else "not_configured",
+        }
+        for s in run.profile.get("ci_not_configured", [])
     )
     sonar = sonar_ci.capture(run)
     if sonar is not None:

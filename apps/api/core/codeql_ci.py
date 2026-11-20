@@ -16,12 +16,20 @@ from .models import ScannerJob, ScanRun
 from .services import Conflict
 
 
-def enabled(project_id):
+def all_private():
+    return settings.CODEQL_CI_PROJECTS == {"all-private"}
+
+
+def enabled(project_id, origin=None):
+    if all_private():
+        return bool(
+            origin and origin.get("kind") == "gitlab" and origin.get("visibility") == "private"
+        )
     return str(project_id) in settings.CODEQL_CI_PROJECTS
 
 
 def enqueue(run, temporal):
-    if not enabled(run.project_id):
+    if not enabled(run.project_id, run.snapshot.origin):
         raise ValueError("CodeQL CI is not configured for this project")
     return ScannerJob.objects.create(
         run=run,
@@ -74,11 +82,15 @@ def parse_report(content, snapshot):
 
 
 def process_next(bundle, context):
-    for project_id in sorted(settings.CODEQL_CI_PROJECTS):
-        lease = execution.lease("codeql-ci", ["codeql"], project_id=project_id)
-        if lease:
-            break
-    else:
+    if not settings.CODEQL_CI_PROJECTS:
+        return False
+    scope = (
+        {"snapshot__origin__kind": "gitlab", "snapshot__origin__visibility": "private"}
+        if all_private()
+        else {"project_id__in": settings.CODEQL_CI_PROJECTS}
+    )
+    lease = execution.lease("codeql-ci", ["codeql"], run_scope=scope)
+    if not lease:
         return False
     run = ScanRun.objects.select_related("snapshot").get(id=lease["run_id"])
     attempt = lease["attempt_id"]

@@ -128,7 +128,9 @@ def create_run(
 
             from . import codeql_ci
 
-            if codeql_ci.enabled(project_id):
+            if codeql_ci.all_private() and snapshot.origin.get("visibility") not in ("private", "internal", "public"):
+                raise ValidationError("GitLab repository visibility is unverified")
+            if codeql_ci.enabled(project_id, snapshot.origin):
                 if any(row["path"].endswith(".py") for row in snapshot.manifest):
                     ci_required.append("codeql")
                 else:
