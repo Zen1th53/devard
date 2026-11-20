@@ -29,6 +29,8 @@ SECRET_FILES = {
     "dast_operator_bindings": ("APPSEC_DAST_CONFIG", ".local/dast.json"),
     "dast_runner_credentials": (None, ".local/dast-runner-identity.json"),
     "dast_fixture_auth": (None, ".local/dast-fixture-token"),
+    "sonar_credentials": ("APPSEC_SONAR_CONFIG", ".local/sonar.json"),
+    "jira_credentials": ("APPSEC_JIRA_CONFIG", ".local/jira.json"),
     "issue_tracker_credentials": ("APPSEC_TRACKER_CONFIG", ".local/gitlab-tracker.json"),
     "trivy_runner_credentials": (None, ".local/trivy-runner-identity.json"),
     "trivy_runner_environment": (None, ".local/trivy-runner-env.json"),
@@ -155,7 +157,9 @@ def create(env_file, output, tools):
     secrets_before = secret_metadata(env_file)
     with psycopg.connect(**db_args()) as connection:
         connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        snapshot = connection.execute("SELECT pg_export_snapshot()").fetchone()[0]
+        snapshot, snapshot_at = connection.execute(
+            "SELECT pg_export_snapshot(), transaction_timestamp()"
+        ).fetchone()
         counts = table_counts(connection)
         objects = references(connection)
         command = client_args("pg_dump", db_args()["dbname"], tools) + [
@@ -183,6 +187,7 @@ def create(env_file, output, tools):
         "format": "appsec-backup-v1",
         "id": str(uuid.uuid4()),
         "created_at": datetime.now(timezone.utc).isoformat(),
+        "database_snapshot_at": snapshot_at.isoformat(),
         "database_sha256": sha_file(output / "database.dump"),
         "table_counts": counts,
         "objects": {
@@ -387,13 +392,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=["create", "restore", "drill"])
     parser.add_argument("--env-file", type=Path, default=ROOT / ".local/dev-env.json")
-    parser.add_argument("--backup", type=Path, required=True)
+    location = parser.add_mutually_exclusive_group(required=True)
+    location.add_argument("--backup", type=Path)
+    location.add_argument("--backup-root", type=Path, help="Create a new timestamped bundle here")
     parser.add_argument("--tools", type=Path, default=ROOT / ".local/backup-tools/postgresql/bin")
     parser.add_argument("--target-s3-env", type=Path)
     parser.add_argument("--quarantine-activation", action="store_true")
     parser.add_argument("--target-db")
     parser.add_argument("--target-bucket")
     args = parser.parse_args()
+    if args.backup_root is not None:
+        if args.operation != "create":
+            parser.error("--backup-root is for scheduled creation only")
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        args.backup = args.backup_root / f"backup-{stamp}-{uuid.uuid4().hex[:12]}"
     if args.operation == "create":
         create(args.env_file, args.backup, args.tools)
     elif args.operation == "restore":

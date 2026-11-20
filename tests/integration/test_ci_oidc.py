@@ -105,6 +105,7 @@ def identity(source, monkeypatch):
             "commit": {"id": "c" * 40},
         },
         "/jobs/12": job_,
+        "/pipelines/101/jobs?include_retried=false&per_page=100&page=1": [job_],
         "/merge_requests/1": mr,
         "/merge_requests/1/pipelines?per_page=100": [{"id": 101, "sha": server.first}],
     }

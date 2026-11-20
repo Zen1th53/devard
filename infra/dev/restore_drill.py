@@ -5,12 +5,14 @@ fresh private credentials. Never restarts or changes the live object-store servi
 """
 
 import argparse
+import json
 import os
 import secrets
 import socket
 import subprocess
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from infra.ops.backup import ROOT, restore, target_client
@@ -22,6 +24,8 @@ def main():
     parser.add_argument("--backup", type=Path, required=True)
     parser.add_argument("--quarantine-activation", action="store_true")
     args = parser.parse_args()
+    started_at = datetime.now(timezone.utc)
+    timer = time.monotonic()
     ports = [9433, 8182, 8989, 8433]
     for port in ports:
         with socket.socket() as probe:
@@ -101,6 +105,24 @@ def main():
                 target_s3_env=env,
                 quarantine_activation=args.quarantine_activation,
             )
+            manifest = json.loads((args.backup / "manifest.json").read_text())
+            snapshot_at = manifest.get("database_snapshot_at")
+            # Older backups record completion time only, which would understate data age.
+            age = (
+                (started_at - datetime.fromisoformat(snapshot_at)).total_seconds()
+                if snapshot_at
+                else None
+            )
+            elapsed = time.monotonic() - timer
+            evidence["recovery_measurements"] = {
+                "started_at": started_at.isoformat(),
+                "database_snapshot_at": snapshot_at,
+                "recovery_point_age_seconds": round(age, 2) if age is not None else None,
+                "within_24h_at_drill_start": 0 <= age <= 86400 if age is not None else None,
+                "restore_verify_cleanup_seconds": round(elapsed, 2),
+                "within_4h_for_data_restore": elapsed <= 14400,
+                "scope": "Application PostgreSQL and referenced artifacts, isolated restoration. Identity, Temporal, authority reprovisioning and traffic cutover excluded.",
+            }
             write_private(ROOT / ".local/evidence/backup-restore.json", evidence)
         finally:
             process.terminate()

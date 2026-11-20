@@ -74,3 +74,32 @@ References:
 - https://docs.gitlab.com/ci/secrets/id_token_authentication/
 - https://docs.gitlab.com/api/tags/
 - https://docs.gitlab.com/api/protected_tags/
+
+## Release candidates and retried jobs
+
+For release candidates the UI and API accept optional `expected_sha` and
+`expected_pipeline_id`. Compare them with the protected tag and its latest tag
+pipeline before accepting evidence. Duplicate or malformed parameters return HTTP
+400. A mismatch returns a denied decision with the observed SHA or pipeline ID.
+Clients must read the `allowed` field from a successful HTTP response. Decisions
+carry `Cache-Control: no-store`.
+
+For both release evidence and merge admission, fetch the pipeline's current jobs
+with retries excluded, select the single required successful `appsec_gate`, and
+look up the stored check by its precise job ID. An earlier job's saved PASS can no
+longer stand in for a retry. Ambiguous jobs and oversized listings deny admission.
+GitLab documents the historical-job filtering in the [Jobs API](https://docs.gitlab.com/api/jobs/#list-all-jobs-by-pipeline).
+
+Native release writes still use the project's GitLab permissions, including its
+protected-tag creation rules. The accepted CE stand grants creation by role.
+Exclusive assignment to a named release bot would need a different authority
+configuration. An authoritative publisher would also need a durable transaction
+and reconciliation after an uncertain remote response. See [release permissions](https://docs.gitlab.com/user/project/releases/#release-permissions)
+and [protected tag permissions](https://docs.gitlab.com/user/project/protected_tags/#configure-protected-tags).
+
+The read-only MR preflight now explains a fork from the target project's MR metadata.
+It returns immediately without contacting the source project. For a same-project
+MR it verifies the current pipeline's project, source, ref, status and SHA. A
+synthetic merge ref produces a dedicated merged-result / merge-train diagnostic.
+These modes can share a ref, so the display groups them together. An unrecognized
+pipeline receives a separate diagnostic. None of these results enables merge.

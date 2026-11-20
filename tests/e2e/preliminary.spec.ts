@@ -13,6 +13,10 @@ test('ZIP preliminary scope explicitly enables bounded selection and warns again
  await expect(semgrep).toBeDisabled();
  await page.getByRole('checkbox',{name:'Предварительный анализ ZIP',exact:true}).check();
  await expect(semgrep).toBeEnabled();
+ const rule=page.getByRole('checkbox',{name:'appsec.python.eval',exact:true});
+ await expect(rule).toBeChecked();
+ await rule.uncheck();
+ await expect(rule).not.toBeChecked();
  await expect(page.getByRole('status')).toContainText('не даёт PASSED');
  await page.getByRole('checkbox',{name:'Gitleaks в утверждённом профиле',exact:true}).uncheck();
  await expect(page.getByRole('checkbox',{name:'Gitleaks в утверждённом профиле',exact:true})).not.toBeChecked();

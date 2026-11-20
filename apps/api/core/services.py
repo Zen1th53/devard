@@ -20,7 +20,7 @@ from .models import (
     SourceSnapshot,
 )
 from .profile import active_profile, gitleaks_profile, inventory_profile
-from .scan_options import exclusions, selection
+from .scan_options import exclusions, selected_rules, selection
 from .storage import store
 
 
@@ -77,18 +77,21 @@ def upload_snapshot(user, project_id, upload):
             temporary.unlink(missing_ok=True)
 
 
-def create_run(user, project_id, snapshot_id, key, selected_scanners=None, excluded_paths=None):
+def create_run(user, project_id, snapshot_id, key, selected_scanners=None, excluded_paths=None, semgrep_rules=None):
     if not key or len(key) > 128:
         raise ValidationError("Idempotency-Key required, maximum 128 characters")
-    custom = selected_scanners is not None or excluded_paths is not None
+    custom = any(value is not None for value in (selected_scanners, excluded_paths, semgrep_rules))
     try:
         requested = selection(selected_scanners) if selected_scanners is not None else None
+        rules = selected_rules(semgrep_rules) if semgrep_rules is not None else None
         excluded = exclusions(excluded_paths or [])
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
     payload = {"snapshot_id": str(snapshot_id)}
     if custom:
         payload.update(selected_scanners=requested, excluded_paths=excluded)
+    if rules is not None:
+        payload["semgrep_rules"] = rules
     request_hash = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     with transaction.atomic():
         authorize(user, project_id, "scan:run:static")
@@ -128,6 +131,8 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
             }
             if any(value is None for value in profiles.values()):
                 raise ValidationError("Every selected scanner requires a verified active profile")
+            if rules and "semgrep" not in wanted:
+                raise ValidationError("Ruleset selection requires Semgrep")
             if excluded and "semgrep" not in wanted:
                 raise ValidationError("Path exclusions apply to Semgrep only; select Semgrep")
             profile = profiles.get("semgrep")
@@ -158,6 +163,9 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
             )
             if profile:
                 profile = {**profile, "excluded_paths": excluded}
+                if rules is not None:
+                    profile.update(semgrep_rules=rules, rule_count=len(rules))
+                    run_profile.update(semgrep_rules=rules, rule_count=len(rules))
         if settings.ORCHESTRATION not in {"legacy", "temporal"}:
             raise ValidationError("Unknown orchestration backend")
         temporal = settings.ORCHESTRATION == "temporal" and bool(profile or custom)

@@ -24,6 +24,7 @@ def source():
     trees = {
         "apps/api": {".py"},
         "apps/web": {".ts", ".tsx", ".css", ".json"},
+        "integrations": {".py", ".yaml", ".yml", ".toml", ".json"},
         "services": {".py", ".yaml", ".yml", ".toml", ".json"},
         "scanners/adapters": {".py", ".yaml", ".yml", ".toml", ".json"},
         "packages/contracts": {".py", ".ts", ".json"},
@@ -45,6 +46,7 @@ def source():
             "tests/unit/test_zap_proxy_boundary.py",
             "tests/unit/test_dast_rate_window.py",
             "pyproject.toml",
+            "uv.lock",
             "RUNTIME-VERSION.yaml",
             "pnpm-lock.yaml",
         ]

@@ -278,6 +278,9 @@ def finalize(attempt_id, payload):
                     parsed, coverage = parse(
                         report, sources_for(run.snapshot), attempt.job.profile["scanner_version"]
                     )
+                    enabled_rules = attempt.job.profile.get("semgrep_rules")
+                    if enabled_rules and any(row["rule_id"] not in enabled_rules for row in parsed):
+                        raise ParseError("unselected_rule")
                 elif attempt.job.scanner == "gitleaks":
                     from scanners.adapters.gitleaks.parser import parse as parse_secrets
 

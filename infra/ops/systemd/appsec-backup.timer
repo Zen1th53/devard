@@ -1,0 +1,11 @@
+[Unit]
+Description=Create an AppSec recovery point twice daily
+
+[Timer]
+OnCalendar=*-*-* 00,12:00:00 UTC
+Persistent=yes
+RandomizedDelaySec=5m
+Unit=appsec-backup.service
+
+[Install]
+WantedBy=timers.target

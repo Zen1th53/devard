@@ -203,6 +203,47 @@ def resolve(b, ref):
         raise FetchError("remote_metadata_invalid") from None
 
 
+def current_gate_job(b, pipeline_id, sha, runner_ids):
+    """Select the authoritative, non-retried job; a historical success cannot authorize."""
+    if type(pipeline_id) is not int or pipeline_id < 1:
+        raise FetchError("pipeline_invalid")
+    match = None
+    for page in range(1, 11):
+        jobs = get(
+            b,
+            f"/pipelines/{pipeline_id}/jobs?include_retried=false&per_page=100&page={page}",
+        )
+        if not isinstance(jobs, list) or len(jobs) > 100:
+            raise FetchError("remote_metadata_invalid")
+        for job in jobs:
+            if not isinstance(job, dict) or not isinstance(job.get("name"), str):
+                raise FetchError("remote_metadata_invalid")
+            if job["name"] == "appsec_gate":
+                if match is not None:
+                    raise FetchError("job_ambiguous")
+                match = job
+        if len(jobs) < 100:
+            break
+    else:
+        raise FetchError("remote_response_limit")
+    if (
+        not match
+        or type(match.get("id")) is not int
+        or match["id"] < 1
+        or match.get("status") != "success"
+        or match.get("allow_failure") is not False
+        or not isinstance(match.get("pipeline"), dict)
+        or match["pipeline"].get("id") != pipeline_id
+        or not isinstance(match.get("commit"), dict)
+        or match["commit"].get("id") != sha
+        or not isinstance(match.get("runner"), dict)
+        or type(match["runner"].get("id")) is not int
+        or match["runner"]["id"] not in runner_ids
+    ):
+        raise FetchError("job_not_success")
+    return match
+
+
 def verify_pipeline(b, context):
     """Server-confirmed protected branch push; branch HEAD may already have advanced."""
     if (

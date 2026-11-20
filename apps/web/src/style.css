@@ -408,3 +408,8 @@ dd{margin-top:6px;margin-bottom:12px}
 .gitlab-connection-form{border-top:1px solid var(--border);margin-top:20px;padding-top:18px}.gitlab-connection-form form{margin-top:22px}.instance-approval{display:flex;align-items:center;gap:10px;padding:14px;background:#242d47;border:1px solid #434d76;border-radius:8px}.instance-approval input{margin:0;flex:none}
 .merge-control{overflow-wrap:anywhere}.merge-control h3{margin-top:26px}.merge-control .admin-grid{margin-bottom:18px}.merge-control td{vertical-align:top}.merge-control td small{display:block;margin-top:6px}.merge-control li{margin:10px 0;line-height:1.7}.merge-control li button{margin-left:8px}.merge-control details>button{margin:8px 8px 0 0}
 .merge-control{scroll-margin-top:100px}@media(max-width:600px){.banner-actions{flex-wrap:wrap}.merge-control{scroll-margin-top:190px}}
+
+.semgrep-rules { min-inline-size: 0; margin: .75rem 0 0; padding: .5rem .65rem; border: 1px solid var(--border); }
+.semgrep-rules legend { font-size: .8rem; }
+.semgrep-rules label { display: flex; align-items: baseline; gap: .4rem; }
+.semgrep-rules code { white-space: normal; overflow-wrap: anywhere; }

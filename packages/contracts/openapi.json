@@ -369,6 +369,16 @@
                       ]
                     }
                   },
+                  "semgrep_rules": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 120
+                    }
+                  },
                   "excluded_paths": {
                     "type": "array",
                     "maxItems": 20,
@@ -4754,6 +4764,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected_sha",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}$"
+            }
+          },
+          {
+            "name": "expected_pipeline_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
           }
         ],
         "responses": {
@@ -5391,6 +5419,232 @@
           },
           "404": {
             "description": "Not accessible"
+          }
+        }
+      }
+    },
+    "/findings/{id}/jira": {
+      "get": {
+        "operationId": "findingJira",
+        "x-permission": "findings:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JiraIssueLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        }
+      },
+      "post": {
+        "operationId": "linkOrSyncJiraIssue",
+        "x-permission": "finding:triage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "key",
+                    "status"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "key"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]{0,39}-[1-9][0-9]{0,19}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/findings/{id}/advisories": {
+      "get": {
+        "operationId": "findingAdvisories",
+        "x-permission": "findings:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingAdvisories"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        }
+      }
+    },
+    "/scan-runs/{id}/sonar": {
+      "get": {
+        "operationId": "runSonarSummary",
+        "x-permission": "run:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonarSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
           }
         }
       }
@@ -6079,6 +6333,12 @@
             "type": "string"
           },
           "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "semgrep_rules": {
             "type": "array",
             "items": {
               "type": "string"
@@ -9339,6 +9599,17 @@
               "null"
             ]
           },
+          "eligible_gets": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skipped_operations": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
           "openapi_paths": {
             "type": "integer"
           },
@@ -9358,6 +9629,8 @@
           "revision",
           "approved",
           "approved_by",
+          "eligible_gets",
+          "skipped_operations",
           "openapi_paths",
           "deployment_provenance"
         ]
@@ -9451,6 +9724,7 @@
             "minimum": 1,
             "maximum": 25
           },
+          "openapi_yaml": {"type":"string","minLength":1,"maxLength":524288},
           "openapi": {
             "type": "object",
             "additionalProperties": true
@@ -9662,6 +9936,10 @@
           },
           "target_container": {
             "type": "string"
+          },
+          "tls_ca_pem": {
+            "type": "string",
+            "maxLength": 16384
           },
           "auth": {
             "oneOf": [
@@ -10029,6 +10307,250 @@
           "latest",
           "can_evaluate"
         ]
+      },
+      "JiraIssueLink": {
+        "type": "object",
+        "required": [
+          "configured",
+          "can_manage",
+          "project_key",
+          "issue",
+          "create_url"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "can_manage": {
+            "type": "boolean"
+          },
+          "project_key": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issue": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "key",
+                  "status",
+                  "url",
+                  "synced_at"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "synced_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "create_url": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AdvisoryFeed": {
+        "type": "object",
+        "required": [
+          "source_url",
+          "version",
+          "sha256",
+          "fetched_at",
+          "published_at",
+          "count",
+          "usage",
+          "fresh"
+        ],
+        "properties": {
+          "source_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "version": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "usage": {
+            "type": "string"
+          },
+          "fresh": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FindingAdvisories": {
+        "type": "object",
+        "required": [
+          "feeds",
+          "results"
+        ],
+        "properties": {
+          "feeds": {
+            "type": "object",
+            "required": [
+              "kev",
+              "epss"
+            ],
+            "properties": {
+              "kev": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AdvisoryFeed"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "epss": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AdvisoryFeed"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "cve",
+                "kev",
+                "epss",
+                "percentile"
+              ],
+              "properties": {
+                "cve": {
+                  "type": "string"
+                },
+                "kev": {
+                  "oneOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "epss": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "percentile": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "SonarSummary": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "project_key": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string"
+          },
+          "analyzed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "analysis_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "WARN",
+              "ERROR",
+              "NONE"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "found",
+              "unconfigured",
+              "outside_binding",
+              "not_found"
+            ]
+          }
+        }
       }
     }
   }

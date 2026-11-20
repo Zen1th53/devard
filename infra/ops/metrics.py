@@ -80,16 +80,9 @@ def collect(env_file):
     except Exception:
         dependencies["postgres"] = False
     try:
-        from core.storage import store
+        from core.storage import check_artifact_store
 
-        storage = store()
-        if hasattr(storage, "client"):
-            storage.client.head_bucket(Bucket=storage.bucket)
-        else:
-            from django.conf import settings
-
-            if not Path(settings.ARTIFACT_ROOT).is_dir():
-                raise ValueError()
+        check_artifact_store()
         dependencies["artifact_store"] = True
     except Exception:
         dependencies["artifact_store"] = False

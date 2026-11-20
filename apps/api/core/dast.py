@@ -2,6 +2,8 @@
 
 import json
 import os
+import re
+import ssl
 import stat
 from datetime import timedelta
 from urllib.parse import urlsplit
@@ -17,10 +19,13 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from services.dast.openapi_scope import METHODS, classify
+
 from .authorization import authorize, has_permission
 from .dast_models import DastOccurrence, DastRun, DastTarget
 from .gates import digest
 from .models import AuditEvent, Finding, Project
+from .openapi_yaml import parse_openapi_yaml
 from .project_views import StrictInput
 from .runner_identities import authenticate, usable
 from .runner_models import RunnerIdentity
@@ -67,6 +72,19 @@ def binding(target):
             or not value.get("target_container")
         ):
             raise ValueError()
+        if parsed.scheme == "https":
+            ca = value.get("tls_ca_pem")
+            if (
+                target.origin != "https://appsec-target:8443"
+                or not isinstance(ca, str)
+                or not 1 <= len(ca) <= 16384
+                or "PRIVATE KEY" in ca
+            ):
+                raise ValueError()
+            try:
+                ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=ca)
+            except (ValueError, ssl.SSLError):
+                raise ValueError() from None
         if target.auth_ref and target.auth_ref not in value.get("auth", {}):
             raise ValueError()
         return value
@@ -85,6 +103,7 @@ def ready(target):
 
 
 def target_data(t):
+    scope = classify(t.openapi)
     return {
         "id": t.id,
         "name": t.name,
@@ -96,6 +115,8 @@ def target_data(t):
         "approved": ready(t),
         "approved_by": t.approved_by.username if t.approved_by_id else None,
         "openapi_paths": len(t.openapi.get("paths", {})),
+        "eligible_gets": scope.eligible_gets,
+        "skipped_operations": scope.skipped,
         "deployment_provenance": "unknown",
     }
 
@@ -119,12 +140,12 @@ def run_data(r):
 
 
 def validate_openapi(spec, origin):
-    if not spec:
+    if spec == {}:
         return {}
     if (
         not isinstance(spec, dict)
         or len(json.dumps(spec)) > 1024 * 1024
-        or not str(spec.get("openapi", "")).startswith("3.")
+        or not re.fullmatch(r"3\.\d+\.\d+", str(spec.get("openapi", "")))
         or not isinstance(spec.get("paths"), dict)
         or len(spec["paths"]) > 500
     ):
@@ -147,9 +168,24 @@ def validate_openapi(spec, origin):
                 walk(item, depth + 1)
 
     walk(spec)
-    for server in spec.get("servers", []):
-        if server.get("url", "").rstrip("/") != origin.rstrip("/"):
+
+    def validate_servers(obj):
+        if not isinstance(obj, dict):
+            raise serializers.ValidationError("Invalid OpenAPI path or operation")
+        servers = obj.get("servers", [])
+        if not isinstance(servers, list) or any(
+            not isinstance(server, dict)
+            or not isinstance(server.get("url"), str)
+            or server["url"].rstrip("/") != origin.rstrip("/")
+            for server in servers
+        ):
             raise serializers.ValidationError("OpenAPI server must match approved target origin")
+
+    validate_servers(spec)
+    for item in spec["paths"].values():
+        validate_servers(item)
+        for method in METHODS.intersection(item):
+            validate_servers(item[method])
     for path in spec["paths"]:
         if (
             not isinstance(path, str)
@@ -157,6 +193,8 @@ def validate_openapi(spec, origin):
             or any(c in path for c in ["..", "\\", "?", "#", "\x00"])
         ):
             raise serializers.ValidationError("Invalid API path")
+    if "path_limit" in classify(spec).skipped:
+        raise serializers.ValidationError("Baseline supports at most 100 distinct paths")
     return spec
 
 
@@ -165,7 +203,17 @@ class TargetInput(StrictInput):
     network_ref = serializers.CharField(max_length=100)
     auth_ref = serializers.CharField(max_length=100, required=False, default="", allow_blank=True)
     max_rps = serializers.IntegerField(min_value=1, max_value=25, default=5)
-    openapi = serializers.JSONField(required=False, default=dict)
+    openapi = serializers.JSONField(required=False)
+    openapi_yaml = serializers.CharField(
+        required=False, trim_whitespace=False, max_length=512 * 1024
+    )
+
+    def validate(self, data):
+        if "openapi_yaml" in data:
+            if "openapi" in data:
+                raise serializers.ValidationError("Supply one OpenAPI document")
+            data["openapi"] = parse_openapi_yaml(data.pop("openapi_yaml"))
+        return data
 
 
 class Targets(APIView):
@@ -242,6 +290,7 @@ class Approve(APIView):
                 or not 3 <= len(request.data["reason"]) <= 2000
             ):
                 raise serializers.ValidationError("Approval reason required")
+            validate_openapi(t.openapi, t.origin)
             binding(t)
             t.approved_by = request.user
             t.approved_at = timezone.now()
@@ -304,7 +353,15 @@ class Runs(APIView):
                 authorize(request.user, id, "authprofile:use")
             if not ready(t):
                 raise serializers.ValidationError("Target requires independent approval")
+            validate_openapi(t.openapi, t.origin)
             b = binding(t)
+            if t.origin.startswith("https://") and (
+                data.validated_data["mode"] != "healthcheck"
+                or data.validated_data["scanner"] != "zap"
+            ):
+                raise serializers.ValidationError(
+                    "HTTPS supports the certificate-verified healthcheck only"
+                )
             profile = b.get("scanners", {}).get(data.validated_data["scanner"])
             if (
                 not profile
@@ -508,6 +565,11 @@ class Lease(Internal):
                 "target_container": b["target_container"],
                 "auth": b.get("auth", {}).get(r.target.auth_ref),
                 "openapi": r.target.openapi,
+                **(
+                    {"tls_ca_pem": b["tls_ca_pem"]}
+                    if r.target.origin.startswith("https://")
+                    else {}
+                ),
             }
         )
 
@@ -572,7 +634,18 @@ class Complete(Internal):
             raise serializers.ValidationError(
                 "Completed run requires valid target/auth preflight evidence"
             )
+        if (
+            body["status"] == "completed"
+            and r.profile.get("mode") == "baseline"
+            and classify(r.target.openapi).skipped
+        ):
+            raise serializers.ValidationError(
+                "Unsupported OpenAPI operations require partial coverage"
+            )
         rows = body.get("results", [])
+        if rows and r.profile.get("mode") == "healthcheck":
+            raise serializers.ValidationError("Health checks cannot produce findings")
+        approved_paths = set(classify(r.target.openapi).paths)
         sanitized = []
         for item in rows:
             if not isinstance(item, dict) or set(item) - {
@@ -605,6 +678,7 @@ class Complete(Internal):
                 (endpoint.scheme, endpoint.netloc) != (origin.scheme, origin.netloc)
                 or endpoint.query
                 or endpoint.fragment
+                or (endpoint.path or "/") not in approved_paths
                 or endpoint.username
                 or endpoint.password
             ):

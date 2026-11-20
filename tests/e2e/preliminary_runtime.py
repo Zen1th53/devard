@@ -35,7 +35,7 @@ def main():
         owner, project_id, SimpleUploadedFile("preliminary.zip", stream.getvalue())
     )
     proofs = []
-    for exclusions in ([], ["module/*"]):
+    for exclusions, rules in (([], None), (["module/*"], None), ([], ["appsec.python.shell"])):
         run, _ = create_run(
             owner,
             project_id,
@@ -43,6 +43,7 @@ def main():
             "preliminary-" + uuid.uuid4().hex,
             ["semgrep"],
             exclusions,
+            semgrep_rules=rules,
         )
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
@@ -53,7 +54,7 @@ def main():
         assert run.status == ("partial" if exclusions else "completed"), (str(run.id), run.status)
         assert list(run.jobs.values_list("scanner", flat=True)) == ["semgrep"]
         count = Observation.objects.filter(attempt__job__run=run).count()
-        assert count == (0 if exclusions else 1), count
+        assert count == (0 if exclusions or rules else 1), count
         gate = gates.evaluate(owner, run.id)
         assert gate.status != "pass", gate.status
         proofs.append(
@@ -63,6 +64,7 @@ def main():
                 "coverage": run.coverage,
                 "analysis_scope": run.profile["analysis_scope"],
                 "excluded_paths": exclusions,
+                "semgrep_rules": rules,
                 "observations": count,
                 "gate_status": gate.status,
             }

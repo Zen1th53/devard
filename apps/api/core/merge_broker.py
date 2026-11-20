@@ -198,6 +198,12 @@ def decide(broker, p, iid, sha=None):
     ci_oidc.verify_settings(trust, b)
     mr = gitlab.get(b, "/merge_requests/" + str(iid))
     if (
+        mr.get("target_project_id") == b["project_id"]
+        and type(mr.get("source_project_id")) is int
+        and mr["source_project_id"] != b["project_id"]
+    ):
+        raise Rejected("mr_fork_unsupported")
+    if (
         mr.get("state") != "opened"
         or mr.get("source_project_id") != b["project_id"]
         or mr.get("target_project_id") != b["project_id"]
@@ -212,10 +218,36 @@ def decide(broker, p, iid, sha=None):
     if not gitlab.allowed_ref(mr.get("source_branch"), b["allowed_refs"]):
         raise Rejected("ref_not_allowed")
     pipeline = mr.get("head_pipeline") or {}
-    if pipeline.get("status") != "success" or pipeline.get("sha") != source:
+    pipeline_id = pipeline.get("id")
+    if type(pipeline_id) is not int or pipeline_id < 1:
         raise Rejected("pipeline_not_success")
+    detail = gitlab.get(b, f"/pipelines/{pipeline_id}")
+    if (
+        not isinstance(detail, dict)
+        or detail.get("id") != pipeline_id
+        or detail.get("project_id") != b["project_id"]
+        or detail.get("source") != "merge_request_event"
+        or detail.get("tag") is not False
+    ):
+        raise Rejected("mr_pipeline_unverified")
+    if detail.get("ref") in {
+        f"refs/merge-requests/{iid}/merge",
+        f"refs/merge-requests/{iid}/train",
+    }:
+        raise Rejected("mr_synthetic_unsupported")
+    if detail.get("ref") not in (mr.get("source_branch"), f"refs/merge-requests/{iid}/head"):
+        raise Rejected("mr_pipeline_unverified")
+    if (
+        pipeline.get("status") != "success"
+        or detail.get("status") != "success"
+        or pipeline.get("sha") != source
+        or detail.get("sha") != source
+    ):
+        raise Rejected("pipeline_not_success")
+    job = gitlab.current_gate_job(b, pipeline.get("id"), source, trust.runner_ids)
     rows = (
         CICheck.objects.filter(
+            job_id=job["id"],
             trust=trust,
             pipeline_id=pipeline.get("id"),
             context__mr_iid=iid,
@@ -235,15 +267,8 @@ def decide(broker, p, iid, sha=None):
         or check.context.get("ref") != mr.get("source_branch")
     ):
         raise Rejected("ci_trust_changed")
-    job = gitlab.get(b, "/jobs/" + str(check.job_id))
     if (
-        job.get("status") != "success"
-        or job.get("name") != "appsec_gate"
-        or job.get("allow_failure") is not False
-        or job.get("pipeline", {}).get("id") != pipeline["id"]
-        or job.get("commit", {}).get("id") != source
-        or job.get("runner", {}).get("id") not in trust.runner_ids
-        or job.get("runner", {}).get("id") != check.identity.get("runner_id")
+        job["runner"]["id"] != check.identity.get("runner_id")
         or check.gate.run_id != check.source_import.run_id
     ):
         raise Rejected("job_not_success")

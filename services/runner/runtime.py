@@ -13,8 +13,8 @@ from datetime import datetime
 from pathlib import Path
 
 from apps.api.core.archive import inspect_zip
-from apps.api.core.scan_options import exclusions
-from scanners.adapters.semgrep.parser import MAX_REPORT
+from apps.api.core.scan_options import exclusions, selected_rules
+from scanners.adapters.semgrep.parser import MAX_REPORT, RULES
 
 
 def command(args, **kwargs):
@@ -185,6 +185,10 @@ def build_argv(job, workspace, owner):
             "--timeout=240",
             "--exit-code=10",
         ]
+    excluded_rules = []
+    if "semgrep_rules" in job["profile"]:
+        enabled = selected_rules(job["profile"]["semgrep_rules"])
+        excluded_rules = sorted(set(RULES).difference(enabled))
     return base + [
         "--entrypoint=python3",
         job["profile"]["image"],
@@ -201,6 +205,7 @@ def build_argv(job, workspace, owner):
         "--timeout=30",
         "--json",
         "--output=/output/report.json",
+        *["--exclude-rule=" + rule for rule in excluded_rules],
         *["--exclude=" + path for path in exclusions(job["profile"].get("excluded_paths", []))],
         "/input",
     ]

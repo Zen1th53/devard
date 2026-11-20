@@ -159,3 +159,27 @@ def test_openapi_only_explicit_safe_get_paths_and_partial_for_unsupported_operat
     }
     urls, partial = runtime.paths(value)
     assert urls == ["/", "/private"] and partial
+
+
+def test_openapi_scope_skips_gets_requiring_input_and_counts_each_omission():
+    from services.dast.openapi_scope import classify
+
+    spec = {
+        "paths": {
+            "/ready": {"get": {}, "head": {}, "query": {}, "x-owner": "team"},
+            "/configured": {"parameters": [{"name": "q"}], "get": {}},
+            "/body": {"get": {"requestBody": {}}},
+            "/encoded%2fpath": {"get": {}},
+            "/referenced": {"$ref": "#/components/pathItems/status"},
+            "/inherited": {"get": {"$ref": "#/components/operations/status"}},
+        }
+    }
+    scope = classify(spec)
+    assert scope.eligible_gets == 1
+    assert scope.skipped == {
+        "unsupported_method": 2,
+        "requires_input": 2,
+        "nonliteral_path": 1,
+        "unresolved_reference": 2,
+    }
+    assert runtime.paths({"openapi": spec}) == (["/", "/ready"], True)

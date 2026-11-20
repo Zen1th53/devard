@@ -9,6 +9,7 @@ import http.client
 import json
 import os
 import re
+import ssl
 import subprocess
 import threading
 import time
@@ -22,8 +23,15 @@ class Boundary:
     def __init__(self, config):
         self.origin = config["origin"]
         self.parsed = urllib.parse.urlsplit(self.origin)
-        if self.parsed.scheme != "http":
-            raise ValueError("Only approved HTTP baseline supported")
+        self.tls = None
+        if self.parsed.scheme == "https":
+            if self.origin != "https://appsec-target:8443" or config.get("mode") != "healthcheck":
+                raise ValueError("HTTPS requires the approved healthcheck origin and mode")
+            self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
+            self.tls.load_verify_locations(cadata=config["tls_ca_pem"])
+        elif self.parsed.scheme != "http":
+            raise ValueError("Unsupported target transport")
         self.paths = set(config["paths"])
         self.auth = config.get("auth")
         self.delay = 1 / config["max_rps"]
@@ -48,9 +56,14 @@ class Boundary:
                 clean[name] = ("Bearer " if self.auth["type"] == "bearer" else "") + self.auth[
                     "value"
                 ]
-            connection = http.client.HTTPConnection(
-                self.parsed.hostname, self.parsed.port or 80, timeout=5
-            )
+            if self.tls:
+                connection = http.client.HTTPSConnection(
+                    self.parsed.hostname, self.parsed.port, context=self.tls, timeout=5
+                )
+            else:
+                connection = http.client.HTTPConnection(
+                    self.parsed.hostname, self.parsed.port or 80, timeout=5
+                )
             try:
                 started = time.monotonic()
                 connection.request(method, path, headers=clean)

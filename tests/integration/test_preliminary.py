@@ -73,6 +73,9 @@ def test_gitlab_cannot_request_manual_scope(job):
         {"excluded_paths": ["x"] * 21},
         {"selected_scanners": ["semgrep", "semgrep"]},
         {"extra": True},
+        {"semgrep_rules": ["remote-config"]},
+        {"semgrep_rules": []},
+        {"semgrep_rules": ["appsec.python.eval"] * 2},
     ],
 )
 def test_invalid_options_api_rejected_without_creation(job, options):
@@ -99,3 +102,22 @@ def test_enabled_trivy_without_inventory_fails_closed(job, settings):
         pytest.raises(ValidationError),
     ):
         create_run(actor, original.project_id, original.snapshot_id, "no-syft")
+
+
+def test_selected_rules_bound_to_run_and_job(job):
+    original, _, actor, _ = job
+    options = dict(selected_scanners=["semgrep"], semgrep_rules=["appsec.python.shell"])
+    run, created = create_run(actor, original.project_id, original.snapshot_id, "rules", **options)
+    assert created and run.profile["preliminary"]
+    assert run.jobs.get().profile["semgrep_rules"] == ["appsec.python.shell"]
+    assert run.profile["rule_count"] == 1
+    with pytest.raises(Conflict):
+        create_run(
+            actor,
+            original.project_id,
+            original.snapshot_id,
+            "rules",
+            ["semgrep"],
+            [],
+            ["appsec.python.eval"],
+        )

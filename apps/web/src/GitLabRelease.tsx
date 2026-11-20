@@ -1,11 +1,60 @@
-import {useState} from 'react';
-import {useMutation} from '@tanstack/react-query';
-import {api} from './api';
+import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import type { ReleaseDecision } from '../../../packages/contracts/client';
+import { api } from './api';
 
-type Decision={tag:string;sha:string|null;pipeline_id:number|null;gate_id:string|null;expires_at:string|null;allowed:boolean;publication_enforced:false;checked_at:string;code:string};
-const labels:Record<string,string>={scanner_profile_changed:'Изменился обязательный профиль; нужен новый pipeline тега.',waiver_changed:'Исключение истекло или отозвано.',release_evidence_pass:'Проверка защищённого тега пройдена.',ref_not_allowed:'Тег не входит в разрешённые refs подключения.',tag_not_protected:'Тег отсутствует или не защищён в GitLab.',ci_trust_missing:'Сначала настройте доверенный GitLab CI.',ci_trust_changed:'Изменилась привязка CI. Нужен новый запуск.',pipeline_missing:'Для тега ещё нет подтверждённого pipeline.',pipeline_not_success:'Последний pipeline тега не завершён успешно.',gate_missing:'У pipeline тега нет сохранённого Security Gate.',gate_expired:'Gate устарел. Запустите pipeline тега заново.',security_hold:'Действует блокировка Security Hold.',security_context_changed:'После изменения Hold нужен новый CI-запуск.',gate_not_pass:'Security Gate не пройден.',job_not_success:'Обязательный appsec_gate не подтвердил успех.',ci_tag_context_mismatch:'Изменился тег, его SHA или контекст pipeline.',remote_access_denied:'GitLab не подтвердил доступ к тегу.',remote_unavailable:'GitLab недоступен.'};
-export function GitLabRelease({projectId}:{projectId:string}){
- const [tag,setTag]=useState('');
- const check=useMutation({mutationFn:()=>api<Decision>('/projects/'+projectId+'/release-decision?tag='+encodeURIComponent(tag))});
- return <section className="card"><h2>Проверка релизного тега</h2><p className="muted">Отдельный доверенный pipeline защищённого тега должен просканировать его точный SHA. Результат ветки или MR не заменяет проверку тега.</p><form className="admin-grid" onSubmit={e=>{e.preventDefault();check.mutate();}}><label>Защищённый тег<input required maxLength={200} value={tag} onChange={e=>setTag(e.target.value)} placeholder="v1.0.0"/></label><button disabled={check.isPending}>{check.isPending?'Проверяем…':'Проверить тег'}</button></form>{check.error&&<p className="error" role="alert">{check.error.message}</p>}{check.data&&<div className={check.data.allowed?'success':'notice'} role="status"><strong>{labels[check.data.code]??check.data.code}</strong>{check.data.sha&&<p>SHA: <code>{check.data.sha}</code></p>}{check.data.pipeline_id&&<p>Pipeline #{check.data.pipeline_id}</p>}{check.data.expires_at&&<p>Действует до {new Date(check.data.expires_at).toLocaleString('ru-RU')}</p>}</div>}<p className="muted">Проверка подтверждает состояние анализа. Публикация релиза в GitLab отдельно не блокируется этим экраном; автоматическая публикация через AppSec пока не включена.</p></section>;
+const labels: Record<string, string> = {
+  scanner_profile_changed: 'Изменился обязательный профиль. Запустите новый pipeline тега.',
+  waiver_changed: 'Исключение истекло или отозвано.',
+  release_evidence_pass: 'Проверка защищённого тега пройдена.',
+  ref_not_allowed: 'Тег отсутствует в списке разрешённых refs подключения.',
+  tag_not_protected: 'Проверьте тег и его защиту в GitLab.',
+  ci_trust_missing: 'Сначала настройте доверенный GitLab CI.',
+  ci_trust_changed: 'Изменилась привязка CI. Запустите новый pipeline.',
+  pipeline_missing: 'Для тега ещё нет подтверждённого pipeline.',
+  pipeline_not_success: 'Дождитесь успешного завершения последнего pipeline тега.',
+  gate_missing: 'Для текущей попытки appsec_gate отсутствует решение Security Gate.',
+  gate_expired: 'Срок действия Gate истёк. Запустите pipeline тега заново.',
+  security_hold: 'Действует блокировка Security Hold.',
+  security_context_changed: 'После изменения политики или Hold нужен новый CI-запуск.',
+  gate_not_pass: 'Security Gate не пройден.',
+  job_not_success: 'Обязательная задача appsec_gate не подтвердила успех.',
+  job_ambiguous: 'В pipeline обнаружено несколько текущих задач appsec_gate.',
+  ci_tag_context_mismatch: 'Изменился тег, его SHA или контекст pipeline.',
+  expected_sha_changed: 'Тег указывает на другой коммит.',
+  expected_pipeline_changed: 'Последний pipeline отличается от указанного.',
+  remote_access_denied: 'GitLab отклонил запрос к тегу.',
+  remote_unavailable: 'GitLab недоступен.',
+};
+
+export function GitLabRelease({ projectId }: { projectId: string }) {
+  const [tag, setTag] = useState('');
+  const [sha, setSha] = useState('');
+  const [pipeline, setPipeline] = useState('');
+  const params = new URLSearchParams({ tag });
+  if (sha) params.set('expected_sha', sha);
+  if (pipeline) params.set('expected_pipeline_id', pipeline);
+  const path = '/projects/' + projectId + '/release-decision?' + params;
+  const check = useMutation({ mutationFn: (url: string) => api<ReleaseDecision>(url) });
+  const result = check.variables === path ? check.data : undefined;
+
+  return <section className="card">
+    <h2>Проверка релизного тега</h2>
+    <p className="muted">Проверьте Security Gate последнего pipeline защищённого тега. Для сверки с релизной сборкой укажите её SHA или номер pipeline.</p>
+    <form className="admin-grid" onSubmit={event => { event.preventDefault(); check.mutate(path); }}>
+      <label>Защищённый тег<input required maxLength={200} value={tag} onChange={e => setTag(e.target.value)} placeholder="v1.0.0" /></label>
+      <label>Ожидаемый SHA<input pattern="[a-f0-9]{40}" maxLength={40} value={sha} onChange={e => setSha(e.target.value)} placeholder="40 символов, необязательно" /></label>
+      <label>Ожидаемый pipeline ID<input inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19} value={pipeline} onChange={e => setPipeline(e.target.value)} placeholder="Необязательно" /></label>
+      <button disabled={check.isPending}>{check.isPending ? 'Проверяем…' : 'Проверить тег'}</button>
+    </form>
+    {check.variables === path && check.error && <p className="error" role="alert">{check.error.message}</p>}
+    {result && <div className={result.allowed ? 'success' : 'notice'} role="status">
+      <strong>{labels[result.code] ?? result.code}</strong>
+      <p>Тег <code>{result.tag}</code></p>
+      {result.sha && <p>SHA <code>{result.sha}</code></p>}
+      {result.pipeline_id && <p>Pipeline #{result.pipeline_id}</p>}
+      {result.expires_at && <p>Действует до {new Date(result.expires_at).toLocaleString('ru-RU')}</p>}
+    </div>}
+    <p className="muted">Публикация релизов управляется правами проекта в GitLab.</p>
+  </section>;
 }

@@ -159,6 +159,14 @@ def test_target_roles_approval_scope_and_no_web_healthcheck(target):
         {"openapi": "3.0.3", "paths": {"/../admin": {}}},
         {"openapi": "3.0.3", "paths": {}, "servers": [{"url": "http://169.254.169.254"}]},
         {"openapi": "2.0", "paths": {}},
+        {"openapi": "3.0.3", "paths": {}, "servers": [None]},
+        {"openapi": "3.0.3", "paths": {"/info": {"get": None}}},
+        {
+            "openapi": "3.1.0",
+            "paths": {"/info": {"get": {"servers": [{"url": "https://other.invalid"}]}}},
+        },
+        {"openapi": "3.1.0", "paths": {"/info": {"servers": [{"url": "https://other.invalid"}]}}},
+        {"openapi": "3.1.0", "paths": {f"/{i}": {"get": {}} for i in range(100)}},
         {"openapi": "3.0.3", "paths": {}, "webhooks": {"callback": {}}},
     ],
 )
@@ -193,3 +201,106 @@ def test_target_writes_require_csrf_and_audit_atomicity(target, monkeypatch):
     with pytest.raises(RuntimeError, match="audit offline"):
         c.post(prefix + "/targets", {"name": "Atomic", "network_ref": "fixture"}, format="json")
     assert DastTarget.objects.count() == original
+
+
+def test_openapi_review_displays_actual_allowed_scope(target):
+    _, _, _, c, prefix, _ = target
+    spec = {
+        "openapi": "3.1.0",
+        "paths": {
+            "/info": {"get": {}, "post": {}},
+            "/users/{id}": {"get": {}},
+            "/search": {"get": {"parameters": [{"in": "query", "name": "q"}]}},
+        },
+    }
+    response = c.post(
+        prefix + "/targets",
+        {
+            "name": "Mixed API",
+            "network_ref": "fixture",
+            "openapi": spec,
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.data
+    assert response.data["eligible_gets"] == 1
+    assert response.data["skipped_operations"] == {
+        "unsupported_method": 1,
+        "nonliteral_path": 1,
+        "requires_input": 1,
+    }
+
+
+def test_https_target_requires_bound_ca_and_allows_only_healthcheck(target, settings):
+    from pathlib import Path
+
+    import certifi
+
+    _, _, approver, owner, prefix, _ = target
+    config_path = settings.DAST_CONFIG_PATH
+    cfg = json.loads(config_path.read_text())
+    network = cfg["networks"]["fixture"]
+    network["origin"] = "https://appsec-target:8443"
+    network["scanners"]["zap"] = network["scanners"]["nuclei"]
+    config_path.write_text(json.dumps(cfg))
+    body = {"name": "TLS service", "network_ref": "fixture"}
+    assert owner.post(prefix + "/targets", body, format="json").status_code == 400
+    pem = Path(certifi.where()).read_text().split("-----BEGIN CERTIFICATE-----", 1)[1]
+    network["tls_ca_pem"] = (
+        "-----BEGIN CERTIFICATE-----"
+        + pem.split("-----END CERTIFICATE-----", 1)[0]
+        + "-----END CERTIFICATE-----"
+    )
+    config_path.write_text(json.dumps(cfg))
+    created = owner.post(prefix + "/targets", body, format="json")
+    assert created.status_code == 201
+    tid = str(created.data["id"])
+    assert (
+        client(approver)
+        .post(
+            f"{prefix}/targets/{tid}/approve",
+            {"reason": "Valid isolated TLS target"},
+            format="json",
+        )
+        .status_code
+        == 200
+    )
+    for mode, engine, expected in [
+        ("baseline", "zap", 400),
+        ("healthcheck", "nuclei", 400),
+        ("healthcheck", "zap", 201),
+    ]:
+        response = owner.post(
+            prefix + "/runs",
+            {"target_id": tid, "scanner": engine, "mode": mode},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=mode + engine,
+        )
+        assert response.status_code == expected, response.data
+
+
+def test_yaml_import_uses_same_project_scope_and_skipped_counts(target):
+    from core.dast_models import DastTarget
+
+    _, _, _, c, prefix, _ = target
+    body = {
+        "name": "Imported YAML",
+        "network_ref": "fixture",
+        "openapi_yaml": "openapi: 3.1.0\npaths:\n  /info:\n    get:\n      responses:\n        200: {description: Ready}\n    post: {}",
+    }
+    response = c.post(prefix + "/targets", body, format="json")
+    assert response.status_code == 201, response.data
+    assert response.data["eligible_gets"] == 1
+    assert response.data["skipped_operations"] == {"unsupported_method": 1}
+    saved = DastTarget.objects.get(id=response.data["id"]).openapi
+    assert saved["paths"]["/info"]["get"]["responses"] == {"200": {"description": "Ready"}}
+    for yaml in [
+        "openapi: 3.0.3\npaths: {}\npaths: {}",
+        "paths: &a {get: *a}",
+        "paths: !external {}",
+        "openapi: 3.1.0\npaths: [",
+        "openapi: 3.0.3\npaths: {}\n---\na: 1",
+        "openapi: 3.1.0\npaths: {}\nservers: [{url: 'https://other.invalid'}]",
+    ]:
+        response = c.post(prefix + "/targets", {**body, "openapi_yaml": yaml}, format="json")
+        assert response.status_code == 400, response.data

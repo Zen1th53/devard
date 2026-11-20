@@ -217,6 +217,10 @@ class Capabilities(APIView):
                 profile = load() if scanner == "semgrep" or ready.get(dependency) else None
             except ProfileUnavailable:
                 profile = None
+            if scanner == "semgrep" and profile:
+                from scanners.adapters.semgrep.parser import RULES
+
+                profile = {**profile, "semgrep_rules": sorted(RULES)}
             ready[scanner] = bool(profile)
             items.append(
                 {

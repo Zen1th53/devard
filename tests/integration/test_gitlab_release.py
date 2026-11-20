@@ -66,9 +66,9 @@ def test_tag_confusion_or_unprotected_context_fails_closed(tag_identity, case):
     assert not CICheck.objects.exists()
 
 
-def decision(identity):
+def decision(identity, query="tag=v1.0.0"):
     source = identity[0]
-    req = APIRequestFactory().get("/?tag=v1.0.0")
+    req = APIRequestFactory().get("/?" + query)
     force_authenticate(req, user=source[1])
     return Decision.as_view()(req, id=source[0].project_id)
 
@@ -158,3 +158,32 @@ def test_release_decision_rechecks_expiry_hold_and_current_tag(tag_identity):
     hold.save(update_fields=["released_at"])
     tag_identity[5]["/repository/tags/v1.0.0"]["commit"]["id"] = "e" * 40
     assert decision(tag_identity).data["code"] == "ci_tag_context_mismatch"
+
+
+def test_release_can_be_checked_against_an_exact_release_candidate(tag_identity):
+    check = seed_gate(tag_identity)
+    sha = check.context["commit_sha"]
+    response = decision(tag_identity, f"tag=v1.0.0&expected_sha={sha}&expected_pipeline_id=101")
+    assert response.data["allowed"] and response["Cache-Control"] == "no-store"
+    for params, code in [
+        (f"expected_sha={'a' * 40}", "expected_sha_changed"),
+        ("expected_pipeline_id=99", "expected_pipeline_changed"),
+    ]:
+        response = decision(tag_identity, "tag=v1.0.0&" + params)
+        assert not response.data["allowed"] and response.data["code"] == code
+    for invalid in ["expected_sha=", "expected_pipeline_id=01", "tag=v1.0.0", "other=1"]:
+        assert decision(tag_identity, "tag=v1.0.0&" + invalid).status_code == 400
+
+
+def test_release_requires_gate_from_current_non_retried_job(tag_identity):
+    check = seed_gate(tag_identity)
+    data = tag_identity[5]
+    key = "/pipelines/101/jobs?include_retried=false&per_page=100&page=1"
+    current = dict(data["/jobs/12"], id=15)
+    data[key] = [current]
+    assert decision(tag_identity).data["code"] == "gate_missing"
+    data[key] = [current, data["/jobs/12"]]
+    assert decision(tag_identity).data["code"] == "job_ambiguous"
+    data[key] = [dict(name="other") for _ in range(100)]
+    data[key.removesuffix("page=1") + "page=2"] = [data["/jobs/12"]]
+    assert decision(tag_identity).data["gate_id"] == check.gate_id

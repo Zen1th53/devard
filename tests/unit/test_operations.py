@@ -110,6 +110,10 @@ def test_deployment_materializes_tls_and_private_secret_refs_without_publishing(
         "https://appsec.local",
         "https://user:secret@appsec.corp.example",
         "https://appsec.corp.example?token=secret",
+        "https://appsec.corp.example:99999",
+        "https://bad_name.corp.example",
+        "https://appsec.corp.example\nother",
+        "https://appsec.corp.example./",
     ],
 )
 def test_production_urls_reject_loopback_http_and_embedded_secrets(bad):
@@ -173,3 +177,39 @@ def test_metrics_are_aggregate_without_source_or_identity_labels():
     assert "appsec_queued_jobs 2" in text
     assert 'appsec_dependency_reachable{dependency="artifact_store"} 0' in text
     assert "project_id" not in text and "token" not in text and "source" not in text
+
+
+def test_deployment_scopes_optional_trivy_and_jira(deployment, tmp_path):
+    project = "86adfa9b-85ff-4133-9d9d-3395c15e267e"
+    deployment["trivy_project_ids"] = [project]
+    with pytest.raises(ValueError, match="Trivy"):
+        validate(deployment)
+    data = json.loads(Path(deployment["scanner_profiles"]["grype"]).read_text())
+    data.update(
+        database_schema="2", database_source="ghcr.io/aquasecurity/trivy-db@sha256:" + "d" * 64
+    )
+    profile = tmp_path / "trivy.json"
+    profile.write_text(json.dumps(data))
+    deployment["scanner_profiles"]["trivy"] = str(profile)
+    jira = tmp_path / "jira.json"
+    write_private(jira, {"projects": {}})
+    sonar = tmp_path / "sonar.json"
+    write_private(sonar, {"projects": {}})
+    deployment["service_secret_files"] = {"jira_config": str(jira), "sonar_config": str(sonar)}
+    env = validate(deployment)
+    assert env["APPSEC_TRIVY_PROJECT_IDS"] == project
+    assert env["APPSEC_TRIVY_PROFILE"] == str(profile)
+    assert env["APPSEC_JIRA_CONFIG"] == str(jira)
+    assert env["APPSEC_SONAR_CONFIG"] == str(sonar)
+    deployment["trivy_project_ids"] = []
+    with pytest.raises(ValueError, match="Trivy"):
+        validate(deployment)
+
+
+def test_private_config_rejects_special_file_without_blocking(tmp_path):
+    import os
+
+    path = tmp_path / "pipe"
+    os.mkfifo(path, 0o600)
+    with pytest.raises(ValueError, match="regular file"):
+        private_json(path)

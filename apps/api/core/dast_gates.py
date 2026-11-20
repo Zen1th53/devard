@@ -60,6 +60,10 @@ def binding_fingerprint(target):
         "openapi_sha256": digest(target.openapi),
         "max_rps": target.max_rps,
     }
+    if target.origin.startswith("https://"):
+        data["tls_ca_sha256"] = hashlib.sha256(b["tls_ca_pem"].encode()).hexdigest()
+    if target.openapi.get("paths"):
+        data["path_scope_version"] = 2
     raw = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
     return hmac.new(
         settings.SECRET_KEY.encode(), b"dast-binding-v1:" + raw, hashlib.sha256

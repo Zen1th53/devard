@@ -68,3 +68,9 @@ ZAP six real observations on the intentionally misconfigured fixture. Target-onl
 gate and its pure replay are verified separately (ADR 0026); healthcheck is not a
 baseline and does not satisfy gate coverage. Desktop/mobile browser verification
 checks target/auth metadata, gate scope, result drawer and absence of credentials.
+
+## Проверка HTTPS и импорт OpenAPI
+
+Для привязки к `https://appsec-target:8443` оператор задаёт публичный PEM доверенной CA в поле `tls_ca_pem` приватной конфигурации сети. Хеш CA входит в доказательство привязки. Для этой цели API принимает только `scanner=zap`, `mode=healthcheck`. Python-коллектор в закреплённом образе проверяет цепочку сертификатов, имя хоста и TLS ≥ 1.2 при каждом соединении. Поддерживаются ранее утверждённые Bearer/Cookie-профили. Такой запуск даёт результат доступности. Для target gate нужны отдельные полные baseline-запуски. В изолированном Linux-контейнере `python3 -m tests.e2e.dast_tls_health` проверяет доверенную и чужую CA и истечение сессии во время healthcheck.
+
+Цель принимает спецификацию OpenAPI 3 в JSON или YAML. YAML до 512 KiB обрабатывается с пределами глубины и количества узлов. Дубли полей, ссылки YAML, пользовательские теги и неоднозначные ключи отклоняются. После нормализации действуют общие проверки origin на уровнях документа, пути и операции. Оператор видит количество доступных GET и причины пропуска. Операции с входными параметрами, телом, ссылкой на описание или шаблоном пути дают неполное покрытие. Для GET с исключённым путём также действует этот предел. Учитываются только результаты с разрешённых маршрутов. Привязки со спецификацией, содержащей пути, требуют нового baseline для текущего PASS после изменения обработки путей.

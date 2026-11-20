@@ -281,3 +281,5 @@ source lifecycle, waiver/revoke и восстановление без подм�
 cutover не объявляются завершёнными. Следующие блоки: корпоративное развёртывание,
 расширенные GitLab/MR/release semantics, HTTPS/active/guided DAST, лицензируемые
 сканеры/Jira/произвольные rulesets и независимая полная эксплуатационная приёмка.
+
+Текущие результаты проверки доступности, локальной нагрузки, восстановления, GitLab, Jira, SonarQube, правил Semgrep и импорта OpenAPI собраны в [приёмке пилота](pilot-readiness.md).

@@ -124,11 +124,12 @@ class SnapshotUpload(APIView):
 
 class RunInput(serializers.Serializer):
     snapshot_id = serializers.UUIDField()
+    semgrep_rules = serializers.ListField(child=serializers.CharField(max_length=120), required=False, allow_empty=False, max_length=32)
     selected_scanners = serializers.ListField(child=serializers.CharField(), required=False, allow_empty=False, max_length=5)
     excluded_paths = serializers.ListField(child=serializers.CharField(max_length=200), required=False, max_length=20)
 
     def to_internal_value(self, data):
-        if not isinstance(data, dict) or not set(data) <= {"snapshot_id", "selected_scanners", "excluded_paths"}:
+        if not isinstance(data, dict) or not set(data) <= {"snapshot_id", "selected_scanners", "excluded_paths", "semgrep_rules"}:
             raise serializers.ValidationError({"non_field_errors": ["Unknown run option"]})
         return super().to_internal_value(data)
 
@@ -138,6 +139,7 @@ def scanner_profile_metadata(profile):
         "id": profile.get("id", "unknown"),
         "languages": profile.get("languages", []),
         "rule_count": profile.get("rule_count"),
+        **({"semgrep_rules": profile["semgrep_rules"]} if "semgrep_rules" in profile else {}),
         "scanner_version": profile.get("scanner_version"),
         "rules_sha256": profile.get("rules_sha256"),
         "database_sha256": profile.get("database_sha256"),
@@ -187,6 +189,7 @@ class RunCreate(APIView):
             project_id,
             payload.validated_data["snapshot_id"],
             request.headers.get("Idempotency-Key"),
+            semgrep_rules=payload.validated_data.get("semgrep_rules"),
             selected_scanners=payload.validated_data.get("selected_scanners"),
             excluded_paths=payload.validated_data.get("excluded_paths"),
         )

@@ -260,6 +260,7 @@ def capture(run, evaluated_at):
         "analysis_scope": run.profile.get("analysis_scope", "full"),
         "preliminary": run.profile.get("preliminary", False),
         "selected_scanners": run.profile.get("selected_scanners"),
+        **({"semgrep_rules": run.profile["semgrep_rules"]} if "semgrep_rules" in run.profile else {}),
         "excluded_paths": run.profile.get("excluded_paths", []),
         "security_revision": run.project.security_revision,
         "run_id": str(run.id),

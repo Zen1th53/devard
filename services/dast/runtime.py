@@ -62,9 +62,17 @@ def preflight(lease, allowed_names=()):
         raise BoundaryError("network_not_approved")
     parsed = urlsplit(lease.get("origin", ""))
     if (
-        parsed.scheme != "http"
+        not (
+            (parsed.scheme, parsed.port) == ("http", 8080)
+            or (
+                (parsed.scheme, parsed.port) == ("https", 8443)
+                and lease["scanner"] == "zap"
+                and lease["profile"].get("mode") == "healthcheck"
+                and isinstance(lease.get("tls_ca_pem"), str)
+                and 1 <= len(lease["tls_ca_pem"]) <= 16384
+            )
+        )
         or parsed.hostname != "appsec-target"
-        or parsed.port != 8080
         or parsed.path not in {"", "/"}
         or parsed.username
         or parsed.password
@@ -136,34 +144,12 @@ def preflight(lease, allowed_names=()):
 
 
 def paths(lease):
-    result = ["/"]
-    partial = False
-    for path, operations in lease.get("openapi", {}).get("paths", {}).items():
-        if "{" in path or "}" in path or not isinstance(operations, dict):
-            partial = True
-            continue
-        if (
-            "$ref" in operations
-            or operations.get("parameters")
-            or any(method in operations for method in ["head", "options", "trace", "connect"])
-        ):
-            partial = True
-        get = operations.get("get", {})
-        if isinstance(get, dict) and (get.get("$ref") or get.get("parameters")):
-            partial = True
-        if "get" in operations and any(
-            x in path.lower() for x in ["logout", "delete", "payment", "charge"]
-        ):
-            partial = True
-        if "get" in operations and not any(
-            x in path.lower() for x in ["logout", "delete", "payment", "charge"]
-        ):
-            result.append(path)
-        if any(method in operations for method in ["post", "put", "patch", "delete"]):
-            partial = True
-    if len(result) > 100:
+    from services.dast.openapi_scope import classify
+
+    scope = classify(lease.get("openapi", {}))
+    if "path_limit" in scope.skipped:
         raise BoundaryError("url_limit")
-    return sorted(set(result)), partial
+    return scope.paths, bool(scope.skipped)
 
 
 def argv(lease, workspace, name):
@@ -524,6 +510,7 @@ def scan(lease, check=lambda: None):
                     {
                         "origin": lease["origin"],
                         "paths": urls,
+                        "tls_ca_pem": lease.get("tls_ca_pem"),
                         "max_rps": lease["profile"]["max_rps"],
                         "auth": auth,
                         "mode": lease["profile"].get("mode", "baseline"),

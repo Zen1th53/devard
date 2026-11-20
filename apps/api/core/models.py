@@ -484,5 +484,5 @@ from .finding_lifecycle_models import (  # noqa: E402,F401
     FindingReconciliation,
 )
 from .runner_models import RunnerAttemptBinding, RunnerIdentity  # noqa: E402,F401
-from .tracker_models import FindingIssue, IssueAttempt, IssueTracker  # noqa: E402,F401
+from .tracker_models import FindingIssue, IssueAttempt, IssueTracker, JiraIssueLink  # noqa: E402,F401
 from .waiver_models import RiskWaiver  # noqa: E402,F401

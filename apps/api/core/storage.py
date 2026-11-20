@@ -1,6 +1,7 @@
 """Artifact bytes port. Domain rows and authorization never depend on storage URLs."""
 
 import hashlib
+import os
 import re
 import shutil
 import tempfile
@@ -49,7 +50,7 @@ class LocalStorage:
 
 
 class S3Storage:
-    def __init__(self):
+    def __init__(self, *, probe=False):
         import boto3
         from botocore.config import Config
 
@@ -79,9 +80,9 @@ class S3Storage:
             config=Config(
                 signature_version="s3v4",
                 s3={"addressing_style": "path"},
-                connect_timeout=5,
-                read_timeout=30,
-                retries={"max_attempts": 2},
+                connect_timeout=1 if probe else 5,
+                read_timeout=1 if probe else 30,
+                retries={"max_attempts": 0 if probe else 2},
                 request_checksum_calculation="when_required",
                 response_checksum_validation="when_required",
             ),
@@ -132,6 +133,23 @@ def store():
     if settings.STORAGE_BACKEND == "s3":
         return S3Storage()
     raise ImproperlyConfigured("Unknown artifact storage backend")
+
+
+def check_artifact_store():
+    if settings.STORAGE_BACKEND == "s3":
+        storage = S3Storage(probe=True)
+        try:
+            storage.client.head_bucket(Bucket=storage.bucket)
+        finally:
+            storage.client.close()
+    elif settings.STORAGE_BACKEND == "local":
+        root = Path(settings.ARTIFACT_ROOT)
+        while not root.exists() and root.parent != root:
+            root = root.parent
+        if not root.is_dir() or not os.access(root, os.W_OK | os.X_OK):
+            raise OSError("Artifact directory unavailable")
+    else:
+        raise ImproperlyConfigured("Unknown artifact storage backend")
 
 
 def read_bytes(key, limit):

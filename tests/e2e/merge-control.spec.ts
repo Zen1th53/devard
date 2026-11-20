@@ -67,3 +67,28 @@ test('real broker shows completed merge receipt and separate credential configur
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:path.join(root,'.local/evidence/merge-broker-mobile.png'),fullPage:true});
 });
+
+test('unsupported MR contexts explain the denial without a merge action', async ({ page }) => {
+  test.skip(process.env.APPSEC_GITLAB_MERGE_E2E !== '1', 'Uses the configured local broker UI');
+  const config = JSON.parse(fs.readFileSync(path.join(root, '.local/dev-env.json'), 'utf8'));
+  const { project_id } = JSON.parse(fs.readFileSync(path.join(root, '.local/evidence/gitlab-merge.json'), 'utf8'));
+  const mrs = '/api/v1/projects/' + project_id + '/merge-requests';
+  const sha = 'c'.repeat(40);
+  await page.route('**' + mrs, route => route.fulfill({ json: { results: [1, 2].map(iid => ({
+    iid, title: 'Diagnostic fixture', source_branch: 'feature/demo', target_branch: 'main', sha,
+    web_url: 'http://127.0.0.1:8929/example/project/-/merge_requests/' + iid,
+  })) } }));
+  await page.route('**' + mrs + '/*/decision', route => route.fulfill({ json: {
+    allowed: false, code: route.request().url().endsWith('/1/decision') ? 'mr_fork_unsupported' : 'mr_synthetic_unsupported',
+    decision: {}, checked_at: new Date().toISOString(),
+  } }));
+  await login(page, 'owner', config.APPSEC_DEMO_PASSWORD);
+  await page.goto('/projects/' + project_id);
+  const panel = page.locator('.merge-control');
+  const checks = panel.getByRole('button', { name: 'Проверить перед слиянием' });
+  await checks.first().click();
+  await expect(panel.getByText(/Исходный репозиторий MR — форк/)).toBeVisible();
+  await checks.last().click();
+  await expect(panel.getByText(/синтетический коммит merged-result или merge train/)).toBeVisible();
+  await expect(panel.getByRole('button', { name: /Слить проверенный SHA/ })).toHaveCount(0);
+});

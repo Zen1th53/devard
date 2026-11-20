@@ -2,6 +2,8 @@
 
 import re
 
+from scanners.adapters.semgrep.parser import RULES
+
 SCANNERS = frozenset({"semgrep", "gitleaks", "syft", "grype", "trivy"})
 
 
@@ -32,4 +34,15 @@ def selection(value):
         or len(set(value)) != len(value)
     ):
         raise ValueError("Select one or more supported scanners without duplicates")
+    return sorted(value)
+
+
+def selected_rules(value):
+    if (
+        not isinstance(value, list)
+        or not 1 <= len(value) <= len(RULES)
+        or any(not isinstance(rule, str) or rule not in RULES for rule in value)
+        or len(set(value)) != len(value)
+    ):
+        raise ValueError("Select one or more distinct rules from the approved Semgrep profile")
     return sorted(value)

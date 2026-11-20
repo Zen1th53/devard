@@ -49,3 +49,13 @@ class FindingIssue(Entity):
             models.UniqueConstraint(fields=["tracker", "finding"], name="finding_issue_mapping"),
             models.UniqueConstraint(fields=["tracker", "remote_iid"], name="remote_issue_mapping"),
         ]
+
+
+class JiraIssueLink(Entity):
+    finding = models.OneToOneField("core.Finding", on_delete=models.PROTECT)
+    origin = models.URLField(max_length=500)
+    project_number = models.CharField(max_length=20)
+    issue_number = models.CharField(max_length=20)
+    issue_key = models.CharField(max_length=64)
+    status_label = models.CharField(max_length=100)
+    last_synced_at = models.DateTimeField()

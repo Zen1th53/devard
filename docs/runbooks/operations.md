@@ -176,3 +176,89 @@ reactivation requires a fresh trusted operator bootstrap outside the restored
 identity database, reconciliation against current human/SSO authority, and explicit
 out-of-band reactivation of only reviewed accounts. Do not mass-enable restored
 users or assume a newly issued service credential repairs stale human grants.
+
+## Pilot workload and recovery measurements
+
+Run the opt-in benchmark with a local PostgreSQL role permitted to create test databases.
+
+    POSTGRES_DB=appsec_pilot_load .venv/bin/python -m pytest -qs tests/e2e/pilot_load.py
+
+Pytest creates a dedicated ephemeral database. The test checks its actual name
+before seeding 50 projects, 100 users, 100,000 findings and 1,000,000 linked
+observations. It starts Uvicorn on an ephemeral loopback port, registers and
+leases a job in each of ten projects, serves 100 authenticated sessions, and
+forces loss of one active lease. The replacement claims exactly one higher
+generation and a heartbeat from the previous generation is refused. Twenty SSE
+measurements each start just after an idle poll and end on receipt of the exact
+committed event. The test writes sample counts, host and measured HTTP latencies
+to .local/evidence/pilot-load.json.
+
+On the local arm64 macOS host (14 logical CPUs, 36 GiB RAM) p95 was 126 ms for
+the portfolio, 106 ms for the findings list and 81 ms for finding detail. The
+slowest run registration took 61 ms and SSE p95 was 1.05 s. These numbers cover
+the control plane at ten concurrent HTTP requests, using synthetic scanner
+metadata and real job leases. Measure container CPU/memory, runner capacity,
+real repositories, OIDC and ingress latency again on the target pilot host.
+
+The drill records recovery-point age at drill start, measured from the exported
+Postgres transaction, and elapsed time for isolated database/object restore,
+integrity checks, quarantine (when selected) and target cleanup.
+Older manifests report an unknown snapshot age. A fresh local drill measured
+17.13 s of recovery-point age and 13.62 s for 57 tables, 368 objects and 55 gate
+replays. Production RTO also includes identity/Temporal recovery, authority
+review, credential reprovisioning and traffic cutover.
+
+The supplied systemd units under infra/ops/systemd schedule a recovery point
+every 12 hours UTC. Provision the appsec service account, its mode-0600 runtime
+configuration, pg_dump binaries matching the server, and an encrypted backup
+destination at /var/backups/appsec writable by that account. Install the units
+and enable the timer after rendering the deployment config. Each invocation
+creates a unique bundle, and a manifest marks completion. Monitor timer failures
+and the age of the latest completed snapshot. Provision off-host replication and
+a separately protected credential backup before relying on this schedule.
+
+Optional Trivy deployment requires scanner_profiles.trivy and a nonempty
+trivy_project_ids array of explicit project UUIDs together. Operator Jira
+bindings use service_secret_files.jira_config and SonarQube bindings use
+service_secret_files.sonar_config. The backup manifest inventories both
+credential files by digest and size.
+
+For operator acceptance, check the API /health/ready endpoint and run
+python -m infra.ops.metrics with the deployment environment. Check the named
+artifact_store, postgres and temporal_tcp dependency statuses. The local pilot
+found a stopped SeaweedFS listener when the earlier DB-only readiness endpoint
+still returned HTTP 200. Starting infra/dev/serve_storage.py with the existing
+private directory and credentials restored the signed bucket check.
+
+
+## Offline runner burst
+
+With an idle local pilot queue, run:
+
+    .venv/bin/python tests/e2e/runner_burst.py
+
+The local VM reported 4 logical CPUs and 3,999,156 KiB memory. The existing
+registered rootless worker processed three manual preliminary Semgrep 1.145.0
+jobs, using its pinned local image, network disabled, one CPU, 1 GiB of memory
+and a 128 PID limit per container. Each job received the same ZIP (1742
+bytes, 12 small Python files, 564 source bytes total).
+All three finished on their first attempt with complete scanner coverage.
+
+| Job | Creation to lease | Lease to persisted completion |
+| --- | ---: | ---: |
+| 1 | 1.763 s | 3.722 s |
+| 2 | 10.013 s | 3.613 s |
+| 3 | 18.128 s | 3.576 s |
+
+Total time from first submission to last completion was 21.71 s, or
+8.29 completions/minute over this batch. The latter includes dispatch,
+polling, container startup, I/O and finalization. The tiny fixture and one worker
+do not predict throughput on production repositories or a mixed scanner pool.
+Per-job timestamps and the image digest are in .local/evidence/runner-burst.json.
+
+For an approved internal TLS health target, bind `https://appsec-target:8443`
+to its single-target network and place the public trust anchor in `tls_ca_pem`
+in the operator DAST configuration. Choose the ZAP health check in Scanning.
+A CA change invalidates the binding proof. Provision a target certificate with
+the DNS subject alternative name `appsec-target`. The worker uses TLS 1.2 or
+later and requires certificate and hostname verification.

@@ -585,3 +585,48 @@ def test_dast_gate_expires_when_authenticated_runner_authority_is_removed(bounda
     from core.dast_gate_models import DastGateEvaluation
 
     assert DastGateEvaluation.objects.get(id=gate.data["id"]).status == "pass"
+
+
+def test_mixed_openapi_report_requires_partial_and_allowed_endpoint(boundary):
+    users, _, _, owner, base, _, _, token, _ = boundary
+    created = owner.post(
+        base + "/targets",
+        {
+            "name": "Mixed operations",
+            "network_ref": "a",
+            "openapi": {"openapi": "3.1.0", "paths": {"/status": {"get": {}, "post": {}}}},
+        },
+        format="json",
+    )
+    target_id = str(created.data["id"])
+    assert (
+        human(users["approver"])
+        .post(
+            f"{base}/targets/{target_id}/approve",
+            {"reason": "Independent review"},
+            format="json",
+        )
+        .status_code
+        == 200
+    )
+    assert complete(boundary, report()).status_code == 200
+    assert (
+        owner.post(
+            base + "/runs",
+            {"target_id": target_id, "scanner": "nuclei"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="limited",
+        ).status_code
+        == 201
+    )
+    lease = machine(token).post(
+        "/api/v1/internal/dast/lease", {"scanners": ["nuclei"]}, format="json"
+    )
+    api = machine(lease.data["capability"])
+    endpoint = "/api/v1/internal/dast/runs/" + lease.data["run_id"] + "/complete"
+    assert api.post(endpoint, report(), format="json").status_code == 400
+    payload = report(status="partial")
+    payload["results"][0]["endpoint"] = "http://appsec-target:8080/undeclared"
+    assert api.post(endpoint, payload, format="json").status_code == 400
+    payload["results"][0]["endpoint"] = "http://appsec-target:8080/status"
+    assert api.post(endpoint, payload, format="json").data["coverage"] == "partial"

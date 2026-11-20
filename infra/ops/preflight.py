@@ -7,15 +7,14 @@ readiness and OIDC discovery; without it this is configuration validation only.
 import argparse
 import ipaddress
 import json
-import os
 import re
-import stat
 import urllib.request
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from infra.ops.common import private_json, write_private
+from infra.ops.common import private_json, private_text, write_private
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -24,7 +23,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def stable_https(value, *, origin=False):
-    if not isinstance(value, str):
+    if (
+        not isinstance(value, str)
+        or not value.isascii()
+        or any(c.isspace() or ord(c) < 32 or c in "\\{}" for c in value)
+    ):
         raise ValueError("HTTPS URL required")
     parsed = urlsplit(value)
     if (
@@ -36,6 +39,15 @@ def stable_https(value, *, origin=False):
         or parsed.fragment
     ):
         raise ValueError("Stable HTTPS URL without credentials/query required")
+    if (
+        len(parsed.hostname) > 253
+        or not all(
+            re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+            for label in parsed.hostname.split(".")
+        )
+        or parsed.port == 0
+    ):
+        raise ValueError("Invalid DNS name or HTTPS port")
     try:
         ipaddress.ip_address(parsed.hostname)
     except ValueError:
@@ -54,16 +66,7 @@ def stable_https(value, *, origin=False):
 
 
 def secret(path, min_length=1):
-    path = Path(path)
-    info = path.stat()
-    if (
-        path.is_symlink()
-        or info.st_uid != os.getuid()
-        or stat.S_IMODE(info.st_mode) & 0o077
-        or info.st_size > 1024 * 1024
-    ):
-        raise ValueError("Secret reference must be a private owner-only regular file")
-    value = path.read_text().strip()
+    value = private_text(path).strip()
     if len(value) < min_length or any(c in value for c in "\r\n\x00"):
         raise ValueError("Secret reference has invalid content")
     return value
@@ -87,7 +90,7 @@ def validate(config):
     if (
         not isinstance(config, dict)
         or not expected <= set(config)
-        or set(config) - expected - {"service_secret_files"}
+        or set(config) - expected - {"service_secret_files", "trivy_project_ids"}
     ):
         raise ValueError("Unexpected or missing deployment manifest fields")
     if config["secure_cookies"] is not True or config["runner_allow_legacy_bootstrap"] is not False:
@@ -130,8 +133,19 @@ def validate(config):
     if not isinstance(temporal, str) or "\n" in temporal or ":" not in temporal:
         raise ValueError("Temporal service address required")
     profiles = config["scanner_profiles"]
-    if not isinstance(profiles, dict) or set(profiles) != {"semgrep", "gitleaks", "syft", "grype"}:
-        raise ValueError("All four static scanner profile references are required")
+    mandatory = {"semgrep", "gitleaks", "syft", "grype"}
+    if not isinstance(profiles, dict) or not mandatory <= profiles.keys() <= mandatory | {"trivy"}:
+        raise ValueError("Four required scanner profiles and optional Trivy are supported")
+    trivy_projects = config.get("trivy_project_ids", [])
+    if not isinstance(trivy_projects, list) or any(
+        not isinstance(project, str) or str(uuid.UUID(project)) != project
+        for project in trivy_projects
+    ):
+        raise ValueError("Trivy project scopes must be canonical UUIDs")
+    if len(set(trivy_projects)) != len(trivy_projects) or bool(trivy_projects) != (
+        "trivy" in profiles
+    ):
+        raise ValueError("Trivy requires a pinned profile and distinct explicit project scopes")
     for scanner, path in profiles.items():
         profile_path = Path(path)
         if not profile_path.is_file() or profile_path.is_symlink():
@@ -146,30 +160,40 @@ def validate(config):
             r"[a-f0-9]{64}", profile.get("rules_sha256", "")
         ):
             raise ValueError("Scanner version and pinned rules digest required")
-        if scanner == "grype":
+        if scanner == "trivy" and (
+            profile.get("database_schema") != "2"
+            or not re.fullmatch(
+                r"ghcr\.io/aquasecurity/trivy-db@sha256:[a-f0-9]{64}",
+                profile.get("database_source", ""),
+            )
+        ):
+            raise ValueError("Trivy requires the pinned schema-2 database source")
+        if scanner in {"grype", "trivy"}:
             built = datetime.fromisoformat(profile["database_built_at"].replace("Z", "+00:00"))
             if built.tzinfo is None or not datetime.now(timezone.utc) - timedelta(
                 hours=72
             ) <= built <= datetime.now(timezone.utc):
-                raise ValueError("Grype database provenance is stale or invalid")
+                raise ValueError(f"{scanner} database provenance is stale or invalid")
             if not re.fullmatch(r"[a-f0-9]{64}", profile.get("database_sha256", "")):
-                raise ValueError("Pinned Grype database digest required")
+                raise ValueError(f"Pinned {scanner} database digest required")
     if not isinstance(config["temporal_namespace"], str) or not config["temporal_namespace"]:
         raise ValueError("Explicit Temporal namespace required")
     service_env = {}
     optional_services = config.get("service_secret_files", {})
-    if not isinstance(optional_services, dict) or set(optional_services) - {
-        "dast_config",
-        "issue_tracker_config",
-    }:
+    service_keys = {
+        "dast_config": "APPSEC_DAST_CONFIG",
+        "issue_tracker_config": "APPSEC_TRACKER_CONFIG",
+        "jira_config": "APPSEC_JIRA_CONFIG",
+        "sonar_config": "APPSEC_SONAR_CONFIG",
+    }
+    if not isinstance(optional_services, dict) or set(optional_services) - service_keys.keys():
         raise ValueError("Invalid optional service secret references")
     for name, path in optional_services.items():
         private_json(path)
-        service_env[
-            {"dast_config": "APPSEC_DAST_CONFIG", "issue_tracker_config": "APPSEC_TRACKER_CONFIG"}[
-                name
-            ]
-        ] = str(Path(path))
+        service_env[service_keys[name]] = str(Path(path))
+    if trivy_projects:
+        service_env["APPSEC_TRIVY_PROJECT_IDS"] = ",".join(trivy_projects)
+        service_env["APPSEC_TRIVY_PROFILE"] = str(profiles["trivy"])
     return {
         **service_env,
         "APPSEC_ALLOWED_HOSTS": urlsplit(origin).hostname,

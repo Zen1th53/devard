@@ -138,6 +138,7 @@ def broker(identity, monkeypatch, settings):
         "merge_access_levels": [{"access_level": 40}],
     }
     data["/jobs/12"]["status"] = "success"
+    data["/pipelines/101"]["status"] = "success"
     data["/merge_requests/1"]["head_pipeline"] = {
         "id": 101,
         "sha": server.first,
@@ -173,6 +174,39 @@ def permit(payload, config, sign=True):
         content_type="application/json",
         HTTP_X_APPSEC_HOOK_SIGNATURE=signature,
     )
+
+
+@pytest.mark.parametrize(
+    "mode, expected",
+    [
+        ("fork", "mr_fork_unsupported"),
+        ("merge", "mr_synthetic_unsupported"),
+        ("train", "mr_synthetic_unsupported"),
+        ("unknown-ref", "mr_pipeline_unverified"),
+    ],
+)
+def test_read_only_diagnostics_for_unsupported_merge_contexts(broker, monkeypatch, mode, expected):
+    row, run, _, viewer, _, data, _ = broker
+    if mode == "fork":
+        data["/merge_requests/1"]["source_project_id"] = row.connection.remote_project_id + 1
+    else:
+        data["/pipelines/101"]["ref"] = "refs/merge-requests/1/" + mode
+    reads = []
+    get = mb.gitlab.get
+
+    def read_metadata(binding, path):
+        assert binding["project_id"] == row.connection.remote_project_id
+        reads.append(path)
+        return get(binding, path)
+
+    monkeypatch.setattr(mb.gitlab, "get", read_metadata)
+    result = human(viewer).get(f"/api/v1/projects/{run.project_id}/merge-requests/1/decision")
+    assert result.status_code == 200 and result.data["allowed"] is False
+    assert result.data["code"] == expected
+    assert "/merge_requests/1" in reads
+    assert ("/pipelines/101" in reads) == (mode != "fork")
+    assert not any("/jobs" in path for path in reads)
+    assert not mb.MergeAttempt.objects.exists()
 
 
 def test_preflight_and_permissions(broker):
@@ -230,6 +264,7 @@ def test_preflight_and_permissions(broker):
         ("policy", "policy_changed"),
         ("integrity", "gate_integrity_invalid"),
         ("job", "job_not_success"),
+        ("job_retried", "gate_missing"),
         ("pipeline", "pipeline_not_success"),
         ("target", "mr_not_eligible"),
         ("disabled", "broker_disabled_or_changed"),
@@ -263,6 +298,10 @@ def test_admission_rejections_never_call_put(broker, monkeypatch, case, code):
         GateEvaluation.objects.filter(id=check.gate_id).update(input_sha256="0" * 64)
     elif case == "job":
         data["/jobs/12"]["allow_failure"] = True
+    elif case == "job_retried":
+        data["/pipelines/101/jobs?include_retried=false&per_page=100&page=1"] = [
+            dict(data["/jobs/12"], id=13)
+        ]
     elif case == "pipeline":
         data["/merge_requests/1"]["head_pipeline"]["status"] = "skipped"
     elif case == "target":

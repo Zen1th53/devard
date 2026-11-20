@@ -30,3 +30,25 @@ test('real DAST scopes, auth health, target gate and unified finding drawer',asy
  await expect(drawer.getByRole('heading',{name:/nuclei|zap/}).first()).toBeVisible();
  await page.screenshot({path:path.join(root,'.local/evidence/dast-finding-mobile.png')});
 });
+
+test('OpenAPI YAML displays eligible GET operations and exclusions before approval',async({page})=>{
+ test.skip(process.env.APPSEC_DAST_E2E!=='1','Requires configured local DAST binding');
+ const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
+ const evidence=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/dast-control-plane.json'),'utf8'));
+ await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
+ await page.goto('/projects/'+evidence.project_id+'/scanning');
+ await page.getByRole('tab',{name:/Dynamic Analysis/}).click();
+ await page.getByText('Добавить цель и профиль авторизации',{exact:true}).click();
+ const name='OpenAPI review '+Date.now();
+ await page.getByLabel('Название окружения').fill(name);
+ await page.getByLabel(/OpenAPI 3 JSON \/ YAML/).setInputFiles({
+   name:'service.yaml', mimeType:'application/yaml',
+   buffer:Buffer.from('openapi: 3.1.0\npaths:\n  /status:\n    get: {}\n    post: {}\n  /users/{id}:\n    get: {}\n'),
+ });
+ await page.getByRole('button',{name:'Создать цель для утверждения'}).click();
+ const row=page.getByRole('row').filter({hasText:name});
+ await expect(row).toContainText('Ожидает независимого утверждения');
+ await expect(row).toContainText('В профиле GET · 1');
+ await expect(row).toContainText('метод вне профиля (1)');
+ await expect(row).toContainText('шаблон или неоднозначный путь (1)');
+});

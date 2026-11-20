@@ -1,0 +1,18 @@
+[Unit]
+Description=Create a consistent AppSec database and artifact backup
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/var/backups/appsec
+
+[Service]
+Type=oneshot
+User=appsec
+Group=appsec
+WorkingDirectory=/opt/appsec
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/backups/appsec
+ExecStart=/opt/appsec/.venv/bin/python -m infra.ops.backup create --env-file /etc/appsec/runtime.json --tools /usr/bin --backup-root /var/backups/appsec

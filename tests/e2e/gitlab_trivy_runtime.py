@@ -122,7 +122,11 @@ def main():
     tag_jobs = validate(proof)
     human = APIClient()
     human.force_authenticate(owner)
-    decision = human.get(f"/api/v1/projects/{project.id}/release-decision", {"tag": tag})
+    decision_path = f"/api/v1/projects/{project.id}/release-decision"
+    candidate = {"tag": tag, "expected_sha": proof["sha"], "expected_pipeline_id": pipeline["id"]}
+    decision = human.get(decision_path, candidate)
+    stale = human.get(decision_path, {**candidate, "expected_pipeline_id": pipeline["id"] + 1})
+    assert stale.data["allowed"] is False and stale.data["code"] == "expected_pipeline_changed"
     assert (
         decision.status_code == 200
         and decision.data["allowed"]

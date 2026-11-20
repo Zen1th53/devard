@@ -1,4 +1,4 @@
-"""Durable, source-free SSE replay. Authorization is rechecked at most every 5 seconds."""
+"""Durable, source-free SSE replay. Authorization is rechecked each polling interval."""
 
 import asyncio
 import json
@@ -68,7 +68,7 @@ async def stream(user_id, run_id, project_id, cursor, session_key=None):
             cursor = (event.created_at, event.id)
         if len(events) < 100:
             yield ": keepalive\n\n"
-            await asyncio.sleep(5)
+            await asyncio.sleep(1)
 
 
 class EventStreamRenderer(BaseRenderer):
