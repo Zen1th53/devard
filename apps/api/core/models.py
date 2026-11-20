@@ -488,3 +488,30 @@ from .release_models import ReleasePublication  # noqa: E402,F401
 from .runner_models import RunnerAttemptBinding, RunnerIdentity  # noqa: E402,F401
 from .tracker_models import FindingIssue, IssueAttempt, IssueTracker, JiraIssueLink, SonarSubmission  # noqa: E402,F401
 from .waiver_models import RiskWaiver  # noqa: E402,F401
+
+
+class PersonalCodeQLJob(Entity):
+    snapshot = models.ForeignKey(SourceSnapshot, on_delete=models.PROTECT)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    status = models.CharField(max_length=16, default="queued")
+    started_at = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+    diagnostic = models.CharField(max_length=120, blank=True)
+    findings = models.PositiveIntegerField(null=True)
+    report = models.JSONField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["snapshot", "owner"],
+                condition=models.Q(status__in=["queued","running"]),name="one_active_personal_codeql")
+        ]
+
+
+class CodeQLLocation(Entity):
+    job = models.ForeignKey(PersonalCodeQLJob, on_delete=models.PROTECT)
+    finding = models.ForeignKey(Finding, on_delete=models.PROTECT, related_name="codeql_locations")
+    start_line = models.PositiveIntegerField(null=True)
+    cwes = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["job","finding"],name="codeql_finding_per_job")]

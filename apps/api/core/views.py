@@ -238,7 +238,7 @@ class FindingList(APIView):
             "severity": {"critical", "high", "medium", "low", "info", "unknown"},
             "status": set(Finding.Status.values),
             "disposition": {"active", "false_positive"},
-            "scanner": {"semgrep", "gitleaks", "grype", "syft", "trivy", "osv", "checkov", "nuclei", "zap"},
+            "scanner": {"semgrep", "gitleaks", "grype", "syft", "trivy", "osv", "checkov", "codeql", "nuclei", "zap"},
             "source": {"sast", "sca", "iac", "secrets", "dast"},
         }
         for name, allowed in choices.items():
@@ -253,6 +253,10 @@ class FindingList(APIView):
                 )
                 if value == "dast":
                     query = query.filter(dynamic_occurrences__isnull=False).distinct()
+                elif value == "codeql":
+                    query = query.filter(codeql_locations__isnull=False).distinct()
+                elif value == "sast":
+                    query = query.filter(Q(occurrence__observation__attempt__job__scanner="semgrep") | Q(codeql_locations__isnull=False)).distinct()
                 elif value == "sca":
                     query = query.filter(
                         occurrence__observation__attempt__job__scanner__in=["grype", "trivy", "osv"]
@@ -278,6 +282,7 @@ class FindingList(APIView):
                 Q(title__icontains=search)
                 | Q(path__icontains=search)
                 | Q(rule_id__icontains=search)
+                | Q(codeql_locations__cwes__icontains=search)
                 | Q(occurrence__observation__location__cwes__icontains=search)
             ).distinct()
         run_id = request.query_params.get("run_id")
@@ -347,6 +352,10 @@ class FindingDetail(APIView):
                 "triage_revision": finding.triage_revision,
                 "can_triage": has_permission(request.user, finding.project, "finding:triage"),
                 "occurrences": details,
+                "codeql": [
+                    {"snapshot_id":o.job.snapshot_id, "start_line":o.start_line, "cwes":o.cwes}
+                    for o in finding.codeql_locations.select_related("job").order_by("-created_at")[:100]
+                ],
                 "dynamic": [
                     {
                         "id": o.id,

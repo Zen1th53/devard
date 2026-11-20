@@ -57,6 +57,10 @@ commands = [
 ]
 
 
+if env.get("APPSEC_CODEQL_PERSONAL_OWNER") and env.get("APPSEC_CODEQL_PERSONAL_PROJECTS"):
+    commands.append([sys.executable,"apps/api/manage.py","personal_codeql_worker"])
+
+
 def write_state():
     state = {
         "supervisor_pid": os.getpid(),

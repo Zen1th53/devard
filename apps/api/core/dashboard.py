@@ -40,6 +40,11 @@ def finding_metadata(rows):
         )
         meta["scanners"].add(o["provenance"].get("scanner", "unknown"))
         meta["cwes"].update(o["location"].get("cwes", []))
+    from .models import CodeQLLocation
+    for o in CodeQLLocation.objects.filter(finding_id__in=ids):
+        meta = details.setdefault(o.finding_id, {"scanners":set(), "cwes":set(), "start_line":o.start_line})
+        meta["scanners"].add("codeql")
+        meta["cwes"].update(o.cwes)
     from .dast_models import DastOccurrence
 
     for o in DastOccurrence.objects.filter(finding_id__in=ids).select_related("run"):
@@ -75,10 +80,12 @@ class Activity(APIView):
             run__project__in=accessible_projects(request.user)
         ).exclude(run__status__in=["completed", "partial", "failed", "cancelled", "timed_out"])
         from .dast_models import DastRun
+        from .models import PersonalCodeQLJob
         from .tracker_models import SonarSubmission
 
         sonar = SonarSubmission.objects.filter(run__project__in=accessible_projects(request.user))
 
+        personal = PersonalCodeQLJob.objects.filter(owner=request.user, snapshot__project__in=accessible_projects(request.user))
         dynamic = DastRun.objects.filter(target__project__in=accessible_projects(request.user))
         return Response(
             {
@@ -86,9 +93,11 @@ class Activity(APIView):
                     status__in=["starting", "running", "collecting"]
                 ).count()
                 + dynamic.filter(status="running").count()
+                + personal.filter(status="running").count()
                 + sonar.filter(status="running",deadline__gt=timezone.now()).count(),
                 "queued_jobs": jobs.filter(status__in=["queued", "blocked"]).count()
                 + dynamic.filter(status="queued").count()
+                + personal.filter(status="queued").count()
                 + sonar.filter(status="queued",created_at__gt=timezone.now()-timedelta(hours=1)).count(),
                 "observed_at": timezone.now(),
             }
@@ -135,10 +144,13 @@ class Overview(APIView):
             ("Vulnerable dependencies", ["grype", "trivy", "osv"]),
             ("IaC", ["checkov"]),
         ]:
+            criterion = Q(occurrence__observation__attempt__job__scanner__in=scanners)
+            if name == "SAST":
+                criterion |= Q(codeql_locations__isnull=False)
             categories.append(
                 {
                     "name": name,
-                    "count": active.filter(occurrence__observation__attempt__job__scanner__in=scanners)
+                    "count": active.filter(criterion)
                     .distinct()
                     .count(),
                 }

@@ -40,6 +40,8 @@ def quarantine(connection, expected_database):
             "dast_runs_cancelled": "UPDATE core_dastrun SET status='cancelled',coverage='partial',finished_at=now(),cancelled_at=now(),diagnostic_code='restore_activation_quarantine' WHERE status IN ('queued','running')",
             "dispatch_retired": "UPDATE core_outboxevent SET delivered_at=now() WHERE delivered_at IS NULL",
         }
+        if connection.execute("SELECT to_regclass('core_personalcodeqljob')").fetchone()[0]:
+            operations["personal_codeql_cancelled"] = "UPDATE core_personalcodeqljob SET status='cancelled',finished_at=now() WHERE status IN ('queued','running')"
         if connection.execute("SELECT to_regclass('core_sonarsubmission')").fetchone()[0]:
             operations["sonar_submissions_cancelled"] = "UPDATE core_sonarsubmission SET status='cancelled',finished_at=now() WHERE status IN ('queued','running')"
         for label, statement in operations.items():
@@ -85,6 +87,8 @@ def verify_quarantined(connection):
     }
     if connection.execute("SELECT to_regclass('core_sonarsubmission')").fetchone()[0]:
         checks["active_sonar_submissions"] = "SELECT count(*) FROM core_sonarsubmission WHERE status IN ('queued','running')"
+    if connection.execute("SELECT to_regclass('core_personalcodeqljob')").fetchone()[0]:
+        checks["active_personal_codeql"] = "SELECT count(*) FROM core_personalcodeqljob WHERE status IN ('queued','running')"
     for name, statement in checks.items():
         if connection.execute(statement).fetchone()[0]:
             raise ValueError("Restored authority was not quarantined: " + name)

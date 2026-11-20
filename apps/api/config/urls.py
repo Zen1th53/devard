@@ -15,6 +15,7 @@ from core import (
     jira,
     merge_broker,
     oidc,
+    personal_codeql,
     portfolio,
     project_views,
     release_publisher,
@@ -32,6 +33,8 @@ from core import (
 from django.urls import path
 
 urlpatterns = [
+    path("api/v1/projects/<uuid:id>/codeql", personal_codeql.Jobs.as_view()),
+    path("api/v1/projects/<uuid:id>/codeql/<uuid:job_id>/sarif", personal_codeql.Report.as_view()),
     path(
         "api/v1/projects/<uuid:id>/dast/targets/<uuid:target_id>/gate",
         dast_gates.TargetGate.as_view(),

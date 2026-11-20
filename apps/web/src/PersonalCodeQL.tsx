@@ -1,0 +1,30 @@
+import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
+import {api} from './api';
+import type {PersonalCodeQLHistory} from '../../../packages/contracts/client';
+
+const labels:Record<string,string>={queued:'В очереди',running:'Выполняется',failed:'Ошибка',completed:'Завершён',cancelled:'Отменён'};
+
+export function PersonalCodeQL({projectId,snapshotId}:{projectId:string;snapshotId?:string|null}){
+  const cache=useQueryClient();
+  const path='/projects/'+projectId+'/codeql';
+  const key=['personal-codeql',projectId,snapshotId??'all'];
+  const history=useQuery({queryKey:key,queryFn:()=>api<PersonalCodeQLHistory>(path+(snapshotId?'?snapshot_id='+snapshotId:'')),
+    refetchInterval:q=>q.state.data?.jobs.some(j=>['queued','running'].includes(j.status))?2000:false});
+  const start=useMutation({mutationFn:()=>api(path,{snapshot_id:snapshotId}),onSuccess:()=>cache.invalidateQueries({queryKey:['personal-codeql',projectId]})});
+  if(history.error)return <p role="alert">{history.error.message}</p>;
+  if(!history.data?.enabled)return null;
+  const jobs=history.data.jobs.filter(j=>!snapshotId||j.snapshot_id===snapshotId);
+  const busy=jobs.some(j=>j.snapshot_id===snapshotId&&['queued','running'].includes(j.status));
+  return <section className="card"><h2>CodeQL · Python</h2>
+    <p>Личная демонстрация · стандартные правила Python code scanning.</p>
+    {snapshotId?<button disabled={busy||start.isPending} onClick={()=>start.mutate()}>Запустить CodeQL</button>
+      :<p className="muted">Загрузите ZIP выше или откройте карточку запуска GitLab, чтобы выбрать снимок исходников.</p>}
+    {start.error&&<p role="alert">{start.error.message}</p>}
+    {jobs.some(j=>!!j.findings)&&<p><a href={'/projects/'+projectId+'/findings?scanner=codeql'}>Открыть находки CodeQL проекта</a></p>}
+    {jobs.length>0&&<div className="table"><table><thead><tr><th>Снимок</th><th>Запрос</th><th>Состояние</th><th>Результат</th></tr></thead><tbody>{jobs.map(job=><tr key={job.id}>
+      <td><code title={job.snapshot_id}>{job.snapshot_id.slice(0,8)}</code>{job.commit_sha&&<small title={job.commit_sha}>Git · {job.commit_sha.slice(0,8)}</small>}</td><td>{new Date(job.created_at).toLocaleString('ru-RU')}</td>
+      <td>{labels[job.status]??job.status}{job.diagnostic&&<small>{job.diagnostic}</small>}</td>
+      <td>{job.status==='completed'?<>{job.findings} находок · <a href={'/api/v1'+path+'/'+job.id+'/sarif'} download>Скачать SARIF</a></>:'—'}</td>
+    </tr>)}</tbody></table></div>}
+  </section>;
+}

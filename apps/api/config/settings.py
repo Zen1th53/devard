@@ -107,3 +107,6 @@ CHECKOV_PROFILE = os.environ.get('APPSEC_CHECKOV_PROFILE', '')
 TRIVY_PROFILE = os.environ.get("APPSEC_TRIVY_PROFILE", "")
 
 TRIVY_PROJECT_IDS = {v for v in os.environ.get("APPSEC_TRIVY_PROJECT_IDS", "").split(",") if v}
+
+CODEQL_PERSONAL_OWNER = os.environ.get("APPSEC_CODEQL_PERSONAL_OWNER", "")
+CODEQL_PERSONAL_PROJECTS = set(os.environ.get("APPSEC_CODEQL_PERSONAL_PROJECTS", "").split(",")) - {""}
