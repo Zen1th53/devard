@@ -9,6 +9,8 @@ from django.db import transaction
 from django.http import Http404
 from rest_framework.exceptions import APIException, ValidationError
 
+from scanners.adapters.semgrep.languages import PROFILE_ID
+
 from .archive import InvalidArchive, Limits, inspect_zip
 from .authorization import accessible_projects, authorize  # noqa: F401
 from .models import (
@@ -124,27 +126,27 @@ def create_run(
         ci_required = []
         ci_not_applicable = []
         if ci:
-            from scanners.adapters.source_checks import selected_paths
-
             from . import codeql_ci
+            from .source_scope import source_paths
 
             if codeql_ci.all_private() and snapshot.origin.get("visibility") not in ("private", "internal", "public"):
                 raise ValidationError("GitLab repository visibility is unverified")
             if codeql_ci.enabled(project_id, snapshot.origin):
-                if any(row["path"].endswith(".py") for row in snapshot.manifest):
+                if codeql_ci.languages_for(snapshot.manifest):
                     ci_required.append("codeql")
                 else:
                     ci_not_applicable.append("codeql")
             if str(project_id) in settings.SOURCE_CHECK_PROJECT_IDS:
                 for scanner in ("checkov", "osv"):
-                    if not selected_paths(scanner, snapshot.manifest):
+                    if not source_paths(scanner, snapshot):
                         ci_not_applicable.append(scanner)
                         continue
                     source_profile = inventory_profile(scanner)
                     if source_profile is None:
                         raise ValidationError(f"Missing required CI scanner profile: {scanner}")
                     ci_required.append(scanner)
-                    source_profiles[scanner] = {**source_profile, "parser_version": scanner + "-ci-v1"}
+                    revision = "v2" if source_profile.get("id", "").endswith("-v2") else "v1"
+                    source_profiles[scanner] = {**source_profile, "parser_version": f"{scanner}-ci-{revision}"}
         if custom:
             wanted = set(
                 requested
@@ -188,9 +190,13 @@ def create_run(
                 raise ValidationError(
                     "Enabled Trivy requires verified Semgrep, Syft and Trivy profiles"
                 )
-        run_profile = dict(profile or {"id": "python-semgrep-local-v1", "runtime_ready": False})
+        run_profile = dict(profile or {"id": PROFILE_ID, "runtime_ready": False})
         if ci:
             run_profile.update(ci_required_scanners=ci_required, ci_not_applicable=ci_not_applicable)
+            if "codeql" in ci_not_applicable and (skipped := codeql_ci.uncovered_languages(snapshot.manifest)):
+                run_profile["ci_not_applicable_reasons"] = {
+                    "codeql": "Профиль CodeQL неприменим к исходникам " + ", ".join(skipped)
+                }
         if custom:
             if not profile:
                 run_profile = {"id": "preliminary-static-v1", "runtime_ready": True}

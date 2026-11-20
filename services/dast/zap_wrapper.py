@@ -323,6 +323,11 @@ def main():
                 time.sleep(0.5)
         else:
             raise ValueError("ZAP start timeout")
+        api("pscan/action/enableAllScanners")
+        for rule in api("pscan/view/scanners")["scanners"]:
+            api(
+                "pscan/action/setScannerAlertThreshold", {"id": rule["id"], "alertThreshold": "LOW"}
+            )
         api("context/action/newContext", {"contextName": "AppSec"})
         api(
             "context/action/includeInContext",
@@ -355,9 +360,11 @@ def main():
         boundary.identity(True)
         if boundary.failed or boundary.forwarded < len(config["paths"]):
             raise ValueError("Boundary or proxy failed")
-        alerts = api("core/view/alerts", {"baseurl": boundary.origin, "start": 0, "count": 1000})[
+        alerts = api("core/view/alerts", {"baseurl": boundary.origin, "start": 0, "count": 1001})[
             "alerts"
         ]
+        if len(alerts) > 1000:
+            raise ValueError("Passive alert limit exceeded")
         Path("/work/report.json").write_text(
             json.dumps({"alerts": alerts, "health": boundary.health})
         )

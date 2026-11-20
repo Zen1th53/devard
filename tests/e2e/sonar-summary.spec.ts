@@ -79,5 +79,5 @@ test('review local CodeQL SARIF in Scanning', async ({page}) => {
   await file.setInputFiles(input!);
   await expect(page.getByText('CodeQL '+sarif.tool.driver.semanticVersion+' · Находок в отчёте: '+sarif.results.length+' · Анализ завершён по данным отчёта',{exact:true})).toBeVisible();
   await file.setInputFiles({name:'broken.sarif',mimeType:'application/json',buffer:Buffer.from('{}')});
-  await expect(page.getByText('Выберите SARIF 2.1.0 с одним запуском CodeQL.')).toBeVisible();
+  await expect(page.getByText('Выберите SARIF 2.1.0 с результатами CodeQL.')).toBeVisible();
 });

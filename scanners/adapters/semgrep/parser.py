@@ -2,17 +2,25 @@
 
 import hashlib
 import json
+from pathlib import Path
+
+import yaml
 
 from .languages import supported
 
 MAX_REPORT = 20 * 1024 * 1024
 PARSER_VERSION = "semgrep-json-v2"
+_SEVERITY = {"ERROR": "high", "WARNING": "medium", "INFO": "low"}
+_POLICY = yaml.safe_load(Path(__file__).with_name("rules.yaml").read_bytes())
 RULES = {
-    "appsec.javascript.eval": ("Review dynamic JavaScript evaluation", "medium", "CWE-95"),
-    "appsec.javascript.sequelize-request-sql": ("Request data reaches raw SQL", "high", "CWE-89"),
-    "appsec.python.eval": ("Avoid eval on untrusted input", "high", "CWE-95"),
-    "appsec.python.shell": ("Review shell execution", "medium", "CWE-78"),
+    row["id"]: (
+        row["message"][:200],
+        row["metadata"].get("security-severity", _SEVERITY[row["severity"]]).lower(),
+        row["metadata"]["cwe"],
+    )
+    for row in _POLICY["rules"]
 }
+del _POLICY
 
 
 class ParseError(ValueError):
@@ -55,10 +63,12 @@ def parse(report, sources, scanner_version):
                 raise ParseError("unsupported_engine")
             rule = item["check_id"]
             # Semgrep prefixes config-relative rule IDs; accept only exact known suffix.
-            matches = [known for known in RULES if rule == known or rule.endswith("." + known)]
-            if len(matches) != 1:
+            if not isinstance(rule, str) or len(rule) > 500:
                 raise ParseError("unknown_rule")
-            rule = matches[0]
+            while rule not in RULES:
+                _, separator, rule = rule.partition(".")
+                if not separator:
+                    raise ParseError("unknown_rule")
             path = relative(item["path"])
             start, end = item["start"]["line"], item["end"]["line"]
             lines = sources[path].decode("utf-8").replace("\r\n", "\n").split("\n")

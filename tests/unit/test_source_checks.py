@@ -115,7 +115,7 @@ def test_checkov_terraform_snapshot_resource_and_scope(tmp_path):
         ],
     ) == ["infra/db.tf", "nested/Dockerfile"]
     with pytest.raises(ValueError):
-        selected_paths("checkov", [{"path": "infra/db.tf", "bytes": 5 * 1024 * 1024}])
+        selected_paths("checkov", [{"path": "infra/db.tf", "bytes": 65 * 1024 * 1024}])
 
 
 def test_ci_osv_marks_only_fully_pinned_manifests_complete():
@@ -134,16 +134,23 @@ def test_ci_checkov_requires_checked_files_and_no_suppressed_checks():
     doc = {
         "check_type": "dockerfile",
         "summary": {
-            "checkov_version": "3.2.531", "parsing_errors": 0, "failed": 0,
-            "passed": 1, "skipped": 0,
+            "checkov_version": "3.2.531",
+            "parsing_errors": 0,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0,
         },
         "results": {
-            "failed_checks": [], "skipped_checks": [],
+            "failed_checks": [],
+            "skipped_checks": [],
             "passed_checks": [{"file_abs_path": "/input/Dockerfile"}],
         },
     }
+
     def coverage():
-        return parse_report(collect(job, json.dumps(doc).encode(), 0), "checkov", sources, profile)[1]
+        return parse_report(collect(job, json.dumps(doc).encode(), 0), "checkov", sources, profile)[
+            1
+        ]
 
     assert coverage() == "complete"
     sources["ignored/Dockerfile"] = b"FROM app:2.0\n"
@@ -151,3 +158,39 @@ def test_ci_checkov_requires_checked_files_and_no_suppressed_checks():
     del sources["ignored/Dockerfile"]
     doc["summary"]["skipped"] = 1
     assert coverage() == "partial"
+
+
+def test_nested_osv_lockfiles_checked_against_own_ecosystem_and_scope():
+    from scanners.adapters.source_full import PROFILE_IDS
+
+    profile = {"id": PROFILE_IDS["osv"], "scanner_version": "2.3.3", "parser_version": "osv-ci-v2"}
+    path = "frontend/package-lock.json"
+    native = {
+        "results": [
+            {
+                "source": {"path": "/input/" + path, "type": "lockfile"},
+                "packages": [
+                    {
+                        "package": {"ecosystem": "npm", "name": "@org/lib", "version": "1.0.0"},
+                        "vulnerabilities": [{"id": "GHSA-aaaa-bbbb-cccc"}],
+                    }
+                ],
+            }
+        ]
+    }
+    job = {"scanner": "osv", "profile": profile}
+    raw = collect(job, json.dumps(native).encode(), 1)
+    sources = {path: b'{"packages":{"node_modules/@org/lib":{"version":"1.0.0"}}}'}
+    records, coverage = parse_report(raw, "osv", sources, profile)
+    assert coverage == "complete" and records[0]["metadata"]["ecosystem"] == "npm"
+    assert (
+        parse_report(raw, "osv", {**sources, "other/Cargo.lock": b"version = 3"}, profile)[1]
+        == "partial"
+    )
+    with pytest.raises(ValueError):
+        parse_report(raw, "osv", {path: b'{"packages":{}}'}, profile)
+    degraded = collect(job, json.dumps(native).encode(), 1, b"Skipped invalid advisory")
+    assert parse_report(degraded, "osv", sources, profile)[1] == "partial"
+    native["results"][0]["packages"][0]["package"]["ecosystem"] = "PyPI"
+    with pytest.raises(ValueError):
+        collect(job, json.dumps(native).encode(), 1)

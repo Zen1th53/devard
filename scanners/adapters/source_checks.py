@@ -30,17 +30,27 @@ def checkov_path(path):
     )
 
 
-def selected_paths(scanner, manifest):
+def selected_paths(scanner, manifest, *, expanded=True):
+    from .source_full import eligible, named_iac
+
     paths = {
         item["path"]: item["bytes"]
         for item in manifest
         if (
-            checkov_path(item["path"])
-            if scanner == "checkov"
-            else item["path"] == "requirements.txt"
+            (
+                eligible(scanner, item["path"])
+                and (scanner == "osv" or named_iac(item["path"]) or item.get("iac"))
+            )
+            if expanded
+            else (
+                checkov_path(item["path"])
+                if scanner == "checkov"
+                else item["path"] == "requirements.txt"
+            )
         )
     }
-    if len(paths) > 250 or sum(paths.values()) > MAX_INPUT:
+    file_limit, byte_limit = (2000, 64 * 1024 * 1024) if expanded else (250, MAX_INPUT)
+    if len(paths) > file_limit or sum(paths.values()) > byte_limit:
         raise ValueError("source_scope_too_large")
     return sorted(paths)
 
@@ -127,6 +137,10 @@ def report(scanner, profile, rows, checked_files=None):
 def parse_report(raw, scanner, sources, profile):
     try:
         data = json.loads(raw)
+        from .source_full import PROFILE_IDS, parse
+
+        if profile.get("id") == PROFILE_IDS[scanner]:
+            return parse(data, scanner, sources, profile)
         rows = data["rows"]
         ci = profile.get("parser_version") == scanner + "-ci-v1"
         expected_keys = {"scanner", "version", "database", "rows"}

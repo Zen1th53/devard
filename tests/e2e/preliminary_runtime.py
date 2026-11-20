@@ -54,7 +54,12 @@ def main():
         assert run.status == ("partial" if exclusions else "completed"), (str(run.id), run.status)
         assert list(run.jobs.values_list("scanner", flat=True)) == ["semgrep"]
         count = Observation.objects.filter(attempt__job__run=run).count()
-        assert count == (0 if exclusions or rules else 1), count
+        if exclusions or rules:
+            assert count == 0
+        else:
+            assert Observation.objects.filter(
+                attempt__job__run=run, location__rule_id="appsec.python.eval"
+            ).exists()
         gate = gates.evaluate(owner, run.id)
         assert gate.status != "pass", gate.status
         proofs.append(

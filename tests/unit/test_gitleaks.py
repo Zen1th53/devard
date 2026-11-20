@@ -78,3 +78,13 @@ def test_api_parser_rejects_plaintext_extra_fields_wrong_key_and_version():
             parse(
                 json.dumps(safe).encode(), [{"path": "config.env", "bytes": 200}], version, key_id
             )
+
+
+def test_nested_archive_exposes_only_tracked_container_and_no_member_line():
+    report = redact(
+        raw(File="/input/code.zip!nested.zip!" + SECRET), {"code.zip"}, KEY, KEY_ID, "8.30.1"
+    )
+    assert SECRET.encode() not in report
+    rows, coverage = parse(report, [{"path": "code.zip", "bytes": 128}], "8.30.1", KEY_ID)
+    assert coverage == "complete"
+    assert (rows[0]["path"], rows[0]["start_line"], rows[0]["end_line"]) == ("code.zip", None, None)

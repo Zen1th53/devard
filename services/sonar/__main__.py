@@ -24,15 +24,27 @@ from urllib.parse import urlsplit
 import requests
 
 from apps.api.core.archive import inspect_zip
+from services.sonar.languages import PROFILE, java_binary_root, supported
 
 IMAGE = re.compile(r"sonarsource/sonar-scanner-cli@sha256:[a-f0-9]{64}")
 REF = re.compile(r"[a-zA-Z0-9_-]{1,100}")
-# Input contains only validated Python files; all scanner properties are operator-controlled.
+# Input contains validated source files; all scanner properties are operator-controlled.
 SCRIPT = """
 set -eu
 for n in $(seq 1 60); do test ! -e /tmp/asoc-start || break; sleep 1; done
 test -e /tmp/asoc-start
-timeout 480 sonar-scanner -Dsonar.scanner.skipJreProvisioning=true -Dsonar.projectKey="$PROJECT_KEY" -Dsonar.sources=/input \
+printf '%s\n' '{"compilerOptions":{"allowJs":true,"noEmit":true},"include":["/input/**/*"]}' >/tmp/asoc-tsconfig.json
+# For source-only Java projects the pinned CLI includes javac. Compile without
+# annotation processors, build tools, dependency resolution or project classpath.
+if test -z "$JAVA_BINARIES" && test "$(find /input -name '*.java' -type f | head -2 | wc -l)" -gt 1; then
+  mkdir /tmp/asoc-bytecode
+  if find /input -name '*.java' -type f -print0 | xargs -0 javac -J-Xmx768m -proc:none -implicit:none -encoding UTF-8 -sourcepath /input -classpath /tmp/asoc-bytecode -d /tmp/asoc-bytecode >/tmp/javac.log 2>&1; then
+    JAVA_BINARIES=/tmp/asoc-bytecode
+  fi
+fi
+set --
+if test -n "$JAVA_BINARIES"; then set -- "-Dsonar.java.binaries=$JAVA_BINARIES"; fi
+timeout 480 sonar-scanner "$@" -Dsonar.typescript.tsconfigPaths=/tmp/asoc-tsconfig.json -Dsonar.scanner.skipJreProvisioning=true -Dsonar.projectKey="$PROJECT_KEY" -Dsonar.sources=/input \
   -Dsonar.projectBaseDir=/input -Dsonar.working.directory=/tmp/asoc-work \
   -Dsonar.scm.revision="$COMMIT_SHA" -Dsonar.scm.disabled=true >/tmp/scanner.log 2>&1 || { touch /tmp/asoc-failed; sleep 15; exit 1; }
 cp /tmp/asoc-work/report-task.txt /tmp/asoc-done
@@ -139,7 +151,9 @@ def peer(config, container_id=None):
 
 def extract(source, destination):
     manifest = inspect_zip(source)
-    selected = [r for r in manifest if r["path"].endswith(".py")]
+    selected = [r for r in manifest if supported(r["path"])]
+    if any(r["path"].endswith(".java") for r in selected):
+        selected.extend(r for r in manifest if java_binary_root(r["path"]))
     if not selected or sum(x["bytes"] for x in selected) > 128 * 1024**2:
         raise ValueError("Unsupported input")
     with zipfile.ZipFile(source) as archive:
@@ -156,7 +170,7 @@ def scanner(config, job, directory, state):
     for k in ("image", "project_id", "server_ref", "report_origin"):
         if config[k] != job[k]:
             raise ValueError("Worker binding mismatch")
-    if job.get("profile") != "python-static-v1" or not re.fullmatch(
+    if job.get("profile") not in (PROFILE, "python-static-v1") or not re.fullmatch(
         r"[a-f0-9]{40}", job["commit_sha"]
     ):
         raise ValueError("Unexpected job scope")
@@ -168,9 +182,18 @@ def scanner(config, job, directory, state):
     if not token:
         raise ValueError("No analysis token bound to Sonar project")
     origin = peer(config)
+    binary_roots = {
+        root
+        for file in directory.rglob("*.class")
+        if (root := java_binary_root(file.relative_to(directory)))
+    }
+    # Sonar accepts this property as comma-separated paths (not a shell expression).
+    if any("," in root or not re.fullmatch(r"[\w/ .-]+", root) for root in binary_roots):
+        raise ValueError("Unsupported Java class directory")
     env = {
         "SONAR_HOST_URL": origin,
         "PROJECT_KEY": job["project_key"],
+        "JAVA_BINARIES": ",".join("/input/" + root for root in sorted(binary_roots)),
         "COMMIT_SHA": job["commit_sha"],
         "SONAR_TOKEN": token,
         "SONAR_USER_HOME": "/tmp/sonar",
@@ -196,7 +219,7 @@ def scanner(config, job, directory, state):
             "--cpus",
             "1",
             "--memory",
-            "2g",
+            "4g",
             "--pids-limit",
             "512",
             "--log-driver",
@@ -224,8 +247,13 @@ def scanner(config, job, directory, state):
         peer(config, identity)
         with tempfile.TemporaryFile() as staged:
             with tarfile.open(fileobj=staged, mode="w") as archive:
-                for file in directory.rglob("*.py"):
-                    if file.is_file():
+                for file in directory.rglob("*"):
+                    if file.is_file() and (
+                        supported(str(file.relative_to(directory)))
+                        or java_binary_root(file.relative_to(directory))
+                    ):
+                        if job["profile"] == "python-static-v1" and file.suffix != ".py":
+                            continue
                         archive.add(file, arcname=file.relative_to(directory), recursive=False)
             staged.seek(0)
             subprocess.run(

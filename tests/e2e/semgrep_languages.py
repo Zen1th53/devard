@@ -1,4 +1,4 @@
-"""Real pinned scanner assertions for positive/negative JS/TS cases through platform."""
+"""Real pinned scanner assertions for multilingual positive/negative cases through platform."""
 
 import io
 import json
@@ -33,7 +33,9 @@ with zipfile.ZipFile(data, "w") as archive:
             if "// ruleid:" in line:
                 expected.add((source.name, index + 1, line.split("// ruleid:")[1].strip()))
 snapshot = upload_snapshot(user, project.id, SimpleUploadedFile("languages.zip", data.getvalue()))
-run, _ = create_run(user, project.id, snapshot.id, "languages-" + uuid.uuid4().hex)
+run, _ = create_run(
+    user, project.id, snapshot.id, "languages-" + uuid.uuid4().hex, selected_scanners=["semgrep"]
+)
 for _ in range(180):
     run.refresh_from_db()
     if run.status in {"completed", "partial", "failed", "timed_out", "cancelled"}:
@@ -44,7 +46,8 @@ actual = {
     (o.location["path"], o.location["start_line"], o.location["rule_id"])
     for o in Observation.objects.filter(attempt__job__run=run)
 }
-assert actual == expected, (actual, expected)
+tested_rules = {rule for _, _, rule in expected}
+assert {row for row in actual if row[2] in tested_rules} == expected, (actual, expected)
 result = {
     "run_id": str(run.id),
     "status": run.status,

@@ -87,10 +87,19 @@ with logs in `.local/temporal/recovery-server.log`. It writes local evidence but
 never substitutes fixture scanner output. Do not run concurrently with other
 runtime recovery tests.
 
-## JS/TS and Juice Shop
+## SonarScanner source coverage
 
-The current local Semgrep profile supports Python, JavaScript and TypeScript with
-four narrow local rules. Run details show the frozen profile/languages/rule count.
+The project-bound Sonar worker submits Python, JS/TS, Java, Kotlin, Go, PHP, web,
+XML, YAML/JSON and infrastructure sources to the configured SonarQube quality profiles.
+Standalone Java analysis can consume Maven or Gradle class directories included
+in the snapshot. For multiple source files without compiled classes, the pinned JDK
+tries a source-only compilation with annotation processing disabled. Projects
+whose external Java dependencies are required for compilation must include their
+compiled classes for this job. C# and VB require a separate .NET scanner integration.
+
+## Multilingual Semgrep and Juice Shop
+
+The offline Semgrep OSS profile enables all 293 pinned rules across 21 languages and formats, including Java, C#, Go, C/C++, Ruby, PHP, Kotlin, Rust, Scala, Terraform and Dockerfiles. The full profile scans test trees and files larger than 1 MB and reports inline nosem findings; manual exclusions apply to preliminary jobs. Run details show the frozen profile/languages/rule count.
 Do not enable a changed rules pack by editing only its hash: verify the pinned
 engine in Linux, roll out the matching profile to API and runner, and run real
 positive/negative scanner checks:
@@ -160,6 +169,11 @@ Do not use real credentials as test fixtures. Gitleaks reports/downloads are mas
 uploaded source ZIP and SAST source-sensitive content are preserved, not sanitized.
 The mode is working-tree dir scan without nested archive/decoding/history coverage.
 
+The deep Gitleaks profile inspects nested archives to depth 16 and decodes up to
+eight layers per value. An archive finding identifies the tracked outer archive.
+Line numbers refer only to tracked text files. The worker returns a keyed digest
+of the secret and removes the plaintext before uploading the report.
+
 ## Syft and Grype
 
 Apply migration 0009 before restarting API/orchestrator. Dependencies are admitted
@@ -189,6 +203,13 @@ not copy the multi-GB DB into Git/source export. Then on host:
 .venv/bin/python tests/e2e/sbom_runtime.py
 APPSEC_SBOM_E2E=1 pnpm --filter @appsec/web exec playwright test sbom.spec.ts
 ```
+
+Syft combines the directory and image cataloger selections when reading source
+snapshots. It includes JavaScript development dependencies, resolves locally
+available Maven metadata and inspects nested archives to depth 16 with bounded
+memory and disk. Grype also considers CPE matches across ecosystems. Inspect the
+package name, version and advisory when triaging a CPE-based match. Trivy scans
+OS and library packages in the same accepted SBOM with comprehensive detection.
 
 Grype runs with network none, readonly DB, update disabled and max age 72h.
 Refresh by preparing a NEW snapshot, verifying profiles and rolling out the
@@ -326,14 +347,14 @@ for the explicit loopback protocol fixture, never a production HTTP workaround.
 
 На локальном ARM64-стенде для проекта GitLab доступны два дополнительных движка.
 
-- **OSV-Scanner 2.3.3** сопоставляет точные версии PyPI в корневом `requirements.txt` с локальной базой OSV. Поиск относится к записанным зависимостям. Поддержка транзитивного графа зависит от полноты самого файла.
-- **Checkov 3.2.531** проверяет `Dockerfile` и Terraform `*.tf`, включая вложенные каталоги. Профиль содержит `CKV_DOCKER_2/3/7` и `CKV_AWS_16/17` для AWS RDS. Сканер получает выбранные файлы в read-only контейнере без сети. Findings показывает путь, строки, ID проверки и ресурс.
+- **OSV-Scanner 2.3.3** проверяет поддержанные lock-файлы во вложенных каталогах по девяти локальным базам OSV (PyPI, npm, Go, Maven, crates.io, RubyGems, NuGet, Packagist, Hex). Для requirements учитываются точные pins. Для Go modules и Maven POM офлайн-проверка зависимостей даёт частичное покрытие. Проверка каждого файла подтверждается инвентарём пакетов из отчёта движка.
+- **Checkov 3.2.531** использует каталог из 1 313 встроенных политик для статических конфигураций Terraform, Kubernetes, Docker, CloudFormation, ARM, Bicep, Ansible, OpenAPI, Serverless и систем CI. Для YAML/JSON с произвольным именем импорт снимка проверяет сигнатуры IaC в первых 64 КиБ. Для ранее импортированного снимка классификация выполняется при выборе файлов. В отчёт попадают ID и название проверки, путь, координаты и хеш ресурса.
 
 При включённых профилях GitLab CI ставит применимые проверки в очередь общего запуска по SHA коммита. Гейт сохраняет их имена в `ci_required_scanners`. Если в снимке нет файлов для конкретного профиля, его имя попадает в `ci_not_applicable`. Для полного покрытия OSV все записи зависимостей должны содержать точную версию. Для полного покрытия Checkov отчёт должен подтвердить проверку всех выбранных файлов и отсутствие пропущенных проверок. Неполный результат блокирует прохождение гейта. Срок действия результата OSV также ограничен возрастом базы.
 
 Для отдельной проверки ZIP откройте **Scanning → Статический анализ → Предварительный анализ ZIP**. Для импортированного GitLab-коммита откройте **карточку запуска → Дополнительный анализ коммита**. Обе операции создают отдельный запуск с тем же snapshot. Поддержанные файлы дают покрытие `partial`, пустая область — `unsupported`.
 
-Чтобы включить профили или обновить базу PyPI на установленном локальном стенде, выполните из корня репозитория следующие команды. Скрипт использует проект из локальной конфигурации GitLab и регистрирует для него отдельную runner identity. Профиль фиксирует дату публикации базы и контрольную сумму. Допустимый возраст базы составляет 72 часа.
+Чтобы включить профили или обновить девять баз OSV на установленном локальном стенде, выполните из корня репозитория следующие команды. Скрипт использует проект из локальной конфигурации GitLab и регистрирует для него отдельную runner identity. Профиль фиксирует самую раннюю дату публикации и общую контрольную сумму всех девяти архивов. Допустимый возраст базы составляет 72 часа.
 
 ```sh
 python3 infra/dev/sync_vm_source.py
@@ -350,4 +371,4 @@ GitLab получает один итоговый статус через сущ
 
 Чтобы включить пассивную проверку окружения в этот же гейт, задайте `ci_baseline: true` у существующей привязки сети в операторском DAST-конфиге. В этой сети должна быть одна включённая утверждённая цель либо укажите её UUID в `ci_target_id`. В объекте `deployment` укажите URL репозитория GitLab в `repository`, полный `commit_sha` и фактически развёрнутый `image_id`. Проверяемый стенд должен быть развёрнут до оценки гейта.
 
-На HTTP-стенде Nuclei и ZAP выполняют утверждённые базовые проверки по очереди. HTTPS-профиль использует ZAP с проверкой сертификата. Отчёт привязан к этому запуску CI, версии цели и наблюдавшемуся контейнеру. Отсутствие или несовпадение данных развёртывания блокирует положительное решение. Отзыв разрешений исполнителя или изменение привязки после проверки инвалидирует её для слияния и публикации релиза.
+На HTTP-стенде Nuclei проверяет CSP, защиту от встраивания страницы, X-Content-Type-Options и Referrer-Policy. ZAP применяет все установленные пассивные правила с порогом LOW. В CI эти движки работают по очереди. HTTPS-профиль использует ZAP с проверкой сертификата. Отчёт привязан к этому запуску CI, версии цели и наблюдавшемуся контейнеру. Отсутствие или несовпадение данных развёртывания блокирует положительное решение. Отзыв разрешений исполнителя или изменение привязки после проверки инвалидирует её для слияния и публикации релиза.

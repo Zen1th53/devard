@@ -8,7 +8,7 @@ from services.dast import runtime
 
 
 def lease():
-    rules = Path("scanners/adapters/nuclei/baseline.yaml")
+    rules = Path("scanners/adapters/nuclei/headers.json")
     return {
         "run_id": "00000000-0000-4000-8000-000000000001",
         "scanner": "nuclei",
@@ -64,7 +64,7 @@ def bind(monkeypatch, data):
 def test_runtime_checks_actual_internal_network_peers_and_pinned_profile(monkeypatch):
     data = responses()
     bind(monkeypatch, data)
-    assert runtime.preflight(lease()).name == "baseline.yaml"
+    assert runtime.preflight(lease()).name == "headers.json"
     data["network"][0]["internal"] = False
     with pytest.raises(runtime.BoundaryError, match="network_not_internal"):
         runtime.preflight(lease())

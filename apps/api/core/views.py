@@ -124,7 +124,7 @@ class SnapshotUpload(APIView):
 
 class RunInput(serializers.Serializer):
     snapshot_id = serializers.UUIDField()
-    semgrep_rules = serializers.ListField(child=serializers.CharField(max_length=120), required=False, allow_empty=False, max_length=32)
+    semgrep_rules = serializers.ListField(child=serializers.CharField(max_length=120), required=False, allow_empty=False, max_length=1024)
     selected_scanners = serializers.ListField(child=serializers.CharField(), required=False, allow_empty=False, max_length=7)
     excluded_paths = serializers.ListField(child=serializers.CharField(max_length=200), required=False, max_length=20)
 

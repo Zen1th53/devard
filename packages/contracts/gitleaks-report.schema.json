@@ -26,11 +26,11 @@
             "type": "string"
           },
           "start_line": {
-            "type": "integer",
+            "type": ["integer", "null"],
             "minimum": 1
           },
           "end_line": {
-            "type": "integer",
+            "type": ["integer", "null"],
             "minimum": 1
           },
           "secret_hmac": {

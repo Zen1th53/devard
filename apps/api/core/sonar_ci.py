@@ -17,7 +17,7 @@ def schedule(run, context=None):
     config = execution.binding(run.project)
     if not config or "submission" not in config:
         return
-    if not any(row["path"].endswith(".py") for row in run.snapshot.manifest):
+    if not any(execution.supported(row["path"]) for row in run.snapshot.manifest):
         skipped = set(run.profile.get("ci_not_applicable", []))
         run.profile = {**run.profile, "ci_not_applicable": sorted(skipped | {"sonar"})}
         run.save(update_fields=["profile"])
@@ -64,8 +64,8 @@ def capture(run):
 
 def inspect_report(job):
     ci_ref = (job.ci_evidence or {}).get("ci_ref")
-    opts = execution.options(job.run, ci_ref)
-    if not opts or job.binding_hash != execution.fingerprint(opts):
+    opts = execution.bound_options(job)
+    if not opts:
         return {"state": "error", "reason": "sonar_binding_changed"}
     cfg = execution.effective_binding(job.run, ci_ref)
     task = read_json(cfg, "/api/ce/task", {"id": job.ce_task_id})["task"]
@@ -82,7 +82,7 @@ def inspect_report(job):
     result = summary(cfg, job.run.snapshot.origin, analysis_id=task["analysisId"])
     if result["state"] != "found":
         return {"state": "error", "reason": "sonar_revision_unverified"}
-    return {**result, "ce_task_id": job.ce_task_id, "submission_id": str(job.id)}
+    return {**result, "profile": opts["profile"], "ce_task_id": job.ce_task_id, "submission_id": str(job.id)}
 
 
 def poll(run):

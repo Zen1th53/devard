@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import pytest
 import requests
-from core import gates
+from core import gates, profile
 from core import merge_broker as mb
 from core.models import (
     AuditEvent,
@@ -40,7 +40,7 @@ def human(user):
 
 
 @pytest.fixture
-def broker(identity, monkeypatch, settings):
+def broker(identity, monkeypatch, settings, admission_scanner_profiles):
     source, trust, _, _, context, data = identity
     run, user, viewer, _, server, path = source
     config = json.loads(path.read_text())
@@ -101,6 +101,8 @@ def broker(identity, monkeypatch, settings):
         jobs=[
             {
                 "scanner": name,
+                "required": True,
+                "profile_sha256": gates.digest(profile.static_job_profile(name)),
                 "status": "succeeded",
                 "coverage": "complete",
                 "database_built_at": (timezone.now() - timedelta(minutes=1)).isoformat(),
@@ -216,6 +218,30 @@ def test_old_pass_cannot_authorize_after_adding_required_python_scanner(broker, 
     decision = human(user).get(f"/api/v1/projects/{run.project_id}/merge-requests/1/decision")
     assert not decision.data["allowed"]
     assert gates.metadata(check.gate)["invalidation_reason"] == "scanner_profile_changed"
+
+
+@pytest.mark.parametrize("scanner", ["semgrep", "gitleaks", "syft", "grype", "trivy"])
+def test_required_static_profile_change_expires_existing_pass(broker, scanner, monkeypatch):
+    _, _, _, _, check, _, _ = broker
+    gate = check.gate
+    if scanner == "trivy":
+        gate.inputs["jobs"].append(
+            {
+                "scanner": "trivy",
+                "required": True,
+                "profile_sha256": gates.digest(profile.static_job_profile("trivy")),
+            }
+        )
+    assert gates.metadata(gate)["status"] == "pass"
+    current = profile.static_job_profile
+    monkeypatch.setattr(
+        profile,
+        "static_job_profile",
+        lambda name: (
+            {**current(name), "rules_sha256": "b" * 64} if name == scanner else current(name)
+        ),
+    )
+    assert gates.metadata(gate)["invalidation_reason"] == "scanner_profile_changed"
 
 
 def test_preflight_and_permissions(broker):

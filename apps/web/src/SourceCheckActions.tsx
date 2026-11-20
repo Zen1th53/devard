@@ -4,7 +4,7 @@ import {Link} from 'react-router-dom';
 import {api,type Run} from './api';
 import type {ScanCapabilities} from '../../../packages/contracts/client';
 
-const names:Record<string,string>={osv:'OSV-Scanner · точные версии PyPI',checkov:'Checkov · Dockerfile и Terraform'};
+const names:Record<string,string>={osv:'OSV-Scanner · зависимости девяти экосистем',checkov:'Checkov · политики инфраструктуры и CI'};
 
 export function SourceCheckActions({run}:{run:Run}){
   const [key,setKey]=useState(crypto.randomUUID());

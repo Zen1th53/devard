@@ -4,7 +4,7 @@ import json
 from datetime import timedelta
 
 import pytest
-from core import gates
+from core import gates, profile
 from core.gitlab_release import Decision
 from core.models import CICheck, GateEvaluation, SecurityHold
 from django.utils import timezone
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture
-def tag_identity(identity):
+def tag_identity(identity, admission_scanner_profiles):
     source, trust, key, claims, context, data = identity
     config = json.loads(source[5].read_text())
     config["credentials"]["scoped"]["allowed_refs"].append("v*")
@@ -100,6 +100,8 @@ def seed_gate(identity):
         jobs=[
             {
                 "scanner": name,
+                "required": True,
+                "profile_sha256": gates.digest(profile.static_job_profile(name)),
                 "status": "succeeded",
                 "coverage": "complete",
                 "database_built_at": (timezone.now() - timedelta(minutes=1)).isoformat(),

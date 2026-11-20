@@ -122,7 +122,7 @@ def main():
             ROOT
             / "scanners/adapters"
             / scanner
-            / ("baseline.yaml" if scanner == "nuclei" else "baseline.json")
+            / ("headers.json" if scanner == "nuclei" else "baseline.json")
         )
         profiles[scanner] = {
             "image": IMAGES[scanner],

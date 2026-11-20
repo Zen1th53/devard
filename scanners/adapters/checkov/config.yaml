@@ -1,11 +1,22 @@
 framework:
+  - ansible
+  - argo_workflows
+  - arm
+  - azure_pipelines
+  - bicep
+  - bitbucket_pipelines
+  - circleci_pipelines
+  - cloudformation
   - dockerfile
+  - github_actions
+  - gitlab_ci
+  - kubernetes
+  - openapi
+  - serverless
   - terraform
-check:
-  - CKV_AWS_16
-  - CKV_AWS_17
-  - CKV_DOCKER_2
-  - CKV_DOCKER_3
-  - CKV_DOCKER_7
+  - terraform_json
+  - terraform_plan
+include-all-checkov-policies: true
 download-external-modules: false
 skip-download: true
+compact: true

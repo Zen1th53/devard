@@ -7,6 +7,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from services.codeql.languages import languages_for, uncovered_languages
+
 from .authorization import authorize
 from .models import PersonalCodeQLJob, SourceSnapshot
 
@@ -64,8 +66,11 @@ class Jobs(APIView):
         snapshot = get_object_or_404(
             SourceSnapshot.objects.select_for_update(), pk=pk, project=project
         )
-        if not any(row["path"].endswith(".py") for row in snapshot.manifest):
-            raise ValidationError("В снимке нет файлов Python")
+        if not languages_for(snapshot.manifest):
+            skipped = uncovered_languages(snapshot.manifest)
+            if skipped:
+                raise ValidationError("Профиль CodeQL неприменим к исходникам " + ", ".join(skipped))
+            raise ValidationError("В снимке нет поддерживаемых CodeQL исходников")
         job = PersonalCodeQLJob.objects.filter(
             owner=request.user, snapshot=snapshot, status__in=["queued", "running"]
         ).first()

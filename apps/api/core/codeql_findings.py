@@ -11,6 +11,20 @@ from .models import CodeQLLocation, Finding, PersonalCodeQLJob, Project
 
 
 def rule_severity(rule):
+    properties = rule.get("properties", {})
+    tags = set(properties.get("tags", []))
+    quality = {
+        "quality",
+        "maintainability",
+        "reliability",
+        "correctness",
+        "readability",
+        "performance",
+        "efficiency",
+        "accuracy",
+    }
+    if "security-severity" not in properties and "security" not in tags and tags & quality:
+        return "info"
     try:
         score = float(rule.get("properties", {}).get("security-severity", ""))
     except (ValueError, TypeError):
@@ -21,11 +35,17 @@ def rule_severity(rule):
 
 
 def rows(report, manifest):
-    run = report["runs"][0]
+    paths = {row["path"] for row in manifest}
+    offset = 0
+    for run in report["runs"]:
+        yield from run_rows(run, paths, offset)
+        offset += len(run["results"])
+
+
+def run_rows(run, paths, offset):
     components = [run["tool"]["driver"], *run["tool"].get("extensions", [])]
     rules = {r["id"]: r for component in components for r in component.get("rules", [])}
-    paths = {row["path"] for row in manifest}
-    for index, item in enumerate(run["results"]):
+    for index, item in enumerate(run["results"], start=offset):
         rule_id = item["ruleId"]
         rule = rules.get(rule_id, {})
         if not rule_id or len(rule_id) > 200:
@@ -105,7 +125,10 @@ def complete(job, report):
             defaults={"start_line": item["start_line"], "cwes": item["metadata"]["cwes"]},
         )
     locked.report = report
-    locked.findings = len(report["runs"][0]["results"])
+    locked.findings = sum(len(run["results"]) for run in report["runs"])
+    uncovered = report.get("properties", {}).get("asocUncoveredLanguages", [])
+    if uncovered:
+        locked.diagnostic = "Частичное покрытие. Пропущены " + ", ".join(uncovered)
     locked.finished_at = timezone.now()
     locked.status = "completed"
-    locked.save(update_fields=["report", "findings", "finished_at", "status"])
+    locked.save(update_fields=["report", "findings", "finished_at", "status", "diagnostic"])

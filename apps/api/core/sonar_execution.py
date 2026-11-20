@@ -19,6 +19,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from services.sonar.languages import PROFILE, supported
+
 from .authorization import accessible_projects, authorize, has_permission
 from .integration_http import project_binding
 from .models import AuditEvent, Project, ScanRun
@@ -82,7 +84,7 @@ def options(run, ci_ref=None):
         "archive_sha256": run.snapshot.archive_sha256,
         "commit_sha": source["commit_sha"],
         "report_origin": cfg["origin"],
-        "profile": "python-static-v1",
+        "profile": PROFILE,
     }
 
 
@@ -90,6 +92,15 @@ def fingerprint(value):
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+
+
+def bound_options(job):
+    opts = options(job.run, (job.ci_evidence or {}).get("ci_ref"))
+    if opts:
+        for candidate in (opts, {**opts, "profile": "python-static-v1"}):
+            if job.binding_hash == fingerprint(candidate):
+                return candidate
+    return None
 
 
 def allowed(user, project):
@@ -139,7 +150,7 @@ class Submissions(APIView):
         return Response(
             {
                 "available": bool(options(run))
-                and any(row["path"].endswith(".py") for row in run.snapshot.manifest),
+                and any(supported(row["path"]) for row in run.snapshot.manifest),
                 "can_start": allowed(request.user, run.project),
                 "results": [
                     data(j)
@@ -169,8 +180,8 @@ class Submissions(APIView):
         opts = options(run)
         if not opts:
             raise Conflict("Source or operator binding does not allow SonarScanner")
-        if not any(row["path"].endswith(".py") for row in run.snapshot.manifest):
-            raise serializers.ValidationError("No Python input for this profile")
+        if not any(supported(row["path"]) for row in run.snapshot.manifest):
+            raise serializers.ValidationError("No supported SonarScanner source in snapshot")
         if SonarSubmission.objects.filter(run__project=run.project, status__in=ACTIVE).exists():
             raise Conflict("Another SonarScanner submission is active")
         job = SonarSubmission.objects.create(
@@ -234,8 +245,7 @@ class Internal(APIView):
                 job.lease_hash, hashlib.sha256(lease.encode()).hexdigest()
             )
             or not allowed(job.requested_by, job.run.project)
-            or job.binding_hash
-            != fingerprint(options(job.run, (job.ci_evidence or {}).get("ci_ref")))
+            or not bound_options(job)
             or not job.deadline
             or job.deadline <= timezone.now()
             or job.status != "running"
@@ -261,12 +271,8 @@ class Lease(Internal):
         )
         if not job:
             return Response(status=204)
-        opts = options(job.run, (job.ci_evidence or {}).get("ci_ref"))
-        if (
-            not opts
-            or fingerprint(opts) != job.binding_hash
-            or not allowed(job.requested_by, job.run.project)
-        ):
+        opts = bound_options(job)
+        if not opts or not allowed(job.requested_by, job.run.project):
             finish(job, "rejected")
             return Response(status=204)
         secret = secrets.token_urlsafe(32)

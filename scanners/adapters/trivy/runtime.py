@@ -47,6 +47,8 @@ def add_argv(base, job):
         "--skip-vex-repo-update",
         "--scanners=vuln",
         "--list-all-pkgs=true",
+        "--detection-priority=comprehensive",
+        "--pkg-types=os,library",
         "--ignorefile=",
         "--format=json",
         "--output=/output/report.json",

@@ -8,7 +8,7 @@ import tomllib
 from pathlib import Path
 
 MAX_REPORT = 20 * 1024 * 1024
-PARSER_VERSION = "gitleaks-redacted-v1"
+PARSER_VERSION = "gitleaks-redacted-v2"
 RULES_PATH = Path(__file__).with_name("gitleaks.toml")
 RULES = {
     rule["id"]: rule.get("description", rule["id"])
@@ -32,6 +32,12 @@ def redact(raw, paths, key, key_id, version):
         findings = []
         for row in rows:
             path = row["File"].removeprefix("/input/").removeprefix("./")
+            archived = path not in paths and "!" in path
+            if archived:
+                # Report the tracked container. Archive member names can contain secrets
+                # and their line numbers have no meaning in the outer archive.
+                while "!" in path and path not in paths:
+                    path = path.rsplit("!", 1)[0]
             secret = row["Secret"]
             rule = row["RuleID"]
             start, end = row["StartLine"], row["EndLine"]
@@ -51,8 +57,8 @@ def redact(raw, paths, key, key_id, version):
                 {
                     "rule_id": rule,
                     "path": path,
-                    "start_line": start,
-                    "end_line": end,
+                    "start_line": None if archived else start,
+                    "end_line": None if archived else end,
                     "secret_hmac": hmac.new(
                         bytes.fromhex(key), secret.encode(), hashlib.sha256
                     ).hexdigest(),
@@ -89,15 +95,18 @@ def parse(report, manifest, version, key_id):
         files = {entry["path"]: entry["bytes"] for entry in manifest}
         results = []
         for index, item in enumerate(data["findings"]):
+            start, end = item["start_line"], item["end_line"]
+            file_size = files.get(item["path"], -1)
+            valid_location = (start is None and end is None) or (
+                type(start) is int and type(end) is int and 1 <= start <= end <= file_size + 1
+            )
             if (
                 set(item) != {"rule_id", "path", "start_line", "end_line", "secret_hmac", "secret"}
                 or item["secret"] != "[REDACTED]"
                 or item["path"] not in files
                 or item["rule_id"] not in RULES
                 or not HEX.fullmatch(item["secret_hmac"])
-                or type(item["start_line"]) is not int
-                or type(item["end_line"]) is not int
-                or not 1 <= item["start_line"] <= item["end_line"] <= files[item["path"]] + 1
+                or not valid_location
             ):
                 raise ValueError()
             results.append(

@@ -25,6 +25,9 @@ for scanner in ['nuclei','zap']:
  before=time.monotonic();result=runtime.scan(lease(scanner));elapsed=round(time.monotonic()-before,2)
  assert result['status']=='completed' and result['health']['status_code']==200 and result['health']['auth_verified'] is True and any('CSP' in r['title'] or 'Content-Security-Policy' in r['title'] for r in result['results'])
  evidence['engines'][scanner]={'profile':binding['scanners'][scanner],'status':result['status'],'health':result['health'],'findings':len(result['results']),'rules':[r['template_id'] for r in result['results']],'elapsed_seconds':elapsed}
+ if scanner=='nuclei':
+  expected={t['id'] for t in json.loads(Path('scanners/adapters/nuclei/headers.json').read_text())}
+  assert expected==set(evidence['engines'][scanner]['rules'])
  if scanner=='zap':
   raw=subprocess.check_output(['podman','exec',binding['target_container'],'cat','/tmp/requests.jsonl'])
   rows=[json.loads(line) for line in raw.splitlines()]

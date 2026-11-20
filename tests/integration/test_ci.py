@@ -133,7 +133,7 @@ def test_identity_revocation_closes_access(source, revoke):
     assert ci.post("/api/v1/ci/checks", context(server), format="json").status_code == 401
 
 
-def test_ci_fetches_pipeline_sha_after_head_moves_and_pins_policy(source):
+def test_ci_fetches_pipeline_sha_after_head_moves_and_pins_policy(source, admission_scanner_profiles):
     _, _, _, _, server, _ = source
     ci, _, _ = issue(source)
     response = ci.post("/api/v1/ci/checks", context(server), format="json")
@@ -158,6 +158,7 @@ def test_ci_fetches_pipeline_sha_after_head_moves_and_pins_policy(source):
     run = row.run
     run.jobs.update(status="succeeded", coverage="complete")
     from core.models import ScannerJob
+    from core.profile import static_job_profile
 
     for scanner in ["gitleaks", "syft", "grype"]:
         ScannerJob.objects.get_or_create(
@@ -166,7 +167,7 @@ def test_ci_fetches_pipeline_sha_after_head_moves_and_pins_policy(source):
             defaults={
                 "status": "succeeded",
                 "coverage": "complete",
-                "profile": {"database_built_at": timezone.now().isoformat()},
+                "profile": static_job_profile(scanner),
             },
         )
     run.status = "completed"
@@ -234,3 +235,31 @@ def test_automatic_codeql_uses_verified_gitlab_visibility(source, settings, visi
     if visibility != "private":
         assert {"scanner": "codeql", "status": "outside_private_scope"} in ci_api.pipeline_progress(run)["stages"]
         assert not codeql_ci.process_next(None, None)
+
+
+def test_codeql_unsupported_languages_explained_in_pipeline_and_ci_receipt(source, settings):
+    from core.ci import pipeline_progress
+    from tests.gitlab_fixture import git
+
+    _, _, _, _, server, _ = source
+    settings.CODEQL_CI_PROJECTS = {"all-private"}
+    server.visibility = "private"
+    git(server.source, "rm", "demo.py")
+    for name in ("Module.kt", "lib.rs", "View.swift"):
+        (server.source / name).write_text("// source\n")
+    git(server.source, "add", ".")
+    git(server.source, "commit", "-m", "Build-dependent languages only")
+    git(server.source, "push", str(server.bare), "HEAD:main")
+    server.sha = git(server.source, "rev-parse", "HEAD")
+    server.pipeline["sha"] = server.sha
+    client, _, _ = issue(source)
+    response = client.post("/api/v1/ci/checks", context(server, commit_sha=server.sha), format="json")
+    assert response.status_code == 202
+    assert process_one()
+    check = CICheck.objects.get()
+    run = check.source_import.run
+    reason = "Профиль CodeQL неприменим к исходникам Kotlin, Rust, Swift"
+    assert not run.jobs.filter(scanner="codeql").exists()
+    assert {"scanner": "codeql", "status": "not_applicable", "reason": reason} in pipeline_progress(run)["stages"]
+    receipt = client.get(f"/api/v1/ci/checks/{check.id}").data
+    assert receipt["not_applicable_reasons"] == {"codeql": reason}

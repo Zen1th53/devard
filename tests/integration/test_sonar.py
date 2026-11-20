@@ -176,6 +176,8 @@ def test_ci_waits_for_own_sonar_task_and_exact_revision(setup, monkeypatch):
     from core.tracker_models import SonarSubmission
 
     run, _, _, sha, cfg = setup
+    run.snapshot.manifest = [{"path": "src/app.ts", "bytes": 12}]
+    run.snapshot.save(update_fields=["manifest"])
     config = json.loads(cfg.read_text())
     config["projects"][str(run.project_id)]["submission"] = {
         "server_ref": "pinned",

@@ -15,8 +15,8 @@ export function PersonalCodeQL({projectId,snapshotId}:{projectId:string;snapshot
   if(!history.data?.enabled)return null;
   const jobs=history.data.jobs.filter(j=>!snapshotId||j.snapshot_id===snapshotId);
   const busy=jobs.some(j=>j.snapshot_id===snapshotId&&['queued','running'].includes(j.status));
-  return <section className="card"><h2>CodeQL · Python</h2>
-    <p>Личная демонстрация · стандартные правила Python code scanning.</p>
+  return <section className="card"><h2>CodeQL · SAST</h2>
+    <p>Security and Quality · Python, JavaScript/TypeScript, Java, C/C++, C#, Go, Ruby и GitHub Actions. Языки определяются по файлам снимка.</p>
     {snapshotId?<button disabled={busy||start.isPending} onClick={()=>start.mutate()}>Запустить CodeQL</button>
       :<p className="muted">Загрузите ZIP выше или откройте карточку запуска GitLab, чтобы выбрать снимок исходников.</p>}
     {start.error&&<p role="alert">{start.error.message}</p>}

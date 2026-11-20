@@ -170,13 +170,32 @@ def test_full_ci_freezes_applicable_source_checks(job, settings):
 
 
 @pytest.mark.parametrize("mode", ["uuid", "all-private"])
-def test_codeql_ci_records_non_python_snapshot_as_not_applicable(job, settings, mode):
+def test_codeql_ci_records_unsupported_snapshot_as_not_applicable(job, settings, mode):
     original, _, actor, _ = job
     snapshot = original.snapshot
     snapshot.origin = {"kind": "gitlab", "commit_sha": "c" * 40, "visibility": "private"}
-    snapshot.manifest = [{"path": "app.go", "bytes": 11}]
+    snapshot.manifest = [{"path": "README.txt", "bytes": 11}]
     snapshot.save(update_fields=["origin", "manifest"])
     settings.CODEQL_CI_PROJECTS = {mode if mode == "all-private" else str(original.project_id)}
     run, _ = create_run(actor, original.project_id, snapshot.id, "ci-go", ci=True)
     assert run.profile["ci_not_applicable"] == ["codeql"]
     assert not run.jobs.filter(scanner="codeql").exists()
+
+
+def test_private_ci_schedules_every_applicable_codeql_language(job, settings):
+    original, _, actor, _ = job
+    snapshot = original.snapshot
+    snapshot.origin = {"kind": "gitlab", "commit_sha": "d" * 40, "visibility": "private"}
+    paths = [
+        ".github/workflows/ci.yml", "process.cpp", "App.cs", "worker.go", "App.java",
+        "web.tsx", "server.py", "render.erb",
+    ]
+    snapshot.manifest = [{"path": path, "bytes": 12} for path in paths]
+    snapshot.save(update_fields=["origin", "manifest"])
+    settings.CODEQL_CI_PROJECTS = {"all-private"}
+    run, _ = create_run(actor, original.project_id, snapshot.id, "ci-polyglot", ci=True)
+    codeql = run.jobs.get(scanner="codeql")
+    assert codeql.required
+    assert codeql.profile["languages"] == [
+        "actions", "cpp", "csharp", "go", "java", "javascript", "python", "ruby",
+    ]

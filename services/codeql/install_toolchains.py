@@ -1,0 +1,45 @@
+"""Install the verified Linux/arm64 tool archives next to the CodeQL bundle."""
+
+import argparse
+import hashlib
+import os
+import shutil
+import tempfile
+import urllib.request
+from pathlib import Path
+
+from .languages import TOOLS
+
+BASE = {
+    "javascript": "https://nodejs.org/dist/v22.23.3/",
+    "go": "https://go.dev/dl/",
+    "csharp": "https://dotnetcli.blob.core.windows.net/dotnet/Sdk/8.0.428/",
+}
+
+
+def install(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    for lang, (name, algorithm, digest) in TOOLS.items():
+        path = directory / name
+        if path.exists():
+            with path.open("rb") as stream:
+                if hashlib.file_digest(stream, algorithm).hexdigest() == digest:
+                    continue
+        with tempfile.NamedTemporaryFile(dir=directory, delete=False) as target:
+            temporary = Path(target.name)
+        try:
+            with urllib.request.urlopen(BASE[lang] + name, timeout=120) as response:
+                with temporary.open("wb") as output:
+                    shutil.copyfileobj(response, output)
+            with temporary.open("rb") as stream:
+                if hashlib.file_digest(stream, algorithm).hexdigest() != digest:
+                    raise ValueError(f"Checksum mismatch for {name}")
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    install(parser.parse_args().directory)

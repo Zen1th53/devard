@@ -8,6 +8,8 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from scanners.adapters.source_full import eligible, structured_iac
+
 
 class InvalidArchive(ValueError):
     def __init__(self, message, *, code=None, path=None, limit=None, observed=None):
@@ -81,6 +83,8 @@ def inspect_zip(path, limits=Limits()):
                 files.add(name)
                 digest = hashlib.sha256()
                 actual = 0
+                capture_prefix = eligible("checkov", name)
+                prefix = bytearray()
                 with archive.open(entry) as source:
                     while chunk := source.read(64 * 1024):
                         actual += len(chunk)
@@ -107,8 +111,17 @@ def inspect_zip(path, limits=Limits()):
                                 limit=limits.ratio,
                                 observed=ratio,
                             )
+                        if capture_prefix and len(prefix) < 65536:
+                            prefix.extend(chunk[: 65536 - len(prefix)])
                         digest.update(chunk)
-                manifest.append({"path": name, "bytes": actual, "sha256": digest.hexdigest()})
+                manifest.append(
+                    {
+                        "path": name,
+                        "bytes": actual,
+                        "sha256": digest.hexdigest(),
+                        **({"iac": structured_iac(name, prefix)} if capture_prefix else {}),
+                    }
+                )
             for name in seen:
                 if any(str(parent) in files for parent in PurePosixPath(name).parents):
                     raise InvalidArchive("File used as directory")

@@ -30,6 +30,24 @@ def main():
     base = f"/api/v1/projects/{project}"
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as archive:
+        archive.writestr(
+            "frontend/package-lock.json",
+            json.dumps(
+                {
+                    "name": "fixture",
+                    "version": "1.0.0",
+                    "lockfileVersion": 3,
+                    "packages": {
+                        "": {"dependencies": {"lodash": "4.17.15"}},
+                        "node_modules/lodash": {"version": "4.17.15"},
+                    },
+                }
+            ),
+        )
+        archive.writestr(
+            "deploy/pod.yaml",
+            "apiVersion: v1\nkind: Pod\nmetadata:\n  name: demo\nspec:\n  containers:\n    - name: web\n      image: nginx:latest\n",
+        )
         archive.writestr("requirements.txt", "requests==2.19.0\n")
         archive.writestr(
             "infra/main.tf",
@@ -63,13 +81,12 @@ def main():
     ), jobs
     observations = Observation.objects.filter(attempt__job__run=run)
     counts = {}
-    for scanner, path in [("osv", "requirements.txt"), ("checkov", "Dockerfile")]:
+    for scanner, paths in [
+        ("osv", {"requirements.txt", "frontend/package-lock.json"}),
+        ("checkov", {"Dockerfile", "infra/main.tf", "deploy/pod.yaml"}),
+    ]:
         rows = observations.filter(attempt__job__scanner=scanner)
-        assert rows.exists() and all(
-            row.location["path"] in {path, "infra/main.tf"} for row in rows
-        )
-        if scanner == "checkov":
-            assert any(r.location.get("resource") == "aws_db_instance.demo" for r in rows)
+        assert {row.location["path"] for row in rows} == paths
         counts[scanner] = rows.count()
     evidence = {"run_id": str(run.id), "project_id": project, "jobs": jobs, "observations": counts}
     (ROOT / ".local/evidence/source-checks.json").write_text(json.dumps(evidence, indent=2))

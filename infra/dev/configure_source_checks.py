@@ -1,11 +1,14 @@
-"""Activate the prototype OSV PyPI and Checkov Terraform/Dockerfile scanners on its GitLab project."""
+"""Prepare immutable offline OSV databases and activate the built-in IaC scanner."""
 
 import hashlib
 import json
 import os
 import subprocess
+import sys
+import tempfile
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 
 import requests
 from enroll_trivy_runner import ROOT, enroll_worker, private
@@ -20,7 +23,58 @@ IMAGES = {
         "3.2.531",
     ),
 }
-DATABASE_URL = "https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip"
+DATABASE_URL = "https://osv-vulnerabilities.storage.googleapis.com/"
+
+
+def prepare_databases(local, guest, lima, env, home):
+    sys.path.insert(0, str(ROOT))
+    from scanners.adapters.source_full import LOCKFILES, bundle_digest
+
+    archives = {}
+    built_at = []
+    for ecosystem in sorted(LOCKFILES):
+        directory = local / "ecosystems" / ecosystem
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        archive = directory / "all.zip"
+        with requests.get(
+            DATABASE_URL + ecosystem + "/all.zip", timeout=(15, 120), stream=True
+        ) as response:
+            response.raise_for_status()
+            modified = parsedate_to_datetime(response.headers["last-modified"])
+            if (
+                not timedelta(minutes=-5)
+                <= datetime.now(timezone.utc) - modified
+                <= timedelta(hours=72)
+            ):
+                raise ValueError(f"Stale OSV database for {ecosystem}")
+            digest = hashlib.sha256()
+            with tempfile.NamedTemporaryFile(dir=directory, delete=False) as temp:
+                partial = Path(temp.name)
+                try:
+                    for block in response.iter_content(1024 * 1024):
+                        if temp.tell() + len(block) > 768 * 1024 * 1024:
+                            raise ValueError(f"Oversized OSV database for {ecosystem}")
+                        digest.update(block)
+                        temp.write(block)
+                    temp.flush()
+                    partial.replace(archive)
+                finally:
+                    partial.unlink(missing_ok=True)
+            archives[ecosystem] = digest.hexdigest()
+            built_at.append(modified)
+    digest = bundle_digest(archives)
+    database_path = home + "/.config/appsec/osv-" + digest
+    for ecosystem in sorted(archives):
+        archive = local / "ecosystems" / ecosystem / "all.zip"
+        dest = database_path + "/osv-scanner/" + ecosystem
+        subprocess.run(guest + ["mkdir", "-p", dest], check=True, env=env)
+        subprocess.run(
+            [lima, "copy", str(archive), "appsec:" + dest + "/all.zip.part"], check=True, env=env
+        )
+        subprocess.run(
+            guest + ["mv", dest + "/all.zip.part", dest + "/all.zip"], check=True, env=env
+        )
+    return digest, database_path, min(built_at)
 
 
 def main():
@@ -31,34 +85,7 @@ def main():
     project = json.loads((ROOT / ".local/gitlab-selfhosted/state.json").read_text())["project_id"]
     local = ROOT / ".local/source-checks"
     local.mkdir(mode=0o700, exist_ok=True)
-    archive = local / "all.zip"
-    size = 0
-    digest = hashlib.sha256()
-    with requests.get(DATABASE_URL, timeout=(10, 60), stream=True) as response:
-        response.raise_for_status()
-        last_modified = parsedate_to_datetime(response.headers["last-modified"])
-        if (
-            not timedelta(minutes=-5)
-            <= datetime.now(timezone.utc) - last_modified
-            <= timedelta(hours=72)
-        ):
-            raise ValueError("OSV PyPI database freshness")
-        with archive.open("wb") as out:
-            for block in response.iter_content(1024 * 1024):
-                size += len(block)
-                if size > 256 * 1024 * 1024:
-                    raise ValueError("OSV PyPI database size")
-                digest.update(block)
-                out.write(block)
-    database_path = home + "/.config/appsec/osv-" + digest.hexdigest()
-    destination = database_path + "/osv-scanner/PyPI"
-    subprocess.run(guest + ["mkdir", "-p", destination], check=True, env=env)
-    subprocess.run(
-        [lima, "copy", str(archive), "appsec:" + destination + "/all.zip.part"], check=True, env=env
-    )
-    subprocess.run(
-        guest + ["mv", destination + "/all.zip.part", destination + "/all.zip"], check=True, env=env
-    )
+    digest, database_path, last_modified = prepare_databases(local, guest, lima, env, home)
     config_path = ROOT / ".local/dev-env.json"
     updated = {}
     for scanner, (image, version) in IMAGES.items():
@@ -98,9 +125,9 @@ def main():
         }
         if scanner == "osv":
             profile.update(
-                database_sha256=digest.hexdigest(),
+                database_sha256=digest,
                 database_path=database_path,
-                database_schema="osv-pypi-zip-v1",
+                database_schema="osv-ecosystems-zip-v2",
                 database_built_at=last_modified.isoformat(),
                 database_source=DATABASE_URL,
             )

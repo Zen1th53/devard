@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from django.conf import settings
 
+from services.codeql.languages import TOOLS, languages_for, uncovered_languages
 from services.codeql.runtime import BUNDLE_SHA, IMAGE, scan
 
 from . import execution
@@ -28,6 +29,21 @@ def enabled(project_id, origin=None):
     return str(project_id) in settings.CODEQL_CI_PROJECTS
 
 
+def profile_for(manifest):
+    languages = languages_for(manifest)
+    return {
+        "id": "codeql-multilang-security-and-quality",
+        "languages": languages,
+        "uncovered_languages": uncovered_languages(manifest),
+        "scanner_version": "2.27.5",
+        "rules_sha256": BUNDLE_SHA,
+        "toolchains": {lang: TOOLS[lang][2] for lang in languages if lang in TOOLS},
+        "image": IMAGE,
+        "platform": "linux/arm64",
+        "parser_version": "codeql-sarif-v2",
+    }
+
+
 def enqueue(run, temporal):
     if not enabled(run.project_id, run.snapshot.origin):
         raise ValueError("CodeQL CI is not configured for this project")
@@ -37,33 +53,34 @@ def enqueue(run, temporal):
         required=True,
         max_attempts=2,
         status="blocked" if temporal else "queued",
-        profile={
-            "id": "codeql-python-code-scanning",
-            "scanner_version": "2.27.5",
-            "rules_sha256": BUNDLE_SHA,
-            "image": IMAGE,
-            "platform": "linux/arm64",
-            "parser_version": "codeql-sarif-v1",
-        },
+        profile=profile_for(run.snapshot.manifest),
     )
 
 
-def parse_report(content, snapshot):
+def parse_report(content, snapshot, profile=None):
     manifest = snapshot.manifest
     try:
         report = json.loads(content)
-        (run,) = report["runs"]
-        driver = run["tool"]["driver"]
-        if (
-            report["version"] != "2.1.0"
-            or driver["name"] != "CodeQL"
-            or driver["semanticVersion"] != "2.27.5"
-            or not run["invocations"]
-            or any(i["executionSuccessful"] is not True for i in run["invocations"])
-            or not isinstance(run["results"], list)
-            or not any(r["path"].endswith(".py") for r in manifest)
-        ):
+        runs = report["runs"]
+        if not runs or report["version"] != "2.1.0":
             raise ValueError("CodeQL SARIF verification failed")
+        if profile and profile.get("parser_version") == "codeql-sarif-v2":
+            expected = languages_for(manifest)
+            actual = sorted(run["automationDetails"]["id"] for run in runs)
+            if expected != profile["languages"] or actual != [lang + "/" for lang in expected]:
+                raise ValueError("Incomplete CodeQL language coverage")
+        elif len(runs) != 1 or "python" not in languages_for(manifest):
+            raise ValueError("Invalid legacy CodeQL coverage")
+        for run in runs:
+            driver = run["tool"]["driver"]
+            if (
+                driver["name"] != "CodeQL"
+                or driver["semanticVersion"] != "2.27.5"
+                or not run["invocations"]
+                or any(i["executionSuccessful"] is not True for i in run["invocations"])
+                or not isinstance(run["results"], list)
+            ):
+                raise ValueError("CodeQL SARIF verification failed")
         parsed = list(rows(report, manifest))
         paths = {r["path"] for r in parsed if r["path"] and r["start_line"]}
         if paths:
@@ -100,7 +117,12 @@ def process_next(bundle, context):
         # Storage and subprocess work can block. Keep database mutations in this thread.
         with ThreadPoolExecutor(max_workers=1) as pool:
             future = pool.submit(
-                scan, SimpleNamespace(snapshot=run.snapshot, id=uuid.UUID(attempt)), bundle, context
+                scan,
+                SimpleNamespace(
+                    snapshot=run.snapshot, id=uuid.UUID(attempt), profile=lease["profile"]
+                ),
+                bundle,
+                context,
             )
             while not future.done():
                 if not wait([future], timeout=15).done:

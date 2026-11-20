@@ -14,7 +14,7 @@ def descriptor(profile):
         "capabilities": ["zip", *LANGUAGES, "no-build"],
         "outputs": ["semgrep-json"],
         "parser_version": PARSER_VERSION,
-        "license_requirements": ["engine-reviewed", "local-rules-MIT"],
+        "license_requirements": ["engine-reviewed", "local-rules-MIT-Apache-2.0"],
     }
 
 

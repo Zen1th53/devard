@@ -14,6 +14,7 @@ from pathlib import Path
 
 from apps.api.core.archive import inspect_zip
 from apps.api.core.scan_options import exclusions, selected_rules
+from scanners.adapters.semgrep.languages import supported as semgrep_source
 from scanners.adapters.semgrep.parser import MAX_REPORT, RULES
 
 
@@ -183,8 +184,12 @@ def build_argv(job, workspace, owner):
             "--report-path=/output/report.json",
             "--gitleaks-ignore-path=/dev/null",
             "--ignore-gitleaks-allow",
-            "--max-archive-depth=0",
-            "--max-decode-depth=0",
+            "--max-archive-depth=16"
+            if job["profile"].get("id") == "gitleaks-dir-deep-v2"
+            else "--max-archive-depth=0",
+            "--max-decode-depth=8"
+            if job["profile"].get("id") == "gitleaks-dir-deep-v2"
+            else "--max-decode-depth=0",
             "--max-target-megabytes=0",
             "--timeout=240",
             "--exit-code=10",
@@ -205,6 +210,8 @@ def build_argv(job, workspace, owner):
         "--metrics=off",
         "--disable-version-check",
         "--no-git-ignore",
+        "--disable-nosem",
+        "--max-target-bytes=0",
         "--jobs=1",
         "--timeout=30",
         "--json",
@@ -215,15 +222,21 @@ def build_argv(job, workspace, owner):
     ]
 
 
-def prepare(archive, workspace):
+def prepare(archive, workspace, scanner=None):
     manifest = inspect_zip(archive)
     destination = workspace / "input"
     destination.mkdir(mode=0o755)
+    if scanner == "semgrep":
+        # An explicit empty ignore file suppresses the engine's default skip list.
+        # Only operator-approved exclusions are appended to the CLI invocation.
+        (destination / ".semgrepignore").touch(mode=0o444)
     import unicodedata
 
     with zipfile.ZipFile(archive) as source:
         names = {unicodedata.normalize("NFC", item.filename): item for item in source.infolist()}
         for entry in manifest:
+            if scanner == "semgrep" and not semgrep_source(entry["path"]):
+                continue
             target = destination / entry["path"]
             target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
             with source.open(names[entry["path"]]) as src, target.open("xb") as dst:
@@ -271,7 +284,7 @@ class Runtime:
                 "input_sha256", job["archive_sha256"]
             ):
                 raise RuntimeError("Input checksum mismatch")
-            manifest = [] if is_grype else prepare(archive, workspace)
+            manifest = [] if is_grype else prepare(archive, workspace, job.get("scanner", "semgrep"))
             is_secrets = job.get("scanner") == "gitleaks"
             rules = workspace / ("rules.toml" if is_secrets else "rules.yaml")
             api.download("rules", rules, 1024 * 1024)
@@ -284,8 +297,13 @@ class Runtime:
                 from scanners.adapters import source_runtime
                 from scanners.adapters.source_checks import report
 
-                if not source_runtime.stage_inputs(job["scanner"], workspace, manifest):
-                    checked = [] if job["profile"].get("parser_version") == "checkov-ci-v1" else None
+                expanded = job["profile"].get("id", "").endswith("-v2")
+                if not source_runtime.stage_inputs(job["scanner"], workspace, manifest, expanded):
+                    checked = (
+                        []
+                        if expanded or job["profile"].get("parser_version") == "checkov-ci-v1"
+                        else None
+                    )
                     api.report(report(job["scanner"], job["profile"], [], checked_files=checked))
                     return {"outcome": "completed", "exit_code": 0}
                 if job["scanner"] == "osv":
@@ -348,7 +366,11 @@ class Runtime:
                 if scanner_exit not in (0, 1):
                     return {"outcome": "failed", "exit_code": scanner_exit}
                 raw = command(["exec", name, "cat", "/output/report.json"])
-                safe = source_runtime.collect(job, raw, scanner_exit)
+                diagnostics = (
+                    command(["exec", name, "cat", "/output/engine.log"])
+                    if job["profile"].get("id") == "osv-offline-lockfiles-v2" else b""
+                )
+                safe = source_runtime.collect(job, raw, scanner_exit, diagnostics)
                 if job["scanner"] == "osv":
                     source_runtime.database(job)
                 api.report(safe)

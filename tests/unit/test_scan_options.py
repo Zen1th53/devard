@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from apps.api.core.scan_options import exclusions
+from scanners.adapters.semgrep.parser import RULES
 from services.runner.runtime import build_argv
 
 
@@ -15,12 +16,12 @@ def test_semgrep_exclusions_are_individual_arguments():
     }
     args = build_argv(job, Path("/test/workspace"), "owner")
     assert args[-3:] == ["--exclude=tests/*", "--exclude=vendor/*", "/input"]
-    assert "--config=/rules.yaml" in args
+    assert {"--config=/rules.yaml", "--disable-nosem", "--max-target-bytes=0"} <= set(args)
     job["profile"]["semgrep_rules"] = ["appsec.python.shell"]
     args = build_argv(job, Path("/test/workspace"), "owner")
     assert "--exclude-rule=appsec.python.eval" in args
     assert "--exclude-rule=appsec.python.shell" not in args
-    assert len([arg for arg in args if arg.startswith("--exclude-rule=")]) == 3
+    assert len([arg for arg in args if arg.startswith("--exclude-rule=")]) == len(RULES) - 1
     job["profile"]["excluded_paths"] = ["../secret"]
     with pytest.raises(ValueError):
         build_argv(job, Path("/test/workspace"), "owner")

@@ -13,16 +13,19 @@ test('owner runs personal CodeQL on a ZIP and downloads its SARIF',async({page})
  await page.getByLabel('Архив исходников',{exact:true}).setInputFiles(process.env.APPSEC_CODEQL_ZIP!);
  await page.getByRole('button',{name:'Загрузить ZIP',exact:true}).click();
  await page.getByRole('button',{name:'Запустить CodeQL',exact:true}).click();
- const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'CodeQL · Python',exact:true})}).last();
+ const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'CodeQL · SAST',exact:true})}).last();
  const link=panel.getByRole('link',{name:'Скачать SARIF'}).first();
  await expect(link).toBeVisible({timeout:720000});
  const response=await page.request.get((await link.getAttribute('href'))!);
  expect(response.ok()).toBeTruthy();
- const [run]=(await response.json()).runs;
+ const {runs}=await response.json();
+ for(const run of runs){
  expect(run.tool.driver.name).toBe('CodeQL');
  expect(run.invocations.every((i:{executionSuccessful:boolean})=>i.executionSuccessful)).toBeTruthy();
- await expect(panel).toContainText(run.results.length+' находок');
- if (run.results.some((result:{ruleId:string})=>result.ruleId==='py/flask-debug')) {
+ }
+ const results=runs.flatMap((run:{results:{ruleId:string}[]})=>run.results);
+ await expect(panel).toContainText(results.length+' находок');
+ if (results.some((result:{ruleId:string})=>result.ruleId==='py/flask-debug')) {
    await panel.getByRole('link',{name:'Открыть находки CodeQL проекта'}).click();
    const row=page.getByRole('row').filter({hasText:'py/flask-debug'}).first();
    await row.click();

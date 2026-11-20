@@ -225,7 +225,7 @@ class ContextInput(StrictInput):
 def check_metadata(check, status="pending", diagnostic=""):
     row = check.source_import
     gate = metadata(check.gate) if check.gate_id else None
-    return {
+    result = {
         "id": check.id,
         "project_id": row.project_id,
         "context": check.context,
@@ -237,6 +237,11 @@ def check_metadata(check, status="pending", diagnostic=""):
         "diagnostic_code": diagnostic,
         "expires_at": gate["expires_at"] if gate else None,
     }
+    if row.run_id:
+        reasons = row.run.profile.get("ci_not_applicable_reasons")
+        if reasons:
+            result["not_applicable_reasons"] = reasons
+    return result
 
 
 class Checks(CIView):
@@ -326,32 +331,60 @@ def gate_plan_current(gate):
     from django.conf import settings
     from rest_framework.exceptions import APIException
 
-    from scanners.adapters.source_checks import selected_paths
-
     from . import ci_environment, codeql_ci, sonar_execution
+    from .profile import static_job_profile
+    from .source_scope import source_paths
 
     run = gate.run
-    captured = {j["scanner"] for j in gate.inputs.get("jobs", [])}
     if codeql_ci.all_private() and run.snapshot.origin.get("visibility") not in ("private", "internal", "public"):
         return False
-    if codeql_ci.enabled(run.project_id, run.snapshot.origin) and "codeql" not in captured:
-        if any(f["path"].endswith(".py") for f in run.snapshot.manifest):
+    if codeql_ci.enabled(run.project_id, run.snapshot.origin) and codeql_ci.languages_for(
+        run.snapshot.manifest
+    ):
+        profile_digest = digest(codeql_ci.profile_for(run.snapshot.manifest))
+        if not any(
+            job["scanner"] == "codeql" and job.get("profile_sha256") == profile_digest
+            for job in gate.inputs.get("jobs", [])
+        ):
             return False
-    if str(run.project_id) in settings.SOURCE_CHECK_PROJECT_IDS:
-        for name in ("osv", "checkov"):
-            if name not in captured and selected_paths(name, run.snapshot.manifest):
-                return False
     try:
+        recorded = {job["scanner"]: job for job in gate.inputs.get("jobs", [])}
+        if str(run.project_id) in settings.TRIVY_PROJECT_IDS and "trivy" not in recorded:
+            return False
+        for scanner in {"semgrep", "gitleaks", "syft", "grype", "trivy"} & recorded.keys():
+            if not recorded[scanner].get("required", True):
+                continue
+            current_profile = static_job_profile(scanner)
+            if (
+                current_profile is None
+                or recorded[scanner].get("profile_sha256") != digest(current_profile)
+            ):
+                return False
+        if str(run.project_id) in settings.SOURCE_CHECK_PROJECT_IDS:
+            from .profile import inventory_profile
+
+            for name in ("osv", "checkov"):
+                if not source_paths(name, run.snapshot):
+                    continue
+                profile = inventory_profile(name)
+                if profile is None:
+                    return False
+                revision = "v2" if profile["id"].endswith("-v2") else "v1"
+                active = digest({**profile, "parser_version": f"{name}-ci-{revision}"})
+                if not any(j["scanner"] == name and j.get("profile_sha256") == active
+                           for j in gate.inputs.get("jobs", [])):
+                    return False
         config = sonar_execution.binding(run.project)
         sonar = gate.inputs.get("sonar_ci", {})
         if (
             config
             and "submission" in config
-            and any(f["path"].endswith(".py") for f in run.snapshot.manifest)
+            and any(sonar_execution.supported(f["path"]) for f in run.snapshot.manifest)
         ):
             opts = sonar_execution.options(run, sonar.get("ci_ref"))
             if (
                 not opts
+                or sonar.get("profile") != opts["profile"]
                 or sonar.get("project_key") != opts["project_key"]
                 or sonar.get("commit_sha") != opts["commit_sha"]
             ):
@@ -378,9 +411,11 @@ def pipeline_progress(run):
         {"scanner": s, "status": state}
         for s, state in run.jobs.order_by("scanner").values_list("scanner", "status")
     ]
-    stages.extend(
-        {"scanner": s, "status": "not_applicable"} for s in run.profile.get("ci_not_applicable", [])
-    )
+    for scanner in run.profile.get("ci_not_applicable", []):
+        stage = {"scanner": scanner, "status": "not_applicable"}
+        if reason := run.profile.get("ci_not_applicable_reasons", {}).get(scanner):
+            stage["reason"] = reason
+        stages.append(stage)
     stages.extend(
         {
             "scanner": s,

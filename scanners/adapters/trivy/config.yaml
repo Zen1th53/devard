@@ -9,3 +9,7 @@ scan:
   disable-telemetry: true
   scanners:
     - vuln
+vulnerability:
+  detection-priority: comprehensive
+pkg:
+  types: [os, library]

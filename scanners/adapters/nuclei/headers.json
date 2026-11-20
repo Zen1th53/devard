@@ -1,0 +1,191 @@
+[
+  {
+    "id": "appsec-content-security-policy-missing",
+    "info": {
+      "name": "Content-Security-Policy header missing",
+      "author": "appsec-local",
+      "severity": "medium",
+      "description": "The approved HTTP endpoint returns HTML without a Content-Security-Policy header.",
+      "remediation": "Add a restrictive Content-Security-Policy appropriate to the application.",
+      "classification": {
+        "cwe-id": "CWE-693"
+      }
+    },
+    "http": [
+      {
+        "method": "GET",
+        "path": [
+          "{{BaseURL}}"
+        ],
+        "redirects": false,
+        "matchers-condition": "and",
+        "matchers": [
+          {
+            "type": "status",
+            "status": [
+              200
+            ]
+          },
+          {
+            "type": "word",
+            "part": "header",
+            "words": [
+              "text/html"
+            ],
+            "case-insensitive": true
+          },
+          {
+            "type": "word",
+            "part": "header",
+            "words": [
+              "content-security-policy:"
+            ],
+            "case-insensitive": true,
+            "negative": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "appsec-content-type-options",
+    "info": {
+      "name": "X-Content-Type-Options missing or invalid",
+      "author": "appsec-local",
+      "severity": "low",
+      "description": "X-Content-Type-Options missing or invalid on the approved HTML endpoint.",
+      "remediation": "Return X-Content-Type-Options set to nosniff.",
+      "classification": {
+        "cwe-id": "CWE-693"
+      }
+    },
+    "http": [
+      {
+        "method": "GET",
+        "path": [
+          "{{BaseURL}}"
+        ],
+        "redirects": false,
+        "matchers-condition": "and",
+        "matchers": [
+          {
+            "type": "status",
+            "status": [
+              200
+            ]
+          },
+          {
+            "type": "word",
+            "part": "header",
+            "words": [
+              "text/html"
+            ],
+            "case-insensitive": true
+          },
+          {
+            "type": "regex",
+            "part": "header",
+            "regex": [
+              "(?mi)^x-content-type-options:\\s*nosniff\\s*$"
+            ],
+            "negative": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "appsec-frame-policy",
+    "info": {
+      "name": "HTML page lacks a framing policy",
+      "author": "appsec-local",
+      "severity": "low",
+      "description": "HTML page lacks a framing policy on the approved HTML endpoint.",
+      "remediation": "Set the Content-Security-Policy frame-ancestors directive.",
+      "classification": {
+        "cwe-id": "CWE-1021"
+      }
+    },
+    "http": [
+      {
+        "method": "GET",
+        "path": [
+          "{{BaseURL}}"
+        ],
+        "redirects": false,
+        "matchers-condition": "and",
+        "matchers": [
+          {
+            "type": "status",
+            "status": [
+              200
+            ]
+          },
+          {
+            "type": "word",
+            "part": "header",
+            "words": [
+              "text/html"
+            ],
+            "case-insensitive": true
+          },
+          {
+            "type": "regex",
+            "part": "header",
+            "regex": [
+              "(?mi)^(x-frame-options:\\s*(deny|sameorigin)\\s*$|content-security-policy:[^\\r\\n]*frame-ancestors\\s+)"
+            ],
+            "negative": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "appsec-referrer-policy",
+    "info": {
+      "name": "Explicit Referrer-Policy header missing",
+      "author": "appsec-local",
+      "severity": "info",
+      "description": "Explicit Referrer-Policy header missing on the approved HTML endpoint.",
+      "remediation": "Set an explicit Referrer-Policy appropriate for this application.",
+      "classification": {
+        "cwe-id": "CWE-200"
+      }
+    },
+    "http": [
+      {
+        "method": "GET",
+        "path": [
+          "{{BaseURL}}"
+        ],
+        "redirects": false,
+        "matchers-condition": "and",
+        "matchers": [
+          {
+            "type": "status",
+            "status": [
+              200
+            ]
+          },
+          {
+            "type": "word",
+            "part": "header",
+            "words": [
+              "text/html"
+            ],
+            "case-insensitive": true
+          },
+          {
+            "type": "regex",
+            "part": "header",
+            "regex": [
+              "(?mi)^referrer-policy:\\s*[^\\s]+"
+            ],
+            "negative": true
+          }
+        ]
+      }
+    ]
+  }
+]

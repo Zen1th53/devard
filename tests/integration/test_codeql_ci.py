@@ -33,6 +33,7 @@ def sarif():
                         ],
                     }
                 },
+                "automationDetails": {"id": "python/"},
                 "invocations": [{"executionSuccessful": True}],
                 "results": [
                     {
@@ -132,3 +133,68 @@ def test_ci_worker_with_local_bundle(job, settings):
         execution.finalize(lease["attempt_id"], {"outcome": "completed", "exit_code": 0})["status"]
         == "completed"
     )
+
+
+def test_mixed_report_requires_each_scheduled_language_and_offsets_observations(job):
+    from copy import deepcopy
+
+    run, *_ = job
+    snapshot = run.snapshot
+    snapshot.manifest = [{"path": "demo.py"}, {"path": "web.ts"}]
+    profile = codeql_ci.profile_for(snapshot.manifest)
+    report = sarif()
+    js = deepcopy(report["runs"][0])
+    js["automationDetails"]["id"] = "javascript/"
+    report["runs"].append(js)
+    for part in report["runs"]:
+        part["results"][0]["locations"] = []
+    assert profile["languages"] == ["javascript", "python"]
+    assert [
+        row["result_index"] for row in codeql_ci.parse_report(json.dumps(report), snapshot, profile)
+    ] == [0, 1]
+    report["runs"].pop()
+    with pytest.raises(ValueError, match="coverage"):
+        codeql_ci.parse_report(json.dumps(report), snapshot, profile)
+
+
+def test_mixed_build_dependent_languages_block_full_coverage(job, settings, monkeypatch):
+    run, lease, *_ = job
+    settings.CODEQL_CI_PROJECTS = {str(run.project_id)}
+    snapshot = run.snapshot
+    snapshot.manifest = [
+        *snapshot.manifest,
+        {"path": "lib.rs"},
+        {"path": "View.swift"},
+        {"path": "App.kt"},
+    ]
+    codeql = codeql_ci.enqueue(run, temporal=False)
+    assert codeql.profile["uncovered_languages"] == ["Kotlin", "Rust", "Swift"]
+    execution.store_report(lease["attempt_id"], semgrep_report([]))
+    execution.finalize(lease["attempt_id"], {"outcome": "completed", "exit_code": 0})
+    snapshot.save(update_fields=["manifest"])
+    monkeypatch.setattr(codeql_ci, "scan", lambda *args: sarif())
+    assert codeql_ci.process_next(None, None)
+    codeql.refresh_from_db()
+    run.refresh_from_db()
+    assert codeql.status == "succeeded" and codeql.coverage == "partial"
+    assert codeql.attempts.get().diagnostic_code == "codeql_uncovered:Kotlin,Rust,Swift"
+    state, reasons, _ = verdict(
+        capture(run, timezone.now()), {**BASELINE, "required_scanners": ["codeql"]}
+    )
+    assert state != "pass" and any(r["code"] == "incomplete_scanner" for r in reasons)
+
+
+@pytest.mark.parametrize(
+    "properties, expected",
+    [
+        ({"tags": ["maintainability", "correctness"]}, "info"),
+        ({"tags": ["maintainability", "security"]}, "unknown"),
+        ({"tags": ["maintainability"], "security-severity": "unavailable"}, "unknown"),
+        ({"tags": ["reliability", "security"], "security-severity": "8.0"}, "high"),
+        ({}, "unknown"),
+    ],
+)
+def test_codeql_quality_observations_do_not_invent_security_ratings(properties, expected):
+    from core.codeql_findings import rule_severity
+
+    assert rule_severity({"properties": properties}) == expected

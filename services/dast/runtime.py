@@ -120,7 +120,7 @@ def preflight(lease, allowed_names=()):
         ROOT
         / "scanners/adapters"
         / lease["scanner"]
-        / ("baseline.yaml" if lease["scanner"] == "nuclei" else "baseline.json")
+        / ("headers.json" if lease["scanner"] == "nuclei" else "baseline.json")
     )
     if hashlib.sha256(rules.read_bytes()).hexdigest() != profile.get("rules_sha256"):
         raise BoundaryError("scanner_rules_changed")
@@ -229,7 +229,7 @@ def argv(lease, workspace, name):
 
 
 def nuclei_args(
-    lease, template="/work/baseline.yaml", output="/work/report.jsonl", urls="/work/urls.txt"
+    lease, template="/work/checks", output="/work/report.jsonl", urls="/work/urls.txt"
 ):
     return [
         "-l",
@@ -402,14 +402,13 @@ def nuclei_probe(lease, workspace, name, check, window=None):
     for i, t in enumerate(probe_template(lease)):
         (probes / f"{i}.yaml").write_text(json.dumps(t))
     # A probe uses the same pinned image, only reviewed status/identity templates.
-    (workspace / "baseline.yaml").write_text(json.dumps(probe_template(lease)[0]))
     if lease.get("auth"):
         (workspace / "auth.yaml").write_text(json.dumps(probe_template(lease)[1]))
     probe_lease = {**lease}
     original_argv = argv
     # Directory selection is fixed by trusted runtime, not a scanner-supplied path.
     base = original_argv(probe_lease, workspace, name)
-    base[base.index("/work/baseline.yaml")] = "/work/probes"
+    base[base.index("/work/checks")] = "/work/probes"
     base[base.index("/work/urls.txt")] = "/work/probe-urls.txt"
     out = workspace / "probe-stdout"
     with out.open("wb") as output:
@@ -583,7 +582,10 @@ def scan(lease, check=lambda: None):
             if lease["profile"].get("mode") == "healthcheck":
                 raw = []
             else:
-                shutil.copyfile(rules, workspace / "baseline.yaml")
+                checks = workspace / "checks"
+                checks.mkdir()
+                for index, template in enumerate(json.loads(rules.read_bytes())):
+                    (checks / f"{index}.yaml").write_text(json.dumps(template))
                 run_container(lease, workspace, name, check, window=window)
                 raw = read_jsonl(workspace / "report.jsonl")
                 nuclei_probe(lease, workspace, name + "-after", check, window=window)

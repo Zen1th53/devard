@@ -7,7 +7,7 @@ from pathlib import Path
 from django.conf import settings
 from rest_framework.exceptions import APIException
 
-from scanners.adapters.semgrep.languages import LANGUAGES
+from scanners.adapters.semgrep.languages import LANGUAGES, PROFILE_ID
 from scanners.adapters.semgrep.parser import PARSER_VERSION, RULES
 
 RULES_PATH = settings.BASE_DIR / "scanners/adapters/semgrep/rules.yaml"
@@ -44,7 +44,7 @@ def active_profile():
                     "scanner_version",
                 )
             },
-            "id": "python-js-ts-semgrep-local-v2",
+            "id": PROFILE_ID,
             "languages": LANGUAGES,
             "rule_count": len(RULES),
             "parser_version": PARSER_VERSION,
@@ -80,7 +80,7 @@ def gitleaks_profile():
                     "license_reviewed",
                 )
             },
-            "id": "gitleaks-dir-v1",
+            "id": "gitleaks-dir-deep-v2",
             "languages": [],
             "rule_count": len(RULES),
             "parser_version": PARSER_VERSION,
@@ -126,17 +126,24 @@ def inventory_profile(scanner):
                     f"База уязвимостей {scanner} старше 72 часов. Обновите подготовленный снимок базы."
                 )
         if scanner == "osv" and (
-            profile["database_schema"] != "osv-pypi-zip-v1"
-            or profile["database_source"] != "https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip"
+            profile["database_schema"] != "osv-ecosystems-zip-v2"
+            or profile["database_source"] != "https://osv-vulnerabilities.storage.googleapis.com/"
         ):
             raise ValueError()
         if scanner in {"osv", "checkov"}:
+            from scanners.adapters.source_full import (
+                FRAMEWORKS,
+                LOCKFILES,
+                PROFILE_IDS,
+                builtin_checks,
+            )
+
             return {
                 **selected,
-                "id": {"osv": "osv-pypi-pins-v1", "checkov": "checkov-dockerfile-terraform-v1"}[scanner],
-                "languages": [],
-                "rule_count": 5 if scanner == "checkov" else 0,
-                "parser_version": scanner + "-source-v1",
+                "id": PROFILE_IDS[scanner],
+                "languages": sorted(FRAMEWORKS if scanner == "checkov" else LOCKFILES),
+                "rule_count": len(builtin_checks()) if scanner == "checkov" else 0,
+                "parser_version": scanner + "-source-v2",
             }
         if scanner == "trivy" and (
             profile["database_schema"] != "2"
@@ -156,3 +163,12 @@ def inventory_profile(scanner):
         }
     except (ValueError, KeyError, TypeError, OSError):
         raise ProfileUnavailable() from None
+
+
+def static_job_profile(scanner):
+    """Effective operator profile for a snapshot/SBOM scanner."""
+    if scanner == "semgrep":
+        return active_profile()
+    if scanner == "gitleaks":
+        return gitleaks_profile()
+    return inventory_profile(scanner)

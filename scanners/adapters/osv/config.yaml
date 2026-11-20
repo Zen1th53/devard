@@ -1,3 +1,13 @@
-# OSV-Scanner offline analysis policy. Only exact pins are passed to the engine.
-ecosystem: PyPI
-source: requirements.txt
+# Offline advisory inputs pinned together in the profile.
+ecosystems:
+  - Go
+  - Hex
+  - Maven
+  - NuGet
+  - Packagist
+  - PyPI
+  - RubyGems
+  - crates.io
+  - npm
+resolver: offline
+source: repository-lockfiles

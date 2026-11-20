@@ -1,10 +1,15 @@
 check-for-app-update: false
+default-catalogers: [image, directory, file]
 package:
-  search-indexed-archives: false
-  search-unindexed-archives: false
-  java:
-    use-network: false
-  javascript:
-    search-remote-licenses: false
+  nested-archive-max-depth: 16
+  nested-archive-max-memory-bytes: 33554432
+  nested-archive-max-disk-bytes: 134217728
+java:
+  use-network: false
+  resolve-transitive-dependencies: true
+  max-parent-recursive-depth: 16
+javascript:
+  search-remote-licenses: false
+  include-dev-dependencies: true
 log:
   level: warn

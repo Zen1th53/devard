@@ -2,19 +2,20 @@
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from .source_checks import pins, report, rows_from_engine, selected_paths
 
 
-def stage_inputs(scanner, workspace, manifest):
+def stage_inputs(scanner, workspace, manifest, expanded=False):
     selected = workspace / "selected"
     selected.mkdir(mode=0o755)
     staged = False
-    for path in selected_paths(scanner, manifest):
+    for path in selected_paths(scanner, manifest, expanded=expanded):
         source = workspace / "input" / path
         content = source.read_bytes()
-        if scanner == "osv":
+        if scanner == "osv" and Path(path).name == "requirements.txt":
             allowed = pins(content)
             content = "".join(f"{name}=={version}\n" for name, version in sorted(allowed)).encode()
         if not content:
@@ -27,13 +28,23 @@ def stage_inputs(scanner, workspace, manifest):
     return staged
 
 
-def database(job):
-    path = Path(job["database_path"]) / "osv-scanner/PyPI/all.zip"
+def archive_digest(path):
     with path.open("rb") as source:
         digest = hashlib.sha256()
         while chunk := source.read(1024 * 1024):
             digest.update(chunk)
-    if digest.hexdigest() != job["profile"]["database_sha256"]:
+    return digest.hexdigest()
+
+
+def database(job):
+    from .source_full import LOCKFILES, bundle_digest
+
+    root = Path(job["database_path"]) / "osv-scanner"
+    if job["profile"]["database_schema"] == "osv-ecosystems-zip-v2":
+        digest = bundle_digest({eco: archive_digest(root / eco / "all.zip") for eco in LOCKFILES})
+    else:
+        digest = archive_digest(root / "PyPI/all.zip")
+    if digest != job["profile"]["database_sha256"]:
         raise ValueError("osv_database_mismatch")
 
 
@@ -56,6 +67,17 @@ def argv(base, job, workspace):
             "--format=json",
             "--lockfile=/input/requirements.txt",
         ]
+        if job["profile"].get("id") == "osv-offline-lockfiles-v2":
+            files = sorted(
+                p.relative_to(workspace / "selected")
+                for p in (workspace / "selected").rglob("*")
+                if p.is_file()
+            )
+            args[-1:] = [
+                "--all-packages",
+                "--all-vulns",
+                *["--lockfile=/input/" + str(p) for p in files],
+            ]
     else:
         args = [
             "checkov",
@@ -66,8 +88,13 @@ def argv(base, job, workspace):
             "-o",
             "json",
         ]
+    diagnostics = (
+        "/output/engine.log"
+        if job["profile"].get("id") == "osv-offline-lockfiles-v2"
+        else "/dev/null"
+    )
     wrapper = (
-        '"$@" > /output/report.json 2>/dev/null; code=$?; '
+        f' "$@" > /output/report.json 2>{diagnostics}; code=$?; '
         'printf \'{"exit_code":%s}\' "$code" > /output/exit-code.tmp; '
         "mv /output/exit-code.tmp /output/exit-code.json; sleep 1000"
     )
@@ -81,11 +108,28 @@ def argv(base, job, workspace):
     ]
 
 
-def collect(job, raw, exit_code):
+OSV_PROGRESS = re.compile(
+    rb"(?:Starting filesystem walk for root: /|Scanned /input/.+ file and found [0-9]+ packages?|"
+    rb"End status: [0-9]+ dirs visited, .+ wall time|Loaded [A-Za-z0-9.]+ local db from /db/osv-scanner/[^/]+/all.zip)"
+)
+
+
+def collect(job, raw, exit_code, diagnostics=b""):
     if len(raw) > 20 * 1024 * 1024:
         raise ValueError("report_too_large")
     output = json.loads(raw)
     scanner, profile = job["scanner"], job["profile"]
+    from .source_full import PROFILE_IDS
+    from .source_full import collect as collect_full
+
+    if profile.get("id") == PROFILE_IDS[scanner]:
+        rows, checked = collect_full(scanner, output, profile["scanner_version"], exit_code)
+        if scanner == "osv" and any(
+            line and not OSV_PROGRESS.fullmatch(line) for line in diagnostics.splitlines()
+        ):
+            # The native scanner can exit successfully after skipping invalid database records.
+            checked = []
+        return report(scanner, profile, rows, checked_files=checked)
     rows = rows_from_engine(scanner, output, profile["scanner_version"], exit_code)
     checked = None
     if scanner == "checkov" and profile.get("parser_version") == "checkov-ci-v1":

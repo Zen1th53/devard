@@ -4,3 +4,19 @@ db:
   validate-age: true
   max-allowed-built-age: 72h
   validate-by-hash-on-start: true
+add-cpes-if-none: true
+match:
+  java: {using-cpes: true}
+  jvm: {using-cpes: true}
+  dotnet: {using-cpes: true}
+  golang:
+    using-cpes: true
+    always-use-cpe-for-stdlib: true
+    allow-main-module-pseudo-version-comparison: true
+  javascript: {using-cpes: true}
+  python: {using-cpes: true}
+  ruby: {using-cpes: true}
+  rust: {using-cpes: true}
+  hex: {using-cpes: true}
+  dpkg: {using-cpes: true, use-cpes-for-eol: true}
+  rpm: {using-cpes: true, use-cpes-for-eol: true}

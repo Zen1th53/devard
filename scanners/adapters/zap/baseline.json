@@ -1,1 +1,17 @@
-{"mode":"passive-explicit-get","methods":["GET","HEAD","OPTIONS"],"redirects":false,"proxy":"same-container-approved-origin","spider":false,"active":false,"max_rps":25,"max_urls":100,"updates":false}
+{
+  "mode": "passive-explicit-get",
+  "methods": [
+    "GET",
+    "HEAD",
+    "OPTIONS"
+  ],
+  "redirects": false,
+  "proxy": "same-container-approved-origin",
+  "spider": false,
+  "active": false,
+  "max_rps": 25,
+  "max_urls": 100,
+  "updates": false,
+  "passive_rules": "all-installed",
+  "passive_threshold": "LOW"
+}

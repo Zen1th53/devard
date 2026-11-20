@@ -186,9 +186,11 @@ def sources_for(snapshot, include=supported):
 
 
 def source_check_report(job, snapshot, report):
-    from scanners.adapters.source_checks import parse_report, selected_paths
+    from scanners.adapters.source_checks import parse_report
 
-    paths = set(selected_paths(job.scanner, snapshot.manifest))
+    from .source_scope import source_paths
+
+    paths = set(source_paths(job.scanner, snapshot, expanded=job.profile.get("id", "").endswith("-v2")))
     sources = sources_for(snapshot, paths.__contains__)
     return parse_report(report, job.scanner, sources, job.profile)
 
@@ -310,10 +312,13 @@ def finalize(attempt_id, payload):
                     if bool(parsed) != (payload["exit_code"] == 10):
                         raise ParseError("exit_report_mismatch")
                 elif attempt.job.scanner == "codeql":
-                    from .codeql_ci import parse_report
+                    from .codeql_ci import parse_report, uncovered_languages
 
-                    parsed = parse_report(report, run.snapshot)
-                    coverage = "complete"
+                    parsed = parse_report(report, run.snapshot, attempt.job.profile)
+                    uncovered = uncovered_languages(run.snapshot.manifest)
+                    coverage = "partial" if uncovered else "complete"
+                    if uncovered:
+                        diagnostic = "codeql_uncovered:" + ",".join(uncovered)
                 elif attempt.job.scanner in {"osv", "checkov"}:
                     parsed, coverage = source_check_report(attempt.job, run.snapshot, report)
                     if bool(parsed) != (payload["exit_code"] == 1):

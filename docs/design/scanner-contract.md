@@ -8,10 +8,10 @@ coverage. parse(artifacts) → observation.schema.json[] с evidence references.
 Не принимать argv/image/mounts от пользователя; JobSpec генерирует trusted adapter,
 runner дополнительно сверяет allowlist. Schema не заменяет runtime policy.
 
-Текущий adapter: pinned Semgrep OSS 1.145.0, Python/JavaScript/TypeScript,
-собственный local MIT pack (4 правила), parser v2. Rule metadata
-доверенная/закреплённая; report недоверенный. Mapping ERROR→high, WARNING→medium,
-INFO→info; сохранять original. Неизвестная severity/version → parse error.
+Semgrep OSS 1.145.0 загружает закреплённый локальный набор из 293 правил для 21 языка и формата.
+Набор включает правила ASOC, MIT-правила GitLab и проверки Go по Apache-2.0. Идентификатор,
+название, нормализованная критичность и CWE берутся из утверждённого набора. Исходная
+критичность сохраняется. Неизвестные правила, уровни и версии отклоняются.
 Clean/findings определяются после валидного report и coverage, exit status отдельно.
 Лимит report 20 MiB; paths должны находиться в manifest snapshot; end>=start.
 Не выдумывать CVE, trace, git SHA. Версия проверена в Linux; license_reviewed закреплён в operator profile.
