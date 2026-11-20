@@ -46,7 +46,12 @@ def context_from_env(env):
         mr = env["CI_PIPELINE_SOURCE"] == "merge_request_event" and bool(
             env.get("APPSEC_OIDC_TOKEN")
         )
-        if (env["CI_PIPELINE_SOURCE"] != "push" and not mr) or env.get("CI_COMMIT_TAG"):
+        tag = bool(env.get("CI_COMMIT_TAG"))
+        if (env["CI_PIPELINE_SOURCE"] != "push" and not mr) or (
+            tag and not env.get("APPSEC_OIDC_TOKEN")
+        ):
+            raise ValueError()
+        if mr and env.get("CI_MERGE_REQUEST_EVENT_TYPE", "detached") != "detached":
             raise ValueError()
         if not mr and env.get("CI_COMMIT_REF_PROTECTED") != "true":
             raise ValueError()
@@ -58,6 +63,10 @@ def context_from_env(env):
             "commit_sha": env["CI_COMMIT_SHA"],
             "source": "merge_request_event" if mr else "push",
         }
+        if tag:
+            if env["CI_COMMIT_TAG"] != env["CI_COMMIT_REF_NAME"]:
+                raise ValueError()
+            context["ref_type"] = "tag"
         if mr:
             context.update(
                 mr_iid=int(env["CI_MERGE_REQUEST_IID"]),
@@ -69,7 +78,9 @@ def context_from_env(env):
             raise ValueError()
         return context
     except (KeyError, ValueError):
-        raise Failure("Only protected branch push pipelines are supported") from None
+        raise Failure(
+            "Only protected branch/tag push and same-project detached MR pipelines are supported"
+        ) from None
 
 
 def request(base, token, path, payload=None, timeout=20):
@@ -94,9 +105,17 @@ def request(base, token, path, payload=None, timeout=20):
 
 
 def validate(result, context, check_id=None, policy_hash=None):
+    # Only the API can capture detached MR target identity. It is pinned after the
+    # initial response and cannot change while polling this check.
+    expected = context
+    if context.get("source") == "merge_request_event" and "target_sha" not in context:
+        captured = result.get("context", {}).get("target_sha") if isinstance(result, dict) else None
+        if not isinstance(captured, str) or not re.fullmatch(r"[a-f0-9]{40}", captured):
+            raise Failure("MR target SHA was not captured by the API")
+        expected = {**context, "target_sha": captured}
     if (
         not isinstance(result, dict)
-        or result.get("context") != context
+        or result.get("context") != expected
         or not re.fullmatch(r"[a-f0-9-]{36}", result.get("id", ""))
         or not re.fullmatch(r"[a-f0-9]{64}", result.get("policy_sha256", ""))
         or (check_id is not None and result["id"] != check_id)
@@ -140,6 +159,7 @@ def run(env=os.environ):
         raise Failure("Set APPSEC_API_URL, APPSEC_CI_TOKEN and timeout 1..1800 seconds") from None
     deadline = time.monotonic() + budget
     result = validate(request(base, token, checks_path, context, timeout=min(20, budget)), context)
+    context = result["context"]
     check_id, policy_hash = result["id"], result["policy_sha256"]
     while True:
         remaining = deadline - time.monotonic()

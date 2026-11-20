@@ -1,0 +1,44 @@
+{
+  "public_origin": "https://appsec.corp.example",
+  "secret_key_file": "/run/secrets/appsec-django-key",
+  "fingerprint_key_file": "/run/secrets/appsec-fingerprint-key",
+  "oidc": {
+    "issuer": "https://sso.corp.example/realms/appsec",
+    "client_id": "appsec-backend",
+    "client_secret_file": "/run/secrets/appsec-oidc-secret"
+  },
+  "postgres": {
+    "host": "postgres.corp.example",
+    "port": 5432,
+    "database": "appsec",
+    "user": "appsec",
+    "password_file": "/run/secrets/appsec-postgres-password",
+    "sslmode": "verify-full",
+    "root_ca_file": "/etc/appsec/postgres-ca.pem"
+  },
+  "s3": {
+    "endpoint": "https://s3.corp.example",
+    "bucket": "appsec-artifacts",
+    "access_key_file": "/run/secrets/appsec-s3-access",
+    "secret_key_file": "/run/secrets/appsec-s3-secret"
+  },
+  "gitlab": {
+    "origin": "https://gitlab.corp.example",
+    "source_config_file": "/run/secrets/appsec-gitlab-source.json",
+    "merge_config_file": "/run/secrets/appsec-gitlab-merge.json"
+  },
+  "temporal_address": "temporal.corp.example:7233",
+  "temporal_namespace": "appsec-production",
+  "scanner_profiles": {
+    "semgrep": "/etc/appsec/semgrep-profile.json",
+    "gitleaks": "/etc/appsec/gitleaks-profile.json",
+    "syft": "/etc/appsec/syft-profile.json",
+    "grype": "/etc/appsec/grype-profile.json"
+  },
+  "secure_cookies": true,
+  "runner_allow_legacy_bootstrap": false,
+  "service_secret_files": {
+    "dast_config": "/run/secrets/appsec-dast.json",
+    "issue_tracker_config": "/run/secrets/appsec-issue-tracker.json"
+  }
+}

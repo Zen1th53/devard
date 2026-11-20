@@ -108,7 +108,7 @@ def inventory_profile(scanner):
             key: profile[key]
             for key in ("image", "scanner_version", "rules_sha256", "platform", "license_reviewed")
         }
-        if scanner == "grype":
+        if scanner in {"grype", "trivy"}:
             for field in (
                 "database_sha256",
                 "database_built_at",
@@ -123,14 +123,23 @@ def inventory_profile(scanner):
                 raise ValueError()
             if datetime.now(timezone.utc) - built > timedelta(hours=72):
                 raise ProfileUnavailable(
-                    "База уязвимостей Grype старше 72 часов. Обновите подготовленный снимок базы."
+                    f"База уязвимостей {scanner} старше 72 часов. Обновите подготовленный снимок базы."
                 )
+        if scanner == "trivy" and (
+            profile["database_schema"] != "2"
+            or not re.fullmatch(
+                r"ghcr\.io/aquasecurity/trivy-db@sha256:[a-f0-9]{64}", profile["database_source"]
+            )
+        ):
+            raise ValueError()
         return {
             **selected,
             "id": scanner + "-sbom-v1",
             "languages": [],
             "rule_count": 0,
-            "parser_version": scanner + "-cyclonedx-v1",
+            "parser_version": "trivy-sbom-json-v1"
+            if scanner == "trivy"
+            else scanner + "-cyclonedx-v1",
         }
     except (ValueError, KeyError, TypeError, OSError):
         raise ProfileUnavailable() from None

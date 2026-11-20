@@ -43,7 +43,12 @@ def configuration(project_id, api_url, image, local_http=False):
     return {
         "workflow": {
             "rules": [
-                {"if": '$CI_PIPELINE_SOURCE == "merge_request_event"'},
+                {
+                    "if": '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_EVENT_TYPE == "detached"'
+                },
+                {
+                    "if": '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG && $CI_COMMIT_REF_PROTECTED == "true"'
+                },
                 {"if": '$CI_PIPELINE_SOURCE == "push" && $CI_OPEN_MERGE_REQUESTS', "when": "never"},
                 {
                     "if": '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'

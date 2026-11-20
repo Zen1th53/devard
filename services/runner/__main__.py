@@ -3,13 +3,20 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 from .runtime import Runtime, preflight
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class API:
@@ -21,7 +28,8 @@ class API:
         url = self.base + (f"attempts/{self.attempt}/" if self.attempt else "") + suffix
         if isinstance(data, dict):
             data = json.dumps(data).encode()
-        return urllib.request.urlopen(
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        return opener.open(
             urllib.request.Request(
                 url,
                 data=data,
@@ -50,6 +58,47 @@ class API:
             return json.load(response)
 
 
+def credentials(profiles):
+    raw = os.environ.get("APPSEC_RUNNER_IDENTITIES_JSON")
+    if raw:
+        try:
+            values = json.loads(raw)
+            if not isinstance(values, list) or not 1 <= len(values) <= 1000:
+                raise ValueError()
+            result = []
+            for value in values:
+                if not isinstance(value, dict) or set(value) != {"id", "token", "scanners"}:
+                    raise ValueError()
+                if (
+                    not isinstance(value["token"], str)
+                    or not value["token"].startswith("asoc_runner_")
+                    or len(value["token"]) != 55
+                ):
+                    raise ValueError()
+                if (
+                    not isinstance(value["id"], str)
+                    or not isinstance(value["scanners"], list)
+                    or not value["scanners"]
+                    or set(value["scanners"]) - set(profiles)
+                ):
+                    raise ValueError()
+                uuid.UUID(value["id"])
+                if not re.fullmatch(r"asoc_runner_[A-Za-z0-9_-]{43}", value["token"]) or len(
+                    set(value["scanners"])
+                ) != len(value["scanners"]):
+                    raise ValueError()
+                result.append(value)
+            return result
+        except (ValueError, TypeError, KeyError):
+            raise SystemExit("Invalid runner identity configuration") from None
+    token = os.environ.get("APPSEC_RUNNER_TOKEN")
+    if not token:
+        raise SystemExit("Enroll a project runner identity first")
+    # This transitional token works only if the API explicitly permits legacy
+    # bootstrap, and never leases a project which has an enrollment record.
+    return [{"id": "legacy-bootstrap", "token": token, "scanners": list(profiles)}]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--api", required=True)
@@ -65,7 +114,7 @@ def main():
         raise SystemExit("Use HTTPS for remote control plane")
     profile = json.loads(args.profile.read_text())
     profiles = {"semgrep": profile, **profile.get("additional_scanners", {})}
-    if set(profiles) - {"semgrep", "gitleaks", "syft", "grype"}:
+    if set(profiles) - {"semgrep", "gitleaks", "syft", "grype", "trivy"}:
         raise SystemExit("Unsupported scanner allowlist")
     for allowed in profiles.values():
         preflight(allowed)
@@ -75,10 +124,30 @@ def main():
         owner = hashlib.sha256(args.runner_id.encode()).hexdigest()[:20]
         runtime = Runtime(args.workspace / "jobs", owner)
         runtime.reap(startup=True)
-        api = API(args.api, os.environ["APPSEC_RUNNER_TOKEN"])
+        identities = credentials(profiles)
+        position = 0
+        unavailable = set()
         while True:
             runtime.reap()
-            job = api.call("lease", {"runner_id": args.runner_id, "scanners": list(profiles)})
+            job = None
+            for offset in range(len(identities)):
+                index = (position + offset) % len(identities)
+                identity = identities[index]
+                api = API(args.api, identity["token"])
+                try:
+                    job = api.call(
+                        "lease", {"runner_id": args.runner_id, "scanners": identity["scanners"]}
+                    )
+                except urllib.error.HTTPError as exc:
+                    if exc.code not in {401, 403}:
+                        raise RuntimeError("Lease transport failed") from None
+                    if identity["id"] not in unavailable:
+                        print("Runner identity rejected; update enrollment credentials", flush=True)
+                        unavailable.add(identity["id"])
+                    continue
+                if job:
+                    position = (index + 1) % len(identities)
+                    break
             if job:
                 attempt_api = API(args.api, job["capability"], job["attempt_id"])
                 if any(
@@ -87,8 +156,8 @@ def main():
                 ):
                     attempt_api.call("finalize", {"outcome": "failed", "exit_code": None})
                     raise RuntimeError("Job profile differs from runner allowlist")
-                if job.get("scanner") == "grype":
-                    allowed = profiles["grype"]
+                if job.get("scanner") in {"grype", "trivy"}:
+                    allowed = profiles[job["scanner"]]
                     if any(
                         job["profile"].get(k) != allowed.get(k)
                         for k in ("database_sha256", "database_built_at", "database_schema")
@@ -107,7 +176,7 @@ def main():
                 try:
                     attempt_api.call("finalize", outcome)
                 except urllib.error.HTTPError as exc:
-                    if exc.code != 409:
+                    if exc.code not in {401, 403, 409}:
                         raise RuntimeError("Finalize transport failed") from None
             if args.once:
                 return

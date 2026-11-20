@@ -147,6 +147,21 @@ def check_remote(broker, b):
 def gate_valid(gate, p, check):
     if holds.active(p.id, check.context.get("mr_iid")).exists():
         raise Rejected("security_hold")
+    from .waivers import live_validity
+
+    if not live_validity(gate.inputs):
+        raise Rejected("waiver_changed")
+    if str(p.id) in settings.TRIVY_PROJECT_IDS:
+        from .profile import inventory_profile
+
+        if not settings.TRIVY_PROFILE:
+            raise Rejected("scanner_profile_changed")
+        active_profile = inventory_profile("trivy")
+        if active_profile is None:
+            raise Rejected("scanner_profile_changed")
+        captured = next((j for j in gate.inputs.get("jobs", []) if j["scanner"] == "trivy"), None)
+        if not captured or captured.get("profile_sha256") != gates.digest(active_profile):
+            raise Rejected("scanner_profile_changed")
     if gate.status != "pass":
         raise Rejected("gate_not_pass")
     if not gate.expires_at or gate.expires_at <= timezone.now():
@@ -237,6 +252,8 @@ def decide(broker, p, iid, sha=None):
     target = branch.get("commit", {}).get("id")
     if not isinstance(target, str) or not gitlab.SHA.fullmatch(target):
         raise Rejected("target_unavailable")
+    if check.context.get("target_sha") != target:
+        raise Rejected("target_sha_changed")
     return {
         "source_sha": source,
         "target_sha": target,

@@ -1,0 +1,14 @@
+[Unit]
+Description=AppSec project-scoped offline Trivy SBOM worker
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=/workspace
+ExecStart=/usr/bin/python3 /workspace/infra/dev/run_guest_runner.py %h/.config/appsec/trivy-runner-env.json --api http://127.0.0.1:18000 --profile %h/.config/appsec/trivy-scanner-profile.json --workspace %h/appsec-trivy --runner-id local-linux-trivy
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

@@ -20,6 +20,7 @@ from .models import (
     SourceSnapshot,
 )
 from .profile import active_profile, gitleaks_profile, inventory_profile
+from .scan_options import exclusions, selection
 from .storage import store
 
 
@@ -76,12 +77,19 @@ def upload_snapshot(user, project_id, upload):
             temporary.unlink(missing_ok=True)
 
 
-def create_run(user, project_id, snapshot_id, key):
+def create_run(user, project_id, snapshot_id, key, selected_scanners=None, excluded_paths=None):
     if not key or len(key) > 128:
         raise ValidationError("Idempotency-Key required, maximum 128 characters")
-    request_hash = hashlib.sha256(
-        json.dumps({"snapshot_id": str(snapshot_id)}, sort_keys=True).encode()
-    ).hexdigest()
+    custom = selected_scanners is not None or excluded_paths is not None
+    try:
+        requested = selection(selected_scanners) if selected_scanners is not None else None
+        excluded = exclusions(excluded_paths or [])
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+    payload = {"snapshot_id": str(snapshot_id)}
+    if custom:
+        payload.update(selected_scanners=requested, excluded_paths=excluded)
+    request_hash = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     with transaction.atomic():
         authorize(user, project_id, "scan:run:static")
         # Serialize creation within a project, including concurrent key replays.
@@ -94,13 +102,65 @@ def create_run(user, project_id, snapshot_id, key):
         snapshot = SourceSnapshot.objects.filter(project=project, id=snapshot_id).first()
         if snapshot is None:
             raise Http404
-        profile = active_profile()
-        secrets_profile = gitleaks_profile() if profile else None
-        sbom_profile = inventory_profile("syft") if profile else None
-        vulnerability_profile = inventory_profile("grype") if sbom_profile else None
+        if custom and snapshot.origin.get("kind", "zip") != "zip":
+            raise ValidationError("Preliminary scope is available for manual ZIP snapshots only")
+        trivy_enabled = str(project_id) in settings.TRIVY_PROJECT_IDS
+        if trivy_enabled and not settings.TRIVY_PROFILE:
+            raise ValidationError("Enabled Trivy profile is unavailable")
+        if custom:
+            wanted = set(
+                requested
+                or ["semgrep", "gitleaks", "syft", "grype"] + (["trivy"] if trivy_enabled else [])
+            )
+            if wanted & {"grype", "trivy"}:
+                wanted.add("syft")
+            if "trivy" in wanted and not trivy_enabled:
+                raise ValidationError("Trivy is not enabled for this project")
+            profiles = {
+                name: (
+                    active_profile()
+                    if name == "semgrep"
+                    else gitleaks_profile()
+                    if name == "gitleaks"
+                    else inventory_profile(name)
+                )
+                for name in wanted
+            }
+            if any(value is None for value in profiles.values()):
+                raise ValidationError("Every selected scanner requires a verified active profile")
+            if excluded and "semgrep" not in wanted:
+                raise ValidationError("Path exclusions apply to Semgrep only; select Semgrep")
+            profile = profiles.get("semgrep")
+            secrets_profile = profiles.get("gitleaks")
+            sbom_profile = profiles.get("syft")
+            vulnerability_profile = profiles.get("grype")
+            trivy_profile = profiles.get("trivy")
+        else:
+            profile = active_profile()
+            secrets_profile = gitleaks_profile() if profile else None
+            sbom_profile = inventory_profile("syft") if profile else None
+            vulnerability_profile = inventory_profile("grype") if sbom_profile else None
+            trivy_profile = inventory_profile("trivy") if trivy_enabled else None
+            if trivy_enabled and (not profile or not sbom_profile or not trivy_profile):
+                raise ValidationError(
+                    "Enabled Trivy requires verified Semgrep, Syft and Trivy profiles"
+                )
+        run_profile = dict(profile or {"id": "python-semgrep-local-v1", "runtime_ready": False})
+        if custom:
+            if not profile:
+                run_profile = {"id": "preliminary-static-v1", "runtime_ready": True}
+            run_profile.update(
+                analysis_scope="preliminary",
+                preliminary=True,
+                requested_scanners=requested,
+                selected_scanners=sorted(wanted),
+                excluded_paths=excluded,
+            )
+            if profile:
+                profile = {**profile, "excluded_paths": excluded}
         if settings.ORCHESTRATION not in {"legacy", "temporal"}:
             raise ValidationError("Unknown orchestration backend")
-        temporal = settings.ORCHESTRATION == "temporal" and bool(profile)
+        temporal = settings.ORCHESTRATION == "temporal" and bool(profile or custom)
         run = ScanRun.objects.create(
             orchestration="temporal" if temporal else "legacy",
             project=project,
@@ -108,16 +168,17 @@ def create_run(user, project_id, snapshot_id, key):
             created_by=user,
             idempotency_key=key,
             request_sha256=request_hash,
-            profile=profile or {"id": "python-semgrep-local-v1", "runtime_ready": False},
-            status="preparing" if temporal else ("queued" if profile else "pending"),
+            profile=run_profile,
+            status="preparing" if temporal else ("queued" if profile or custom else "pending"),
         )
         # Pending until a verified image/rules profile is configured; no fake progress.
-        ScannerJob.objects.create(
-            run=run,
-            profile=profile or {},
-            max_attempts=2,
-            status="blocked" if temporal or not profile else "queued",
-        )
+        if profile or not custom:
+            ScannerJob.objects.create(
+                run=run,
+                profile=profile or {},
+                max_attempts=2,
+                status="blocked" if temporal or not profile else "queued",
+            )
         if secrets_profile:
             ScannerJob.objects.create(
                 run=run,
@@ -141,6 +202,16 @@ def create_run(user, project_id, snapshot_id, key):
                 depends_on=sbom_job,
                 profile=vulnerability_profile,
                 max_attempts=2,
+                status="blocked",
+            )
+        if trivy_profile:
+            ScannerJob.objects.create(
+                run=run,
+                scanner="trivy",
+                depends_on=sbom_job,
+                profile=trivy_profile,
+                max_attempts=2,
+                required=True,
                 status="blocked",
             )
         OutboxEvent.objects.create(run=run, kind="run.created", payload={"status": run.status})

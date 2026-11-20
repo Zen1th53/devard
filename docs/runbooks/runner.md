@@ -37,3 +37,39 @@ hard timeout → restart/reap → late finalize 409. Policy unit test прове
 argv и не доказывает runtime enforcement. На текущем стенде эти сценарии выполнены
 в Linux VM; независимые результаты и проверенный source SHA256 — в
 .local/evidence/independent-review.md. Порядок повторения — linux-vm.md.
+
+## Project-scoped identities — current configuration
+
+The shared APPSEC_RUNNER_TOKEN is now a migration-only bootstrap. Ordinary runtime
+uses one credential per project identity; the API defaults to rejecting bootstrap.
+Home → «Исполнители анализа» allows project Maintainer/Owner to register, rotate and
+revoke a runner with explicit scanner capabilities. A credential appears once and
+must be transferred through a protected channel into runner-only configuration.
+Rotation/revoke interrupts current attempts; retry is bounded by the job budget.
+
+Local stand enrollment (authorized project scopes only, no secret output):
+
+```sh
+.venv/bin/python infra/dev/enroll_runners.py --actor owner
+.venv/bin/python infra/dev/resume_vm.py
+```
+
+The helper maintains mode0600 `.local/runner-identities.json`. resume_vm copies it
+into the private guest runner environment and uses APPSEC_RUNNER_IDENTITIES_JSON.
+It does not copy control-plane, S3, GitLab or SSO credentials. Use `--project UUID`
+to limit a helper invocation; credentials for other previously enrolled projects
+are retained. New projects require explicit enrollment and daemon config update.
+
+Manifest format (the actual token is generated once by the API): a JSON array of
+objects with `id` (runner UUID), `token`, and `scanners`. IDs and revisions are
+server-bound; `--runner-id` does not change project authority. Never put this
+manifest in a repository, project snapshot, CI artifact or command argument.
+
+The current local daemon has enrolled project credentials and
+APPSEC_RUNNER_ALLOW_LEGACY_BOOTSTRAP=0. If a migration temporarily enables the flag,
+no project with any registry record can use shared bootstrap, including after all
+its identities are revoked. Re-enroll a new identity to recover a revoked runner.
+
+Before running restore/recovery tests that create a new project, enroll that
+project explicitly. A queued job without an eligible active runner is expected and
+must not be worked around by restoring global bootstrap.

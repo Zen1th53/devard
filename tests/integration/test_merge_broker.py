@@ -76,6 +76,7 @@ def broker(identity, monkeypatch, settings):
         context,
     )
     assert response.status_code == 202, response.data
+    context.update(response.data["context"])
     check = CICheck.objects.get()
     check.source_import.run = run
     check.source_import.save(update_fields=["run"])

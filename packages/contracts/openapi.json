@@ -354,6 +354,28 @@
                   "snapshot_id": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "selected_scanners": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "items": {
+                      "enum": [
+                        "semgrep",
+                        "gitleaks",
+                        "syft",
+                        "grype",
+                        "trivy"
+                      ]
+                    }
+                  },
+                  "excluded_paths": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
                   }
                 }
               }
@@ -3600,6 +3622,1778 @@
         },
         "description": "Raw request body authenticated with per-project HMAC-SHA256 and a one-attempt nonce. Not a session or CI-token endpoint."
       }
+    },
+    "/findings/{id}/waivers": {
+      "get": {
+        "operationId": "findingWaivers",
+        "x-permission": "findings:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskWaivers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        }
+      },
+      "post": {
+        "operationId": "riskWaiverRequest",
+        "x-permission": "waiver:request",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskWaiver"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskWaiverInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waivers/{id}/decision": {
+      "post": {
+        "operationId": "riskWaiverDecide",
+        "x-permission": "waiver:approve",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskWaiver"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskWaiverDecision"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/waivers/{id}/revoke": {
+      "post": {
+        "operationId": "riskWaiverRevoke",
+        "x-permission": "waiver:approve",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskWaiver"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskWaiverRevoke"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/findings/{id}/lifecycle": {
+      "get": {
+        "operationId": "findingLifecycle",
+        "x-permission": "findings:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingLifecycle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        }
+      }
+    },
+    "/scan-runs/{id}/reconcile-findings": {
+      "post": {
+        "operationId": "findingLifecycleReconcile",
+        "x-permission": "finding:triage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingReconciliation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        }
+      }
+    },
+    "/findings/{id}/correlations": {
+      "get": {
+        "operationId": "findingCorrelations",
+        "x-permission": "findings:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingCorrelations"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        }
+      },
+      "post": {
+        "operationId": "findingCorrelationCreate",
+        "x-permission": "finding:triage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrelationLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrelationInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/correlations/{id}": {
+      "post": {
+        "operationId": "findingCorrelationChange",
+        "x-permission": "finding:triage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrelationLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrelationChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/issue-tracker": {
+      "get": {
+        "operationId": "issueTrackerSettings",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueTrackerSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        }
+      },
+      "post": {
+        "operationId": "issueTrackerConfigure",
+        "x-permission": "credential:write",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueTracker"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueTrackerInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/issue-tracker/credential": {
+      "post": {
+        "operationId": "issueTrackerCredential",
+        "x-permission": "credential:write",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueTrackerCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueTrackerCredentialInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/findings/{id}/issues": {
+      "get": {
+        "operationId": "findingIssues",
+        "x-permission": "findings:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingIssues"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        }
+      },
+      "post": {
+        "operationId": "findingIssueCreate",
+        "x-permission": "finding:triage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueAttempt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          },
+          "202": {
+            "description": "Unknown outcome; reconcile this attempt before another create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueAttempt"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/issue-attempts/{id}/reconcile": {
+      "post": {
+        "operationId": "findingIssueReconcile",
+        "x-permission": "finding:triage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueAttempt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        }
+      }
+    },
+    "/finding-issues/{id}/sync": {
+      "post": {
+        "operationId": "findingIssueSync",
+        "x-permission": "finding:triage",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingIssue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision/context/idempotency conflict"
+          },
+          "503": {
+            "description": "Dependency unavailable; no automatic write retry"
+          }
+        }
+      }
+    },
+    "/projects/{id}/runners": {
+      "get": {
+        "operationId": "projectRunners",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        }
+      },
+      "post": {
+        "operationId": "enrollRunner",
+        "x-permission": "credential:write",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerIssued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/runners/{runner_id}/rotate": {
+      "post": {
+        "operationId": "rotateRunner",
+        "x-permission": "credential:write",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "runner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerIssued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/runners/{runner_id}/revoke": {
+      "post": {
+        "operationId": "revokeRunner",
+        "x-permission": "credential:write",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "runner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerIdentity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/release-decision": {
+      "get": {
+        "operationId": "releaseDecision",
+        "x-permission": "gate:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        }
+      }
+    },
+    "/projects/{id}/dast/targets": {
+      "get": {
+        "operationId": "dastTargets",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        }
+      },
+      "post": {
+        "operationId": "dastTargetCreate",
+        "x-permission": "target:edit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastTarget"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DastTargetInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/dast/targets/{target_id}/approve": {
+      "post": {
+        "operationId": "dastTargetApprove",
+        "x-permission": "target:approve",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastTarget"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/dast/runs": {
+      "get": {
+        "operationId": "dastRuns",
+        "x-permission": "run:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastRuns"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        }
+      },
+      "post": {
+        "operationId": "dastRunCreate",
+        "x-permission": "scan:run:dast",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DastRunInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/dast/runs/{run_id}/cancel": {
+      "post": {
+        "operationId": "dastCancel",
+        "x-permission": "scan:run:dast",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/dast/lease": {
+      "post": {
+        "operationId": "dastLease",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "dastRunnerIdentity": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastLease"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          },
+          "204": {
+            "description": "No eligible scan"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DastLeaseInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/dast/runs/{run_id}/state": {
+      "post": {
+        "operationId": "dastState",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "dastAttemptCapability": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/dast/runs/{run_id}/complete": {
+      "post": {
+        "operationId": "dastComplete",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "dastAttemptCapability": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DastReport"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/dast/targets/{target_id}/gate": {
+      "get": {
+        "operationId": "dastTargetGate",
+        "x-permission": "gate:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current effective target-only DAST gate; does not authorize code merge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastTargetGate"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          }
+        }
+      },
+      "post": {
+        "operationId": "dastTargetGateEvaluate",
+        "x-permission": "gate:evaluate",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Immutable target DAST evaluation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastGateEvaluation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No user policy fields allowed"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3629,6 +5423,16 @@
         "in": "header",
         "name": "X-AppSec-Hook-Signature",
         "description": "Per-project HMAC-SHA256 of exact request body, bound to a single merge attempt nonce."
+      },
+      "dastRunnerIdentity": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Project-scoped revocable ASOC runner identity, never a browser session or shared token."
+      },
+      "dastAttemptCapability": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Signed short-lived run/target/runner-revision capability; registry and target revalidated for every callback."
       }
     },
     "schemas": {
@@ -3751,6 +5555,12 @@
           },
           "source": {
             "$ref": "#/components/schemas/SourceOrigin"
+          },
+          "analysis_scope": {
+            "enum": [
+              "full",
+              "preliminary"
+            ]
           }
         },
         "required": [
@@ -4063,6 +5873,12 @@
           "project_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "dynamic": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DynamicOccurrence"
+            }
           }
         },
         "required": [
@@ -4541,6 +6357,11 @@
           },
           "evaluator_version": {
             "type": "string"
+          },
+          "waiver_mode": {
+            "enum": [
+              "finding-source-v1"
+            ]
           }
         },
         "required": [
@@ -4581,6 +6402,10 @@
               "string",
               "null"
             ],
+            "format": "uuid"
+          },
+          "waiver_id": {
+            "type": "string",
             "format": "uuid"
           }
         },
@@ -5357,6 +7182,20 @@
           },
           "target_ref": {
             "type": "string"
+          },
+          "ref_type": {
+            "enum": [
+              "tag"
+            ]
+          },
+          "target_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "mr_mode": {
+            "enum": [
+              "detached"
+            ]
           }
         }
       },
@@ -5675,6 +7514,12 @@
           },
           "config_path": {
             "type": "string"
+          },
+          "ref_type": {
+            "enum": [
+              "branch",
+              "tag"
+            ]
           }
         }
       },
@@ -6214,6 +8059,1975 @@
         },
         "required": [
           "allow"
+        ]
+      },
+      "RiskWaiver": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "finding_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "context_sha256": {
+            "type": "string"
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "requested_by_id": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "compensating_controls": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "enum": [
+              "requested",
+              "approved",
+              "rejected",
+              "revoked"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "decided_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_by_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decision_reason": {
+            "type": "string"
+          },
+          "revoked_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revoke_reason": {
+            "type": "string"
+          },
+          "effective": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "finding_id",
+          "snapshot_id",
+          "context_sha256",
+          "requested_by",
+          "requested_by_id",
+          "created_at",
+          "rationale",
+          "compensating_controls",
+          "expires_at",
+          "status",
+          "revision",
+          "decided_by",
+          "decided_by_id",
+          "decided_at",
+          "decision_reason",
+          "revoked_by",
+          "revoked_at",
+          "revoke_reason",
+          "effective"
+        ]
+      },
+      "RiskWaiverSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "archive_sha256": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "archive_sha256",
+          "commit_sha",
+          "ref",
+          "created_at"
+        ]
+      },
+      "RiskWaivers": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskWaiver"
+            }
+          },
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskWaiverSnapshot"
+            }
+          },
+          "can_request": {
+            "type": "boolean"
+          },
+          "can_approve": {
+            "type": "boolean"
+          },
+          "current_user_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "results",
+          "snapshots",
+          "can_request",
+          "can_approve",
+          "current_user_id"
+        ]
+      },
+      "RiskWaiverInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 2000
+          },
+          "compensating_controls": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 4000
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "rationale",
+          "compensating_controls",
+          "expires_at"
+        ]
+      },
+      "RiskWaiverDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "approve",
+              "reject"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "decision",
+          "reason",
+          "expected_revision"
+        ]
+      },
+      "RiskWaiverRevoke": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "reason",
+          "expected_revision"
+        ]
+      },
+      "RiskWaiverEvidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "finding_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "context_sha256": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "requested_by_id": {
+            "type": "integer"
+          },
+          "approved_by_id": {
+            "type": "integer"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "compensating_controls": {
+            "type": "string"
+          },
+          "approval_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "finding_id",
+          "snapshot_id",
+          "context_sha256",
+          "revision",
+          "requested_by_id",
+          "approved_by_id",
+          "approved_at",
+          "expires_at",
+          "rationale",
+          "compensating_controls",
+          "approval_reason"
+        ]
+      },
+      "FindingSourceScope": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "gitlab"
+            ]
+          },
+          "instance_url": {
+            "type": "string"
+          },
+          "remote_project_id": {
+            "type": "integer"
+          },
+          "repository_path": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "instance_url",
+          "remote_project_id",
+          "repository_path",
+          "ref"
+        ]
+      },
+      "FindingContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scanner": {
+            "type": "string"
+          },
+          "source_scope": {
+            "$ref": "#/components/schemas/FindingSourceScope"
+          },
+          "scope_sha256": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved",
+              "reopened"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "first_seen_run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_seen_run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_checked_run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fixed_in_run_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "scanner",
+          "source_scope",
+          "scope_sha256",
+          "status",
+          "revision",
+          "first_seen_run_id",
+          "last_seen_run_id",
+          "last_checked_run_id",
+          "fixed_in_run_id"
+        ]
+      },
+      "FindingLifecycleEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "context_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previous_status": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "context_id",
+          "run_id",
+          "previous_status",
+          "status",
+          "reason",
+          "created_at"
+        ]
+      },
+      "FindingLifecycle": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contexts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingContext"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingLifecycleEvent"
+            }
+          }
+        },
+        "required": [
+          "contexts",
+          "events"
+        ]
+      },
+      "FindingReconciliation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "skipped"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "baseline_run_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "changes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "code",
+          "baseline_run_ids",
+          "changes"
+        ]
+      },
+      "CorrelationFinding": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "severity"
+        ]
+      },
+      "CorrelationEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "actor",
+          "created_at",
+          "revision",
+          "kind",
+          "active",
+          "reason"
+        ]
+      },
+      "CorrelationLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "other_finding": {
+            "$ref": "#/components/schemas/CorrelationFinding"
+          },
+          "kind": {
+            "enum": [
+              "hypothesis",
+              "confirmed"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "updated_by": {
+            "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CorrelationEvent"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "other_finding",
+          "kind",
+          "active",
+          "reason",
+          "revision",
+          "updated_by",
+          "history"
+        ]
+      },
+      "FindingCorrelations": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CorrelationLink"
+            }
+          },
+          "can_manage": {
+            "type": "boolean"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CorrelationFinding"
+            }
+          }
+        },
+        "required": [
+          "results",
+          "can_manage",
+          "candidates"
+        ]
+      },
+      "CorrelationInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target_finding_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "hypothesis",
+              "confirmed"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "target_finding_id",
+          "kind",
+          "reason"
+        ]
+      },
+      "CorrelationChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "hypothesis",
+              "confirmed"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "kind",
+          "active",
+          "reason",
+          "expected_revision"
+        ]
+      },
+      "IssueTracker": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "secret_ref": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "secret_ref",
+          "enabled",
+          "revision"
+        ]
+      },
+      "IssueTrackerBinding": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "secret_ref": {
+            "type": "string"
+          },
+          "remote_project_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "secret_ref",
+          "remote_project_id"
+        ]
+      },
+      "IssueTrackerInstance": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instance_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id",
+          "url"
+        ]
+      },
+      "IssueTrackerSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tracker": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssueTracker"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueTrackerBinding"
+            }
+          },
+          "approved_instances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueTrackerInstance"
+            }
+          },
+          "can_manage": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tracker",
+          "bindings",
+          "approved_instances",
+          "can_manage"
+        ]
+      },
+      "IssueTrackerInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "secret_ref": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "secret_ref"
+        ]
+      },
+      "IssueTrackerCredentialInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instance_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "remote_project_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "token": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 4096,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "instance_id",
+          "remote_project_id",
+          "token"
+        ]
+      },
+      "IssueTrackerCredential": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "secret_ref": {
+            "type": "string"
+          },
+          "remote_project_id": {
+            "type": "integer"
+          },
+          "bot_user_id": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        },
+        "required": [
+          "secret_ref",
+          "remote_project_id",
+          "bot_user_id",
+          "expires_at"
+        ]
+      },
+      "FindingIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "remote_iid": {
+            "type": "integer"
+          },
+          "web_url": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "opened",
+              "closed"
+            ]
+          },
+          "last_synced_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "remote_iid",
+          "web_url",
+          "state",
+          "last_synced_at"
+        ]
+      },
+      "IssueAttempt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "created",
+              "rejected",
+              "unknown"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "code",
+          "reason",
+          "created_at",
+          "finished_at"
+        ]
+      },
+      "FindingIssues": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FindingIssue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueAttempt"
+            }
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "can_manage": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "issue",
+          "attempts",
+          "configured",
+          "can_manage"
+        ]
+      },
+      "IssueInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "DynamicOccurrence": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_revision": {
+            "type": "integer"
+          },
+          "scanner": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "cwe": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "deployment_provenance": {
+            "enum": [
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "run_id",
+          "target_id",
+          "target_revision",
+          "scanner",
+          "endpoint",
+          "method",
+          "cwe",
+          "description",
+          "remediation",
+          "evidence",
+          "deployment_provenance"
+        ]
+      },
+      "RunnerIdentity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "scanners": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "semgrep",
+                "gitleaks",
+                "syft",
+                "grype",
+                "nuclei",
+                "zap",
+                "trivy"
+              ]
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "usable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "revision",
+          "scanners",
+          "created_at",
+          "created_by",
+          "last_seen_at",
+          "revoked_at",
+          "usable"
+        ]
+      },
+      "RunnerSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunnerIdentity"
+            }
+          },
+          "can_manage": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "results",
+          "can_manage"
+        ]
+      },
+      "RunnerInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "scanners": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 7,
+            "items": {
+              "enum": [
+                "semgrep",
+                "gitleaks",
+                "syft",
+                "grype",
+                "nuclei",
+                "zap",
+                "trivy"
+              ]
+            }
+          }
+        },
+        "required": [
+          "name",
+          "scanners"
+        ]
+      },
+      "RunnerIssued": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "runner": {
+            "$ref": "#/components/schemas/RunnerIdentity"
+          },
+          "token": {
+            "type": "string",
+            "description": "Displayed once; no-store; never included in metadata."
+          }
+        },
+        "required": [
+          "runner",
+          "token"
+        ]
+      },
+      "ReleaseDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tag": {
+            "type": "string"
+          },
+          "sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pipeline_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "gate_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "publication_enforced": {
+            "enum": [
+              false
+            ]
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "sha",
+          "pipeline_id",
+          "gate_id",
+          "expires_at",
+          "allowed",
+          "publication_enforced",
+          "checked_at",
+          "code"
+        ]
+      },
+      "DastTarget": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "network_ref": {
+            "type": "string"
+          },
+          "auth_ref": {
+            "type": "string"
+          },
+          "max_rps": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "approved_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openapi_paths": {
+            "type": "integer"
+          },
+          "deployment_provenance": {
+            "enum": [
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "origin",
+          "network_ref",
+          "auth_ref",
+          "max_rps",
+          "revision",
+          "approved",
+          "approved_by",
+          "openapi_paths",
+          "deployment_provenance"
+        ]
+      },
+      "DastBinding": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "network_ref": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "auth_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scanners": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "nuclei",
+                "zap"
+              ]
+            }
+          }
+        },
+        "required": [
+          "network_ref",
+          "origin",
+          "auth_refs",
+          "scanners"
+        ]
+      },
+      "DastSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DastTarget"
+            }
+          },
+          "bindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DastBinding"
+            }
+          },
+          "can_manage": {
+            "type": "boolean"
+          },
+          "can_approve": {
+            "type": "boolean"
+          },
+          "can_run": {
+            "type": "boolean"
+          },
+          "can_use_auth": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "results",
+          "bindings",
+          "can_manage",
+          "can_approve",
+          "can_run",
+          "can_use_auth"
+        ]
+      },
+      "DastTargetInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "network_ref": {
+            "type": "string"
+          },
+          "auth_ref": {
+            "type": "string"
+          },
+          "max_rps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          },
+          "openapi": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "name",
+          "network_ref"
+        ]
+      },
+      "DastHealth": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status_code": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 599
+          },
+          "auth_verified": {
+            "type": "boolean"
+          },
+          "latency_ms": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000
+          }
+        },
+        "required": []
+      },
+      "DastRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_revision": {
+            "type": "integer"
+          },
+          "scanner": {
+            "enum": [
+              "nuclei",
+              "zap"
+            ]
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "partial",
+              "failed",
+              "cancelled",
+              "timed_out"
+            ]
+          },
+          "coverage": {
+            "enum": [
+              "unknown",
+              "complete",
+              "partial"
+            ]
+          },
+          "diagnostic_code": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "findings": {
+            "type": "integer"
+          },
+          "report_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deployment_provenance": {
+            "enum": [
+              "unknown"
+            ]
+          },
+          "health": {
+            "$ref": "#/components/schemas/DastHealth"
+          }
+        },
+        "required": [
+          "id",
+          "target_id",
+          "target_revision",
+          "scanner",
+          "status",
+          "coverage",
+          "diagnostic_code",
+          "created_at",
+          "finished_at",
+          "findings",
+          "report_sha256",
+          "deployment_provenance",
+          "health"
+        ]
+      },
+      "DastRuns": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DastRun"
+            }
+          }
+        },
+        "required": [
+          "results"
+        ]
+      },
+      "DastRunInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scanner": {
+            "enum": [
+              "nuclei",
+              "zap"
+            ]
+          },
+          "mode": {
+            "enum": [
+              "baseline",
+              "healthcheck"
+            ]
+          }
+        },
+        "required": [
+          "target_id",
+          "scanner"
+        ]
+      },
+      "DastLeaseInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "scanners": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2,
+            "items": {
+              "enum": [
+                "nuclei",
+                "zap"
+              ]
+            }
+          }
+        },
+        "required": [
+          "scanners"
+        ]
+      },
+      "DastLease": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "capability": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "scanner": {
+            "enum": [
+              "nuclei",
+              "zap"
+            ]
+          },
+          "network": {
+            "type": "string"
+          },
+          "target_container": {
+            "type": "string"
+          },
+          "auth": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "openapi": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "run_id",
+          "capability",
+          "deadline",
+          "origin",
+          "profile",
+          "scanner",
+          "network",
+          "target_container",
+          "auth",
+          "openapi"
+        ]
+      },
+      "DastState": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status",
+          "deadline"
+        ]
+      },
+      "DastResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "template_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "GET"
+            ]
+          },
+          "cwe": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "matcher": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "template_id",
+          "title",
+          "severity",
+          "endpoint"
+        ]
+      },
+      "DastReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "completed",
+              "partial",
+              "failed"
+            ]
+          },
+          "diagnostic_code": {
+            "type": "string"
+          },
+          "results": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/DastResult"
+            }
+          },
+          "report_sha256": {
+            "type": "string",
+            "description": "Optional scanner digest is not accepted as proof. Server computes digest of canonical normalized results."
+          },
+          "health": {
+            "$ref": "#/components/schemas/DastHealth"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "EmptyInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "ReasonInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "DastGatePolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "evaluator_version": {
+            "type": "string"
+          },
+          "required_scanners": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "nuclei",
+                "zap"
+              ]
+            }
+          },
+          "required_mode": {
+            "enum": [
+              "baseline"
+            ]
+          },
+          "blocking_severities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_age_seconds": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "deployment_mapping_required": {
+            "type": "boolean"
+          },
+          "code_merge_authorization": {
+            "enum": [
+              false
+            ]
+          },
+          "waivers": {
+            "enum": [
+              false
+            ]
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "evaluator_version",
+          "required_scanners",
+          "required_mode",
+          "blocking_severities",
+          "max_age_seconds",
+          "scope",
+          "deployment_mapping_required",
+          "code_merge_authorization",
+          "waivers",
+          "sha256"
+        ]
+      },
+      "DastGateReason": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "scanner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finding_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "occurrence_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "code",
+          "scanner",
+          "finding_id",
+          "occurrence_id"
+        ]
+      },
+      "DastGateEvaluation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/DastGatePolicy"
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "pass",
+              "fail",
+              "error",
+              "expired"
+            ]
+          },
+          "evaluated_status": {
+            "enum": [
+              "pending",
+              "pass",
+              "fail",
+              "error",
+              "expired"
+            ]
+          },
+          "invalidation_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "input_sha256": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DastGateReason"
+            }
+          },
+          "authorization_scope": {
+            "enum": [
+              "target-only"
+            ]
+          },
+          "deployment_provenance": {
+            "enum": [
+              "unknown"
+            ]
+          },
+          "code_merge_authorization": {
+            "enum": [
+              false
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "target_id",
+          "policy",
+          "evaluated_at",
+          "expires_at",
+          "status",
+          "evaluated_status",
+          "invalidation_reason",
+          "input_sha256",
+          "inputs",
+          "reasons",
+          "authorization_scope",
+          "deployment_provenance",
+          "code_merge_authorization"
+        ]
+      },
+      "DastTargetGate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DastGateEvaluation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_evaluate": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "latest",
+          "can_evaluate"
         ]
       }
     }

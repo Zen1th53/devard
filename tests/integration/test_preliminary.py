@@ -1,0 +1,101 @@
+import hashlib
+import json
+from unittest.mock import patch
+
+import pytest
+from core.models import ScanRun
+from core.services import Conflict, create_run
+from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIClient
+
+from tests.integration.test_execution import job as job
+
+pytestmark = pytest.mark.django_db
+
+
+def test_manual_subset_capture_and_idempotency(job):
+    original, _, actor, _ = job
+    run, created = create_run(
+        actor, original.project_id, original.snapshot_id, "subset", ["semgrep"], ["tests/*"]
+    )
+    assert created and run.profile["analysis_scope"] == "preliminary"
+    assert run.profile["preliminary"] is True
+    assert run.profile["selected_scanners"] == ["semgrep"]
+    assert list(run.jobs.values_list("scanner", flat=True)) == ["semgrep"]
+    assert run.jobs.get().profile["excluded_paths"] == ["tests/*"]
+    assert (
+        create_run(
+            actor, original.project_id, original.snapshot_id, "subset", ["semgrep"], ["tests/*"]
+        )[1]
+        is False
+    )
+    with pytest.raises(Conflict):
+        create_run(actor, original.project_id, original.snapshot_id, "subset", ["semgrep"], [])
+    legacy = hashlib.sha256(
+        json.dumps({"snapshot_id": str(original.snapshot_id)}, sort_keys=True).encode()
+    ).hexdigest()
+    assert original.request_sha256 == legacy
+
+
+def test_subset_dependency_and_unavailable_engine(job):
+    original, _, actor, _ = job
+    with patch("core.services.inventory_profile", side_effect=lambda s: {"id": s}):
+        run, _ = create_run(
+            actor, original.project_id, original.snapshot_id, "grype-only", ["grype"]
+        )
+    assert run.profile["selected_scanners"] == ["grype", "syft"]
+    assert run.jobs.count() == 2
+    assert run.jobs.get(scanner="grype").depends_on_id == run.jobs.get(scanner="syft").id
+    with pytest.raises(ValidationError):
+        create_run(actor, original.project_id, original.snapshot_id, "missing", ["gitleaks"])
+
+
+def test_gitlab_cannot_request_manual_scope(job):
+    original, _, actor, _ = job
+    original.snapshot.origin = {"kind": "gitlab", "commit_sha": "a" * 40}
+    original.snapshot.save(update_fields=["origin"])
+    before = ScanRun.objects.count()
+    with pytest.raises(ValidationError):
+        create_run(actor, original.project_id, original.snapshot_id, "gitlab-subset", ["semgrep"])
+    assert ScanRun.objects.count() == before
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"selected_scanners": []},
+        {"selected_scanners": ["sonar"]},
+        {"excluded_paths": ["../source"]},
+        {"excluded_paths": ["/input"]},
+        {"excluded_paths": ["C:\\source"]},
+        {"excluded_paths": ["a\x00b"]},
+        {"excluded_paths": ["a" * 201]},
+        {"excluded_paths": ["x"] * 21},
+        {"selected_scanners": ["semgrep", "semgrep"]},
+        {"extra": True},
+    ],
+)
+def test_invalid_options_api_rejected_without_creation(job, options):
+    original, _, actor, _ = job
+    client = APIClient()
+    client.force_authenticate(actor)
+    before = ScanRun.objects.count()
+    response = client.post(
+        f"/api/v1/projects/{original.project_id}/scan-runs",
+        {"snapshot_id": str(original.snapshot_id), **options},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="invalid",
+    )
+    assert response.status_code == 400
+    assert ScanRun.objects.count() == before
+
+
+def test_enabled_trivy_without_inventory_fails_closed(job, settings):
+    original, _, actor, _ = job
+    settings.TRIVY_PROFILE = "enabled"
+    settings.TRIVY_PROJECT_IDS = {str(original.project_id)}
+    with (
+        patch("core.services.inventory_profile", return_value=None),
+        pytest.raises(ValidationError),
+    ):
+        create_run(actor, original.project_id, original.snapshot_id, "no-syft")

@@ -31,6 +31,7 @@ def job(settings, tmp_path):
     settings.STORAGE_BACKEND = "local"
     settings.ARTIFACT_ROOT = tmp_path / "artifacts"
     settings.RUNNER_TOKEN = "test-runner-token"
+    settings.RUNNER_ALLOW_LEGACY_BOOTSTRAP = True
     rules = __import__("pathlib").Path("scanners/adapters/semgrep/rules.yaml").read_bytes()
     profile = {
         "image": "test/semgrep@sha256:" + "a" * 64,

@@ -27,7 +27,14 @@ from rest_framework.views import APIView
 from .authorization import authorize, has_permission
 from .ci import Principal, check_metadata, manager
 from .gates import GITLAB_OIDC_POLICY, digest, evaluate, pinned_policy
-from .gitlab import FetchError, SourceUnavailable, allowed_ref, get, verify_pipeline
+from .gitlab import (
+    FetchError,
+    SourceUnavailable,
+    allowed_ref,
+    get,
+    verify_pipeline,
+    verify_protected_tag,
+)
 from .models import AuditEvent, CICheck, CITrust, Project, RepositoryConnection, SourceImport
 from .project_views import StrictInput
 from .repositories import verified_binding
@@ -78,6 +85,7 @@ def verify_context(trust, context, identity):
         not trust_valid(trust)
         or identity.get("trust_revision") != trust.revision
         or identity.get("expires_at", 0) <= time.time()
+        or identity.get("ref_type", "branch") != context.get("ref_type", "branch")
     ):
         raise FetchError("ci_trust_revoked")
     b = verified_binding(trust.connection)
@@ -97,12 +105,22 @@ def verify_context(trust, context, identity):
         or pipeline.get("project_id") != b["project_id"]
         or pipeline.get("sha") != context["commit_sha"]
         or pipeline.get("source") != context["source"]
-        or pipeline.get("tag") is not False
+        or pipeline.get("tag") is not (context.get("ref_type") == "tag")
     ):
         raise FetchError("ci_context_mismatch")
     if context["source"] == "push":
-        verify_pipeline(b, context)
+        if context.get("ref_type") == "tag":
+            verify_protected_tag(b, context)
+        else:
+            verify_pipeline(b, context)
     elif context["source"] == "merge_request_event":
+        # Synthetic merge/train commits are not detached source evidence. Never
+        # accept a source-SHA verdict for them, even when another field matches.
+        if context.get("mr_mode", "detached") != "detached" or pipeline.get("ref") not in {
+            context["ref"],
+            "refs/merge-requests/" + str(context["mr_iid"]) + "/head",
+        }:
+            raise FetchError("ci_mr_mode_unsupported")
         mr = get(b, "/merge_requests/" + str(context["mr_iid"]))
         target = get(b, "/repository/branches/" + quote(context["target_ref"], safe=""))
         pipelines = get(b, "/merge_requests/" + str(context["mr_iid"]) + "/pipelines?per_page=100")
@@ -115,6 +133,9 @@ def verify_context(trust, context, identity):
             or mr.get("target_branch") != context["target_ref"]
             or target.get("name") != context["target_ref"]
             or target.get("protected") is not True
+            or not isinstance(context.get("target_sha"), str)
+            or not re.fullmatch(r"[a-f0-9]{40}", context["target_sha"])
+            or target.get("commit", {}).get("id") != context["target_sha"]
             or not allowed_ref(context["ref"], b["allowed_refs"])
             or not allowed_ref(context["target_ref"], b["allowed_refs"])
             or not isinstance(pipelines, list)
@@ -202,12 +223,14 @@ def signed_identity(trust, raw):
         if (
             claims.get("project_id") != str(b["project_id"])
             or claims.get("job_project_id") != str(b["project_id"])
-            or claims.get("ref_type") != "branch"
+            or claims.get("ref_type") not in {"branch", "tag"}
+            or (claims.get("ref_type") == "tag" and claims.get("pipeline_source") != "push")
             or claims.get("pipeline_source") not in {"push", "merge_request_event"}
             or not isinstance(claims.get("sha"), str)
             or not re.fullmatch(r"[a-f0-9]{40}", claims["sha"])
             or not allowed_ref(claims.get("ref"), b["allowed_refs"])
-            or claims.get("ref_path") != "refs/heads/" + claims["ref"]
+            or claims.get("ref_path")
+            != ("refs/tags/" if claims.get("ref_type") == "tag" else "refs/heads/") + claims["ref"]
             or claims["exp"] - claims["iat"] > 1800
             or claims["iat"] > time.time() + 5
             or (
@@ -224,7 +247,10 @@ def signed_identity(trust, raw):
             "commit_sha": claims["sha"],
             "source": claims["pipeline_source"],
         }
+        if claims["ref_type"] == "tag":
+            context["ref_type"] = "tag"
         identity = {
+            "ref_type": claims["ref_type"],
             "job_id": int(claims["job_id"]),
             "runner_id": int(claims["runner_id"]),
             "jti_sha256": hashlib.sha256(claims["jti"].encode()).hexdigest(),
@@ -353,6 +379,8 @@ class ContextInput(StrictInput):
     source = serializers.ChoiceField(choices=["push", "merge_request_event"])
     mr_iid = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
     target_ref = serializers.CharField(max_length=200, required=False)
+    ref_type = serializers.ChoiceField(choices=["tag"], required=False)
+    mr_mode = serializers.ChoiceField(choices=["detached"], required=False)
 
 
 def verified_request(request):
@@ -364,11 +392,19 @@ def verified_request(request):
     if any(context.get(k) != signed[k] for k in keys_to_compare):
         raise serializers.ValidationError("Signed job context mismatch")
     mr_fields = {"mr_iid", "target_ref"} & set(context)
+    if context.get("ref_type") == "tag" and context["source"] != "push":
+        raise serializers.ValidationError("Tag identity requires a protected tag push")
     if (context["source"] == "merge_request_event" and len(mr_fields) != 2) or (
         context["source"] == "push" and mr_fields
     ):
         raise serializers.ValidationError("MR identity required only for merge request pipelines")
     try:
+        if context["source"] == "merge_request_event":
+            b = verified_binding(trust.connection)
+            target = get(b, "/repository/branches/" + quote(context["target_ref"], safe=""))
+            context["target_sha"] = target.get("commit", {}).get("id")
+        elif "mr_mode" in context:
+            raise serializers.ValidationError("MR mode requires a merge request pipeline")
         verify_context(trust, context, identity)
     except FetchError:
         raise SourceUnavailable() from None

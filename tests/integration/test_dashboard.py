@@ -127,11 +127,11 @@ def test_findings_filters_metadata_and_invalid_input(job):
         f = response.data["results"][0]
         assert f["scanners"] == ["semgrep"] and f["cwes"] == ["CWE-95"] and f["start_line"] == 1
         assert "snippet" not in f and "report_id" not in f
-    for query in ["severity=critical", "scanner=grype", "disposition=false_positive"]:
+    for query in ["severity=critical", "scanner=grype", "source=dast", "disposition=false_positive"]:
         assert c.get(endpoint + "?" + query).data["results"] == []
     for query in [
         "severity=urgent",
-        "source=dast",
+        "source=not-a-source",
         "scanner=made-up",
         "status=bad",
         "q=" + "a" * 201,
@@ -139,7 +139,7 @@ def test_findings_filters_metadata_and_invalid_input(job):
         assert c.get(endpoint + "?" + query).status_code == 400
     capability = c.get(f"/api/v1/projects/{run.project_id}/scan-capabilities")
     validate("ScanCapabilities", capability)
-    assert [s["ready"] for s in capability.data["static_scanners"]] == [True, False, False, False]
+    assert [s["ready"] for s in capability.data["static_scanners"]] == [True, False, False, False, False]
     assert not capability.data["git_available"] and not capability.data["dast_available"]
 
 

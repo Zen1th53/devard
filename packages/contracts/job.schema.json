@@ -80,6 +80,14 @@
         },
         "database_source": {
           "type": "string"
+        },
+        "excluded_paths": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
         }
       },
       "required": [
@@ -97,7 +105,8 @@
         "semgrep",
         "gitleaks",
         "syft",
-        "grype"
+        "grype",
+        "trivy"
       ]
     },
     "attempt_number": {

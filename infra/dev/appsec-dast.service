@@ -1,0 +1,14 @@
+[Unit]
+Description=AppSec local isolated DAST worker
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=/workspace
+ExecStart=/usr/bin/python3 -m services.dast --api http://127.0.0.1:18000 --identity %h/.config/appsec/dast-identity.json
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

@@ -39,6 +39,28 @@ GITLAB_OIDC_POLICY = {
     "version": "static-gitlab-oidc-v1",
     "evaluator_version": "gitlab-oidc-gate-v1",
 }
+# Preserve v1 documents for historical replay. New evaluations use immutable v2.
+LEGACY_POLICIES = {
+    p["version"]: p for p in (BASELINE, GITLAB_POLICY, GITLAB_CI_POLICY, GITLAB_OIDC_POLICY)
+}
+BASELINE = {
+    **BASELINE,
+    "version": "static-zip-v2",
+    "evaluator_version": "zip-gate-v2",
+    "waiver_mode": "finding-source-v1",
+}
+GITLAB_POLICY = {**BASELINE, "version": "static-gitlab-v2", "evaluator_version": "gitlab-gate-v2"}
+GITLAB_CI_POLICY = {
+    **GITLAB_POLICY,
+    "version": "static-gitlab-ci-v2",
+    "evaluator_version": "gitlab-ci-gate-v2",
+}
+GITLAB_OIDC_POLICY = {
+    **GITLAB_CI_POLICY,
+    "version": "static-gitlab-oidc-v2",
+    "evaluator_version": "gitlab-oidc-gate-v2",
+}
+
 TERMINAL = {"completed", "partial", "failed", "cancelled", "timed_out"}
 SEVERITIES = {"info", "low", "medium", "high", "critical"}
 
@@ -56,7 +78,16 @@ def reason(code, scanner=None, finding_id=None, observation_id=None):
 def verdict(inputs, policy):
     """Only captured JSON inputs; evaluation time is an explicit input."""
     reasons, blockers = [], []
-    if policy["version"] in {"static-gitlab-v1", "static-gitlab-ci-v1", "static-gitlab-oidc-v1"}:
+    if inputs.get("analysis_scope", "full") != "full" or inputs.get("preliminary") is True:
+        reasons.append(reason("preliminary_scope"))
+    if policy["version"] in {
+        "static-gitlab-v1",
+        "static-gitlab-ci-v1",
+        "static-gitlab-oidc-v1",
+        "static-gitlab-v2",
+        "static-gitlab-ci-v2",
+        "static-gitlab-oidc-v2",
+    }:
         source = inputs.get("source", {})
         if (
             source.get("kind") != "gitlab"
@@ -73,7 +104,12 @@ def verdict(inputs, policy):
             )
         ):
             reasons.append(reason("source_identity_missing"))
-    if policy["version"] in {"static-gitlab-ci-v1", "static-gitlab-oidc-v1"}:
+    if policy["version"] in {
+        "static-gitlab-ci-v1",
+        "static-gitlab-oidc-v1",
+        "static-gitlab-ci-v2",
+        "static-gitlab-oidc-v2",
+    }:
         context = inputs.get("ci_context", {})
         source = inputs.get("source", {})
         if (
@@ -84,7 +120,7 @@ def verdict(inputs, policy):
             or context.get("source")
             not in (
                 {"push", "merge_request_event"}
-                if policy["version"] == "static-gitlab-oidc-v1"
+                if policy["version"] in {"static-gitlab-oidc-v1", "static-gitlab-oidc-v2"}
                 else {"push"}
             )
             or type(context.get("pipeline_id")) is not int
@@ -94,7 +130,7 @@ def verdict(inputs, policy):
     if inputs.get("security_holds"):
         blockers.append(reason("security_hold"))
     now = parse_datetime(inputs["evaluated_at"])
-    if policy["version"] == "static-gitlab-oidc-v1":
+    if policy["version"] in {"static-gitlab-oidc-v1", "static-gitlab-oidc-v2"}:
         identity = inputs.get("ci_identity", {})
         context = inputs.get("ci_context", {})
         if (
@@ -124,19 +160,25 @@ def verdict(inputs, policy):
     if finished:
         expires = finished + timedelta(seconds=policy["max_age_seconds"])
     jobs = {job["scanner"]: job for job in inputs["jobs"]}
-    for scanner in policy["required_scanners"]:
+    required = list(policy["required_scanners"])
+    if "trivy" in jobs and "trivy" not in required:
+        required.append("trivy")
+    for scanner in required:
         job = jobs.get(scanner)
         if job is None:
             reasons.append(reason("missing_scanner", scanner))
         elif job["status"] != "succeeded" or job["coverage"] != "complete":
             reasons.append(reason("incomplete_scanner", scanner))
-        if scanner == "grype" and job is not None:
+        if scanner in {"grype", "trivy"} and job is not None:
             built = parse_datetime(job.get("database_built_at") or "")
             if built is None or timezone.is_naive(built) or built > now:
                 reasons.append(reason("database_provenance_missing", scanner))
             else:
                 deadline = built + timedelta(seconds=policy["database_max_age_seconds"])
                 expires = min(expires, deadline) if expires else deadline
+    from .waivers import applicable
+
+    accepted = []
     for item in inputs["observations"]:
         if item["severity"] not in SEVERITIES:
             reasons.append(
@@ -145,6 +187,17 @@ def verdict(inputs, policy):
         if (policy["block_secrets"] and item["scanner"] == "gitleaks") or item[
             "severity"
         ] in policy["blocking_severities"]:
+            waiver = applicable(item, inputs, policy)
+            if waiver is not None and item["scanner"] != "gitleaks":
+                deadline = parse_datetime(waiver["expires_at"])
+                expires = min(expires, deadline) if expires else deadline
+                accepted.append(
+                    {
+                        **reason("risk_accepted", item["scanner"], item["finding_id"], item["id"]),
+                        "waiver_id": waiver["id"],
+                    }
+                )
+                continue
             blockers.append(
                 reason(
                     "secret_detected" if item["scanner"] == "gitleaks" else "blocking_severity",
@@ -163,7 +216,7 @@ def verdict(inputs, policy):
         if inputs["run_status"] != "completed" or inputs["coverage"] != "complete" or not finished:
             reasons.insert(0, reason("incomplete_run"))
         status = "error" if reasons else "fail" if blockers else "pass"
-    return status, reasons + blockers, expires
+    return status, reasons + blockers + accepted, expires
 
 
 def capture(run, evaluated_at):
@@ -204,6 +257,10 @@ def capture(run, evaluated_at):
             }
         )
     return {
+        "analysis_scope": run.profile.get("analysis_scope", "full"),
+        "preliminary": run.profile.get("preliminary", False),
+        "selected_scanners": run.profile.get("selected_scanners"),
+        "excluded_paths": run.profile.get("excluded_paths", []),
         "security_revision": run.project.security_revision,
         "run_id": str(run.id),
         "snapshot_id": str(run.snapshot_id),
@@ -233,9 +290,9 @@ def evaluate(actor, run_id):
     if run is None:
         raise Http404
     authorize(actor, run.project_id, "gate:evaluate")
-    # Same run → project lock order as finalize. Project also serializes triage/membership edits.
+    # Project -> run agrees with authenticated runner callback admission/revocation.
+    Project.objects.select_for_update(no_key=True).get(id=run.project_id)
     run = ScanRun.objects.select_for_update().select_related("snapshot").get(id=run.id)
-    Project.objects.select_for_update().get(id=run.project_id)
     authorize(actor, run.project_id, "gate:evaluate")
     document = GITLAB_POLICY if run.snapshot.origin.get("kind") == "gitlab" else BASELINE
     check = CICheck.objects.select_related("policy").filter(source_import__run=run).first()
@@ -251,6 +308,14 @@ def evaluate(actor, run_id):
     from .holds import snapshot
 
     inputs["security_holds"] = snapshot(run.project_id, inputs.get("ci_context", {}).get("mr_iid"))
+    from .waivers import capture as capture_waivers
+
+    waiver_source = inputs["source"]
+    if inputs.get("ci_context", {}).get("ref_type") == "tag":
+        waiver_source = {**waiver_source, "ref_type": "tag"}
+    inputs["risk_waivers"] = capture_waivers(
+        run.project_id, waiver_source, inputs["archive_sha256"], inputs["observations"], now
+    )
     status, reasons, expires = verdict(inputs, policy.document)
     result = GateEvaluation.objects.create(
         run=run,
@@ -285,6 +350,10 @@ def metadata(result):
         status, invalidation = "fail", "security_hold"
     elif result.status == "pass" and revision != result.inputs.get("security_revision", 0):
         status, invalidation = "expired", "security_context_changed"
+    from .waivers import live_validity
+
+    if result.status == "pass" and not live_validity(result.inputs):
+        status, invalidation = "expired", "waiver_changed"
     return {
         "active_holds": current_holds,
         "invalidation_reason": invalidation,

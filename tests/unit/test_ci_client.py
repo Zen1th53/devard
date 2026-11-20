@@ -143,7 +143,10 @@ def test_oidc_mr_client_uses_project_scoped_endpoints_and_exact_context(tmp_path
 
     def request(base, token, path, payload=None, timeout=20):
         paths.append(path)
-        return {**result("pending" if payload else "pass"), "context": context}
+        return {
+            **result("pending" if payload else "pass"),
+            "context": {**context, "target_sha": "c" * 40},
+        }
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(ci, "request", request)
@@ -151,3 +154,38 @@ def test_oidc_mr_client_uses_project_scoped_endpoints_and_exact_context(tmp_path
     assert paths[0] == "/ci/projects/" + values["APPSEC_PROJECT_ID"] + "/checks"
     assert paths[1].startswith(paths[0] + "/")
     assert values["APPSEC_OIDC_TOKEN"] not in (tmp_path / "appsec-gate.json").read_text()
+
+
+def test_oidc_protected_tag_uses_exact_tag_kind():
+    values = {
+        **env(),
+        "APPSEC_OIDC_TOKEN": "signed." + "a" * 150,
+        "CI_COMMIT_TAG": "v1.0.0",
+        "CI_COMMIT_REF_NAME": "v1.0.0",
+    }
+    context = ci.context_from_env(values)
+    assert context["ref_type"] == "tag" and context["ref"] == "v1.0.0"
+    with pytest.raises(ci.Failure):
+        ci.context_from_env({**values, "CI_COMMIT_REF_PROTECTED": "false"})
+
+
+def test_mr_target_capture_is_required_and_pinned_and_unsafe_modes_rejected():
+    values = {
+        **env(),
+        "APPSEC_OIDC_TOKEN": "signed." + "a" * 150,
+        "CI_PIPELINE_SOURCE": "merge_request_event",
+        "CI_COMMIT_REF_PROTECTED": "false",
+        "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "feature/test",
+        "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": "main",
+        "CI_MERGE_REQUEST_IID": "1",
+    }
+    context = ci.context_from_env(values)
+    with pytest.raises(ci.Failure, match="target SHA"):
+        ci.validate({**result(), "context": context}, context)
+    captured = {**context, "target_sha": "c" * 40}
+    assert ci.validate({**result(), "context": captured}, context)["context"] == captured
+    with pytest.raises(ci.Failure):
+        ci.validate({**result(), "context": {**captured, "target_sha": "d" * 40}}, captured)
+    for mode in ["merged_result", "merge_train"]:
+        with pytest.raises(ci.Failure):
+            ci.context_from_env({**values, "CI_MERGE_REQUEST_EVENT_TYPE": mode})

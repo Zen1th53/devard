@@ -6,6 +6,8 @@ import {Overview,Pipeline} from './Overview';
 import {Scanning} from './Scanning';
 import {Findings} from './Findings';
 import {useRunEvents} from './useRunEvents';
+import {IssueTrackerSetup} from './IssueTrackerPanel';
+import {Runners} from './Runners';
 import {MergeControl} from './MergeControl';
 import {ProjectMembers} from './ProjectAdmin';
 export function Workspace(){const {id,tab='home'}=useParams();return <WorkspaceContent key={id+':'+tab} id={id!} tab={tab}/>;}
@@ -16,5 +18,5 @@ function WorkspaceContent({id,tab}:{id:string;tab:string}){
  if(project.error)return <main><p role="alert" className="error">{project.error.message}</p></main>;
  if(!project.data)return <main>Загрузка проекта…</main>;
  const p=project.data;
- return <main className="project-workspace"><div className="breadcrumbs"><Link to="/">Проекты</Link><span>/</span><span>{p.name}</span><span>/</span><span>{tab==='scanning'?'Scanning':tab==='findings'?'Findings':'Home'}</span></div>{tab==='findings'?<Findings projectId={id}/>:tab==='scanning'?<><Scanning project={p}/>{overview.data&&<Pipeline data={overview.data} project={p}/>}</>:tab==='home'?<>{overview.isPending&&<p>Загрузка сводки…</p>}{overview.error&&<p role="alert" className="error">{overview.error.message}</p>}{overview.data&&<Overview data={overview.data} project={p}/>}<MergeControl project={p}/><section className="project-access">{p.permissions.includes('membership:manage')&&<ProjectMembers project={p}/>}</section></>:<h1>Раздел не найден</h1>}</main>;
+ return <main className="project-workspace"><div className="breadcrumbs"><Link to="/">Проекты</Link><span>/</span><span>{p.name}</span><span>/</span><span>{tab==='scanning'?'Scanning':tab==='findings'?'Findings':'Home'}</span></div>{tab==='findings'?<Findings projectId={id}/>:tab==='scanning'?<><Scanning project={p}/>{overview.data&&<Pipeline data={overview.data} project={p}/>}</>:tab==='home'?<>{overview.isPending&&<p>Загрузка сводки…</p>}{overview.error&&<p role="alert" className="error">{overview.error.message}</p>}{overview.data&&<Overview data={overview.data} project={p}/>}<MergeControl project={p}/><Runners project={p}/><IssueTrackerSetup project={p}/><section className="project-access">{p.permissions.includes('membership:manage')&&<ProjectMembers project={p}/>}</section></>:<h1>Раздел не найден</h1>}</main>;
 }

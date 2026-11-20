@@ -472,3 +472,17 @@ class MergeAttempt(Entity):
                 fields=["project", "idempotency_key"], name="merge_request_idempotency"
             )
         ]
+
+
+from .dast_gate_models import DastGateEvaluation  # noqa: E402,F401
+from .dast_models import DastOccurrence, DastRun, DastTarget  # noqa: E402,F401
+from .finding_lifecycle_models import (  # noqa: E402,F401
+    CorrelationEvent,
+    CorrelationLink,
+    FindingContextState,
+    FindingLifecycleEvent,
+    FindingReconciliation,
+)
+from .runner_models import RunnerAttemptBinding, RunnerIdentity  # noqa: E402,F401
+from .tracker_models import FindingIssue, IssueAttempt, IssueTracker  # noqa: E402,F401
+from .waiver_models import RiskWaiver  # noqa: E402,F401

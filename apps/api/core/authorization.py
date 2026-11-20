@@ -34,7 +34,7 @@ ROLES = {
     "security_analyst": ANALYST,
     "maintainer": MAINTAINER,
     "owner": MAINTAINER | {"membership:owner", "project:archive"},
-    "security_approver": VIEWER | {"waiver:approve", "gate:hold"},
+    "security_approver": VIEWER | {"waiver:approve", "gate:hold", "target:approve"},
     "group_owner": frozenset(),  # namespace administration does not imply source access
 }
 

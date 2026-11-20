@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from apps.api.core.archive import inspect_zip
+from apps.api.core.scan_options import exclusions
 from scanners.adapters.semgrep.parser import MAX_REPORT
 
 
@@ -65,7 +66,7 @@ COLLECT_SHELL = """gitleaks "$@" >/dev/null 2>&1; code=$?; printf '{"exit_code":
 
 def build_argv(job, workspace, owner):
     scanner = job.get("scanner", "semgrep")
-    if scanner not in {"semgrep", "gitleaks", "syft", "grype"}:
+    if scanner not in {"semgrep", "gitleaks", "syft", "grype", "trivy"}:
         raise RuntimeError("Unsupported scanner")
     rules_name = "rules.toml" if scanner == "gitleaks" else "rules.yaml"
     remaining = int(datetime.fromisoformat(job["hard_deadline"]).timestamp() - time.time())
@@ -114,6 +115,10 @@ def build_argv(job, workspace, owner):
         "--env=SEMGREP_SEND_METRICS=off",
         "--env=SEMGREP_ENABLE_VERSION_CHECK=0",
     ]
+    if scanner == "trivy":
+        from scanners.adapters.trivy.runtime import add_argv
+
+        return add_argv(base, job)
     if scanner in {"syft", "grype"}:
         wrapper = (
             "/"
@@ -196,6 +201,7 @@ def build_argv(job, workspace, owner):
         "--timeout=30",
         "--json",
         "--output=/output/report.json",
+        *["--exclude=" + path for path in exclusions(job["profile"].get("excluded_paths", []))],
         "/input",
     ]
 
@@ -245,8 +251,9 @@ class Runtime:
         # Parent root must permit UID-mapped scanner to traverse the input bind mount.
         name = "appsec-" + job["attempt_id"]
         try:
-            inventory = job.get("scanner") in {"syft", "grype"}
-            is_grype = job.get("scanner") == "grype"
+            inventory = job.get("scanner") in {"syft", "grype", "trivy"}
+            is_grype = job.get("scanner") in {"grype", "trivy"}
+            is_trivy = job.get("scanner") == "trivy"
             if is_grype:
                 (workspace / "input").mkdir(mode=0o755)
             archive = workspace / "input/sbom.json" if is_grype else workspace / "source.zip"
@@ -263,7 +270,12 @@ class Runtime:
                 raise RuntimeError("Rules checksum mismatch")
             rules.chmod(0o444)
             api.call("heartbeat", {})
-            if is_grype:
+            if is_trivy:
+                from scanners.adapters.trivy.runtime import database as trivy_database
+
+                trivy_database(job["profile"], job["database_path"])
+                api.call("heartbeat", {})
+            elif is_grype:
                 digest = hashlib.sha256()
                 with (Path(job["database_path"]) / "6/vulnerability.db").open("rb") as database:
                     while chunk := database.read(1024 * 1024):
@@ -288,7 +300,7 @@ class Runtime:
                             [
                                 "exec",
                                 name,
-                                "/busybox/cat" if inventory else "cat",
+                                "/busybox/cat" if inventory and not is_trivy else "cat",
                                 "/output/exit-code.json",
                             ]
                             if is_secrets or inventory
@@ -315,7 +327,9 @@ class Runtime:
             if inventory:
                 if scanner_exit != 0:
                     return {"outcome": "failed", "exit_code": scanner_exit}
-                report = command(["exec", name, "/busybox/cat", "/output/report.json"])
+                report = command(
+                    ["exec", name, "cat" if is_trivy else "/busybox/cat", "/output/report.json"]
+                )
                 if len(report) > MAX_REPORT:
                     raise RuntimeError("Report size exceeded")
                 if job.get("scanner") == "syft":
@@ -333,6 +347,11 @@ class Runtime:
                         }
                     )
                     report = json.dumps(document).encode()
+                if is_trivy:
+                    from scanners.adapters.trivy.runtime import envelope
+
+                    trivy_database(job["profile"], job["database_path"])
+                    report = envelope(report, archive.read_bytes(), job["profile"])
                 api.report(report)
                 return {"outcome": "completed", "exit_code": 0}
             if is_secrets:

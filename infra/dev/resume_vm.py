@@ -24,7 +24,13 @@ config = json.loads((ROOT / ".local/dev-env.json").read_text())
 credentials = ROOT / ".local/runner-env.json"
 fd = os.open(credentials, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(fd, "w") as output:
-    json.dump({"APPSEC_RUNNER_TOKEN": config["APPSEC_RUNNER_TOKEN"]}, output)
+    identities = ROOT / ".local/runner-identities.json"
+    if identities.exists():
+        if identities.stat().st_mode & 0o077:
+            raise SystemExit("Runner identity file must be private")
+        json.dump({"APPSEC_RUNNER_IDENTITIES_JSON": identities.read_text()}, output)
+    else:
+        json.dump({"APPSEC_RUNNER_TOKEN": config["APPSEC_RUNNER_TOKEN"]}, output)
 credentials.chmod(0o600)
 base = [LIMA, "shell", "--workdir=/workspace", "appsec", "--"]
 probe = subprocess.run(

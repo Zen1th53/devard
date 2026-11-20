@@ -124,10 +124,12 @@ class SnapshotUpload(APIView):
 
 class RunInput(serializers.Serializer):
     snapshot_id = serializers.UUIDField()
+    selected_scanners = serializers.ListField(child=serializers.CharField(), required=False, allow_empty=False, max_length=5)
+    excluded_paths = serializers.ListField(child=serializers.CharField(max_length=200), required=False, max_length=20)
 
     def to_internal_value(self, data):
-        if not isinstance(data, dict) or set(data) != {"snapshot_id"}:
-            raise serializers.ValidationError("Only snapshot_id is accepted")
+        if not isinstance(data, dict) or not set(data) <= {"snapshot_id", "selected_scanners", "excluded_paths"}:
+            raise serializers.ValidationError({"non_field_errors": ["Unknown run option"]})
         return super().to_internal_value(data)
 
 
@@ -171,6 +173,7 @@ def run_metadata(run):
         "finished_at": run.finished_at,
         "blocked_reason": "scanner_runtime_unverified" if run.status == "pending" else None,
         "scanner_profile": scanner_profile_metadata(run.profile),
+        "analysis_scope": run.profile.get("analysis_scope", "full"),
     }
 
 
@@ -184,6 +187,8 @@ class RunCreate(APIView):
             project_id,
             payload.validated_data["snapshot_id"],
             request.headers.get("Idempotency-Key"),
+            selected_scanners=payload.validated_data.get("selected_scanners"),
+            excluded_paths=payload.validated_data.get("excluded_paths"),
         )
         return Response(run_metadata(run), status=201 if created else 200)
 
@@ -230,8 +235,8 @@ class FindingList(APIView):
             "severity": {"critical", "high", "medium", "low", "info", "unknown"},
             "status": set(Finding.Status.values),
             "disposition": {"active", "false_positive"},
-            "scanner": {"semgrep", "gitleaks", "grype", "syft"},
-            "source": {"sast", "sca", "secrets"},
+            "scanner": {"semgrep", "gitleaks", "grype", "syft", "trivy", "nuclei", "zap"},
+            "source": {"sast", "sca", "secrets", "dast"},
         }
         for name, allowed in choices.items():
             value = request.query_params.get(name)
@@ -243,9 +248,18 @@ class FindingList(APIView):
                 scanner = {"sast": "semgrep", "sca": "grype", "secrets": "gitleaks"}.get(
                     value, value
                 )
-                query = query.filter(
-                    occurrence__observation__attempt__job__scanner=scanner
-                ).distinct()
+                if value == "dast":
+                    query = query.filter(dynamic_occurrences__isnull=False).distinct()
+                elif value == "sca":
+                    query = query.filter(
+                        occurrence__observation__attempt__job__scanner__in=["grype", "trivy"]
+                    ).distinct()
+                elif value in {"nuclei", "zap"}:
+                    query = query.filter(dynamic_occurrences__run__scanner=value).distinct()
+                else:
+                    query = query.filter(
+                        occurrence__observation__attempt__job__scanner=scanner
+                    ).distinct()
             else:
                 query = query.filter(**{name: value})
         active_only = request.query_params.get("active_only")
@@ -330,6 +344,25 @@ class FindingDetail(APIView):
                 "triage_revision": finding.triage_revision,
                 "can_triage": has_permission(request.user, finding.project, "finding:triage"),
                 "occurrences": details,
+                "dynamic": [
+                    {
+                        "id": o.id,
+                        "run_id": o.run_id,
+                        "target_id": o.run.target_id,
+                        "target_revision": o.run.target_revision,
+                        "scanner": o.run.scanner,
+                        "endpoint": o.endpoint,
+                        "method": o.method,
+                        "cwe": o.cwe,
+                        "description": o.description,
+                        "remediation": o.remediation,
+                        "evidence": o.evidence,
+                        "deployment_provenance": "unknown",
+                    }
+                    for o in finding.dynamic_occurrences.select_related("run").order_by(
+                        "-created_at"
+                    )[:100]
+                ],
             }
         )
 

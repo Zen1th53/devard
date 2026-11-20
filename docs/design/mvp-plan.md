@@ -268,3 +268,20 @@ Static MVP этим срезом не объявляется.
 ## Merge admission / Security Hold — 2026-11-19
 
 Live delayed-merge freshness and basic Security Hold are implemented for the managed local GitLab CE same-project detached-MR scope (ADR 0018). Direct native merge is blocked by a server hook; broker rechecks gate age, current SHA/job/policy/trust and Holds. New priority: per-runner ASOC identities with rotation/revocation, then explicit merged-result/fork/train/release semantics, waiver/approval workflow, and independent integrated acceptance. DAST, scanner/ruleset expansion and tracker integrations remain later product scope. Full Static MVP is not declared accepted.
+
+
+## Интеграционный проход 2026-11-20 — актуальный срез
+
+Реализованы project-scoped runner credentials/revoke, независимые risk waivers,
+контекстный lifecycle/корреляция Findings, GitLab issues, protected-tag и target-SHA
+CI, локальный approved Nuclei/ZAP DAST с отдельным gate, scoped offline Trivy как
+пятый required scanner, preliminary выбор сканеров/исключения без promotion PASS,
+backup/isolated restore/quarantine, deployment preflight и operational metrics.
+Проверены реальные пятисканерные MR/tag PASS и уязвимый FAIL, настоящие DAST,
+source lifecycle, waiver/revoke и восстановление без подмены live DB.
+
+Подробные результаты, evidence и оставшиеся границы:
+[delivery-2026-11-20.md](delivery-2026-11-20.md). Полное исходное ТЗ и production
+cutover не объявляются завершёнными. Следующие блоки: корпоративное развёртывание,
+расширенные GitLab/MR/release semantics, HTTPS/active/guided DAST, лицензируемые
+сканеры/Jira/произвольные rulesets и независимая полная эксплуатационная приёмка.

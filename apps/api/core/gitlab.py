@@ -237,3 +237,41 @@ def verify_pipeline(b, context):
     ):
         raise FetchError("ci_context_mismatch")
     return context["commit_sha"]
+
+
+def verify_protected_tag(b, context):
+    """An immutable protected-tag CI check, never a branch result reused for release."""
+    if (
+        context.get("instance_url") != b["url"]
+        or context.get("remote_project_id") != b["project_id"]
+        or context.get("source") != "push"
+        or context.get("ref_type") != "tag"
+        or type(context.get("pipeline_id")) is not int
+        or context["pipeline_id"] < 1
+        or not isinstance(context.get("commit_sha"), str)
+        or not SHA.fullmatch(context["commit_sha"])
+        or not allowed_ref(context.get("ref"), b["allowed_refs"])
+    ):
+        raise FetchError("ci_tag_context_mismatch")
+    pipeline = get(b, "/pipelines/" + str(context["pipeline_id"]))
+    tag = get(b, "/repository/tags/" + quote(context["ref"], safe=""))
+    if (
+        not isinstance(pipeline, dict)
+        or not isinstance(tag, dict)
+        or any(
+            pipeline.get(k) != v
+            for k, v in {
+                "id": context["pipeline_id"],
+                "project_id": b["project_id"],
+                "sha": context["commit_sha"],
+                "ref": context["ref"],
+                "source": "push",
+                "tag": True,
+            }.items()
+        )
+        or tag.get("name") != context["ref"]
+        or tag.get("protected") is not True
+        or tag.get("commit", {}).get("id") != context["commit_sha"]
+    ):
+        raise FetchError("ci_tag_context_mismatch")
+    return context["commit_sha"]

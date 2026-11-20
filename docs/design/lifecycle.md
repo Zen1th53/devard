@@ -99,3 +99,20 @@ and newly applied hold remain a separate lifecycle boundary. ADR 0017.
 ## Merge admission / Security Hold — 2026-11-19
 
 MergeAttempt: pending -> rejected or armed (durable before PUT); armed -> merged/rejected/unknown; pending/armed/unknown reconcile to merged only with matching real GitLab state and hook receipt, or to rejected for expired permit-free open attempts. A consumed but unresolved permit remains blocked. Hold: active until explicit reasoned release or expiry. Create/release changes the project security revision permanently; expiry/release does not revive earlier PASS. Locks order admission; no retroactive rollback of an already admitted GitLab ref write. ADR 0018.
+
+
+## Интеграционный проход 2026-11-20 — актуальный срез
+
+Реализованы project-scoped runner credentials/revoke, независимые risk waivers,
+контекстный lifecycle/корреляция Findings, GitLab issues, protected-tag и target-SHA
+CI, локальный approved Nuclei/ZAP DAST с отдельным gate, scoped offline Trivy как
+пятый required scanner, preliminary выбор сканеров/исключения без promotion PASS,
+backup/isolated restore/quarantine, deployment preflight и operational metrics.
+Проверены реальные пятисканерные MR/tag PASS и уязвимый FAIL, настоящие DAST,
+source lifecycle, waiver/revoke и восстановление без подмены live DB.
+
+Подробные результаты, evidence и оставшиеся границы:
+[delivery-2026-11-20.md](delivery-2026-11-20.md). Полное исходное ТЗ и production
+cutover не объявляются завершёнными. Следующие блоки: корпоративное развёртывание,
+расширенные GitLab/MR/release semantics, HTTPS/active/guided DAST, лицензируемые
+сканеры/Jira/произвольные rulesets и независимая полная эксплуатационная приёмка.

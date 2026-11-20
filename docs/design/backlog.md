@@ -1,6 +1,6 @@
 # Backlog и критерии
 
-Все пункты planned. Матрица разделов ТЗ: traceability.json; этап обозначает первое
+Ниже сохранена исходная этапная разбивка; актуальное выполненное покрытие — в конце файла и delivery-2026-11-20.md. Матрица разделов ТЗ: traceability.json; этап обозначает первое
 частичное покрытие раздела, не выполнение всего раздела.
 
 0. Contracts → slice → delivery. ZIP → real Semgrep → durable finding → UI;
@@ -22,3 +22,20 @@ GitLab version/tier и enforcement проверяются перед этапо�
 ## Merge admission / Security Hold — 2026-11-19
 
 Closed in the managed local same-project detached-MR slice: delayed merge freshness and basic expiring reasoned Security Hold, with separate merge bot, server hook, current-policy gate replay and outcome reconciliation (ADR 0018). Remaining: production hook/DNS/TLS/secret-store rollout, ASOC runner identities and revoke/rotation, merged-result/fork/train/release semantics, waiver/approval, independent integrated acceptance; then DAST and additional engines/ticket integrations.
+
+
+## Интеграционный проход 2026-11-20 — актуальный срез
+
+Реализованы project-scoped runner credentials/revoke, независимые risk waivers,
+контекстный lifecycle/корреляция Findings, GitLab issues, protected-tag и target-SHA
+CI, локальный approved Nuclei/ZAP DAST с отдельным gate, scoped offline Trivy как
+пятый required scanner, preliminary выбор сканеров/исключения без promotion PASS,
+backup/isolated restore/quarantine, deployment preflight и operational metrics.
+Проверены реальные пятисканерные MR/tag PASS и уязвимый FAIL, настоящие DAST,
+source lifecycle, waiver/revoke и восстановление без подмены live DB.
+
+Подробные результаты, evidence и оставшиеся границы:
+[delivery-2026-11-20.md](delivery-2026-11-20.md). Полное исходное ТЗ и production
+cutover не объявляются завершёнными. Следующие блоки: корпоративное развёртывание,
+расширенные GitLab/MR/release semantics, HTTPS/active/guided DAST, лицензируемые
+сканеры/Jira/произвольные rulesets и независимая полная эксплуатационная приёмка.

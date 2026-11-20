@@ -20,6 +20,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def gitleaks_job(settings, tmp_path, monkeypatch):
+    settings.RUNNER_ALLOW_LEGACY_BOOTSTRAP = True  # Explicit isolated legacy-capability regression.
     settings.STORAGE_BACKEND = "local"
     settings.ARTIFACT_ROOT = tmp_path / "objects"
     settings.ORCHESTRATION = "legacy"

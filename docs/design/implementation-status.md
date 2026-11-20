@@ -264,3 +264,20 @@ browser scenarios passed, together with TS/Vite, Ruff, OpenAPI/DTO and migration
 checks. Real MR !6 pipelines 53/54, server hook receipt and outage/freshness/Hold
 boundaries passed; 38 historical gate replays matched. This is the configured local
 GitLab CE scope, not independent complete Static MVP or production acceptance.
+
+
+## Интеграционный проход 2026-11-20 — актуальный срез
+
+Реализованы project-scoped runner credentials/revoke, независимые risk waivers,
+контекстный lifecycle/корреляция Findings, GitLab issues, protected-tag и target-SHA
+CI, локальный approved Nuclei/ZAP DAST с отдельным gate, scoped offline Trivy как
+пятый required scanner, preliminary выбор сканеров/исключения без promotion PASS,
+backup/isolated restore/quarantine, deployment preflight и operational metrics.
+Проверены реальные пятисканерные MR/tag PASS и уязвимый FAIL, настоящие DAST,
+source lifecycle, waiver/revoke и восстановление без подмены live DB.
+
+Подробные результаты, evidence и оставшиеся границы:
+[delivery-2026-11-20.md](delivery-2026-11-20.md). Полное исходное ТЗ и production
+cutover не объявляются завершёнными. Следующие блоки: корпоративное развёртывание,
+расширенные GitLab/MR/release semantics, HTTPS/active/guided DAST, лицензируемые
+сканеры/Jira/произвольные rulesets и независимая полная эксплуатационная приёмка.

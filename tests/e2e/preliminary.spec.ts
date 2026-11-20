@@ -1,0 +1,26 @@
+import {test,expect} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import {login} from './auth';
+const root=path.resolve(process.cwd(),'../..');
+test('ZIP preliminary scope explicitly enables bounded selection and warns against promotion',async({page})=>{
+ test.skip(process.env.APPSEC_PRELIM_E2E!=='1','Requires local scanner project');
+ const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
+ const project=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/sbom.json'),'utf8')).project_id;
+ await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
+ await page.goto('/projects/'+project+'/scanning');
+ const semgrep=page.getByRole('checkbox',{name:'Semgrep OSS в утверждённом профиле',exact:true});
+ await expect(semgrep).toBeDisabled();
+ await page.getByRole('checkbox',{name:'Предварительный анализ ZIP',exact:true}).check();
+ await expect(semgrep).toBeEnabled();
+ await expect(page.getByRole('status')).toContainText('не даёт PASSED');
+ await page.getByRole('checkbox',{name:'Gitleaks в утверждённом профиле',exact:true}).uncheck();
+ await expect(page.getByRole('checkbox',{name:'Gitleaks в утверждённом профиле',exact:true})).not.toBeChecked();
+ await page.getByRole('textbox',{name:/Исключения Semgrep/}).fill('module/*');
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.locator('.project-workspace').screenshot({path:path.join(root,'.local/evidence/preliminary-mobile.png')});
+ await page.getByRole('button',{name:'GitLab',exact:true}).click();
+ await expect(semgrep).toBeDisabled();
+ await expect(page.getByRole('textbox',{name:/Исключения Semgrep/})).toHaveCount(0);
+});

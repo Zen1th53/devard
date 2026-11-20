@@ -36,7 +36,7 @@ test('workspace real overview, server filters, drawer, project switcher and capa
  await expect(page.getByRole('checkbox',{name:'Semgrep OSS в утверждённом профиле'})).toBeChecked();
  await expect(page.getByRole('checkbox',{name:'Semgrep OSS в утверждённом профиле'})).toBeDisabled();
  await page.getByRole('tab',{name:/Dynamic Analysis/}).click();
- await expect(page.getByRole('button',{name:'Запустить DAST',exact:true})).toBeDisabled();
+ await expect(page.getByRole('button',{name:'Запустить baseline DAST',exact:true})).toBeDisabled();
  await page.getByRole('tab',{name:/Static Analysis/}).click();
  await page.screenshot({path:path.join(root,'.local/evidence/workspace-scanning-desktop.png'),fullPage:true});
  await page.getByRole('combobox',{name:'Выбор проекта',exact:true}).selectOption(e.clean.project_id);

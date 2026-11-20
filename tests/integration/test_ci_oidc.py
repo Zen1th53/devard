@@ -99,7 +99,11 @@ def identity(source, monkeypatch):
     data = {
         "": settings,
         "/pipelines/101": pipeline,
-        "/repository/branches/main": {"name": "main", "protected": True},
+        "/repository/branches/main": {
+            "name": "main",
+            "protected": True,
+            "commit": {"id": "c" * 40},
+        },
         "/jobs/12": job_,
         "/merge_requests/1": mr,
         "/merge_requests/1/pipelines?per_page=100": [{"id": 101, "sha": server.first}],
@@ -319,7 +323,7 @@ def test_oidc_gate_captures_and_replays_signed_job_identity(identity):
     inputs.update(
         run_status="completed",
         coverage="complete",
-        finished_at=(timezone.now()-timedelta(seconds=1)).isoformat(),
+        finished_at=(timezone.now() - timedelta(seconds=1)).isoformat(),
         observations=[],
         ci_context=context,
         ci_identity=check.identity,
@@ -338,7 +342,7 @@ def test_oidc_gate_captures_and_replays_signed_job_identity(identity):
                 "scanner": name,
                 "status": "succeeded",
                 "coverage": "complete",
-                "database_built_at": (timezone.now()-timedelta(minutes=1)).isoformat(),
+                "database_built_at": (timezone.now() - timedelta(minutes=1)).isoformat(),
             }
             for name in ["semgrep", "gitleaks", "syft", "grype"]
         ],
@@ -353,3 +357,70 @@ def test_oidc_gate_captures_and_replays_signed_job_identity(identity):
     wrong = copy.deepcopy(inputs)
     wrong["ci_context"]["commit_sha"] = "a" * 40
     assert verdict(wrong, GITLAB_OIDC_POLICY)[0] == "error"
+
+
+@pytest.mark.parametrize(
+    "mode,ref",
+    [
+        ("merged_result", "refs/merge-requests/1/merge"),
+        ("merge_train", "refs/merge-requests/1/merge"),
+        ("detached", "refs/merge-requests/1/merge"),
+    ],
+)
+def test_synthetic_merge_or_train_never_reuses_source_sha_gate(identity, mode, ref):
+    source, _, _, _, context, data = identity
+    import json
+
+    config = json.loads(source[5].read_text())
+    config["credentials"]["scoped"]["allowed_refs"] = ["main", "feature/*"]
+    source[5].write_text(json.dumps(config))
+    data["/pipelines/101"].update(source="merge_request_event", ref=ref)
+    payload = {
+        **context,
+        "source": "merge_request_event",
+        "ref": "feature/test",
+        "mr_iid": 1,
+        "target_ref": "main",
+        "mr_mode": mode,
+    }
+    claims = {
+        "pipeline_source": "merge_request_event",
+        "ref": "feature/test",
+        "ref_path": "refs/heads/feature/test",
+        "ref_protected": "false",
+    }
+    response = post(identity, claims, payload)
+    assert response.status_code in {400, 503}
+    assert not CICheck.objects.exists()
+
+
+def test_detached_mr_context_pins_target_sha_and_target_movement_invalidates_job(identity):
+    source, trust, _, _, context, data = identity
+    import json
+
+    config = json.loads(source[5].read_text())
+    config["credentials"]["scoped"]["allowed_refs"] = ["main", "feature/*"]
+    source[5].write_text(json.dumps(config))
+    data["/pipelines/101"].update(source="merge_request_event", ref="refs/merge-requests/1/head")
+    payload = {
+        **context,
+        "source": "merge_request_event",
+        "ref": "feature/test",
+        "mr_iid": 1,
+        "target_ref": "main",
+    }
+    claims = {
+        "pipeline_source": "merge_request_event",
+        "ref": "feature/test",
+        "ref_path": "refs/heads/feature/test",
+        "ref_protected": "false",
+    }
+    created = post(identity, claims, payload)
+    assert created.status_code == 202
+    assert created.data["context"]["target_sha"] == "c" * 40
+    data["/repository/branches/main"]["commit"]["id"] = "d" * 40
+    from core.ci_oidc import validate_saved
+    from core.gitlab import FetchError
+
+    with pytest.raises(FetchError, match="ci_mr_context_mismatch"):
+        validate_saved(CICheck.objects.get())

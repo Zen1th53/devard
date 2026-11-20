@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.db.models import Count, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
@@ -39,6 +40,15 @@ def finding_metadata(rows):
         )
         meta["scanners"].add(o["provenance"].get("scanner", "unknown"))
         meta["cwes"].update(o["location"].get("cwes", []))
+    from .dast_models import DastOccurrence
+
+    for o in DastOccurrence.objects.filter(finding_id__in=ids).select_related("run"):
+        meta = details.setdefault(
+            o.finding_id, {"scanners": set(), "cwes": set(), "start_line": None}
+        )
+        meta["scanners"].add(o.run.scanner)
+        if o.cwe:
+            meta["cwes"].add(o.cwe)
     return [
         dict(
             id=f.id,
@@ -64,12 +74,17 @@ class Activity(APIView):
         jobs = ScannerJob.objects.filter(
             run__project__in=accessible_projects(request.user)
         ).exclude(run__status__in=["completed", "partial", "failed", "cancelled", "timed_out"])
+        from .dast_models import DastRun
+
+        dynamic = DastRun.objects.filter(target__project__in=accessible_projects(request.user))
         return Response(
             {
                 "running_jobs": jobs.filter(
                     status__in=["starting", "running", "collecting"]
-                ).count(),
-                "queued_jobs": jobs.filter(status__in=["queued", "blocked"]).count(),
+                ).count()
+                + dynamic.filter(status="running").count(),
+                "queued_jobs": jobs.filter(status__in=["queued", "blocked"]).count()
+                + dynamic.filter(status="queued").count(),
                 "observed_at": timezone.now(),
             }
         )
@@ -190,6 +205,12 @@ class Capabilities(APIView):
             ("gitleaks", gitleaks_profile),
             ("syft", lambda: inventory_profile("syft")),
             ("grype", lambda: inventory_profile("grype")),
+            (
+                "trivy",
+                lambda: (
+                    inventory_profile("trivy") if str(id) in settings.TRIVY_PROJECT_IDS else None
+                ),
+            ),
         ]:
             try:
                 dependency = "syft" if scanner == "grype" else "semgrep"
@@ -213,4 +234,15 @@ class Capabilities(APIView):
             git_ready = bool(connection and verified_binding(connection))
         except FetchError:
             git_ready = False
-        return Response({"static_scanners": items, "git_available": git_ready, "dast_available": False})
+        return Response(
+            {
+                "static_scanners": items,
+                "git_available": git_ready,
+                "dast_available": any(
+                    str(b.get("project_id")) == str(id)
+                    for b in __import__("core.dast", fromlist=["config"])
+                    .config()["networks"]
+                    .values()
+                ),
+            }
+        )

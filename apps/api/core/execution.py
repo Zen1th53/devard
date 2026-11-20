@@ -50,11 +50,23 @@ def event(run, status, coverage=None):
     OutboxEvent.objects.create(run=run, kind="run.state", payload={"status": status})
 
 
-def lease(runner_id, scanners=("semgrep",)):
-    reap_expired()
+def lease(
+    runner_id,
+    scanners=("semgrep",),
+    *,
+    project_id=None,
+    exclude_project_ids=(),
+    runner_identity=None,
+):
+    reap_expired(project_id=project_id)
     with transaction.atomic():
+        candidates = ScanRun.objects.all()
+        if project_id is not None:
+            candidates = candidates.filter(project_id=project_id)
+        if exclude_project_ids:
+            candidates = candidates.exclude(project_id__in=exclude_project_ids)
         run = (
-            ScanRun.objects.select_for_update(skip_locked=True, of=("self",))
+            candidates.select_for_update(skip_locked=True, of=("self",))
             .filter(
                 status__in=["queued", "running", "processing"],
                 jobs__status="queued",
@@ -85,9 +97,21 @@ def lease(runner_id, scanners=("semgrep",)):
             lease_expires_at=now + timedelta(seconds=60),
             hard_deadline=now + timedelta(seconds=300),
         )
+        claims = {"attempt": str(attempt.id), "runner": runner_id, "fence": attempt.fencing_token}
+        if runner_identity is not None:
+            from .runner_models import RunnerAttemptBinding
+
+            RunnerAttemptBinding.objects.create(
+                attempt=attempt,
+                runner=runner_identity,
+                credential_revision=runner_identity.revision,
+            )
+            claims.update(
+                runner_identity=str(runner_identity.id), runner_revision=runner_identity.revision
+            )
         event(run, "running")
         token = signing.dumps(
-            {"attempt": str(attempt.id), "runner": runner_id, "fence": attempt.fencing_token},
+            claims,
             salt="runner-job",
         )
         return {
@@ -239,9 +263,12 @@ def finalize(attempt_id, payload):
         if outcome == "completed":
             event(run, "processing")
             try:
-                valid_exit_codes = {"gitleaks": (0, 10), "syft": (0,), "grype": (0,)}.get(
-                    attempt.job.scanner, (0, 1)
-                )
+                valid_exit_codes = {
+                    "gitleaks": (0, 10),
+                    "syft": (0,),
+                    "grype": (0,),
+                    "trivy": (0,),
+                }.get(attempt.job.scanner, (0, 1))
                 if not artifact or payload["exit_code"] not in valid_exit_codes:
                     raise ParseError("execution_error")
                 report = read_bytes(artifact.object_key, MAX_REPORT)
@@ -274,8 +301,11 @@ def finalize(attempt_id, payload):
                     )
                     save_sbom(attempt.job, artifact, inventory, run.snapshot)
                     coverage = inventory["coverage"]
-                elif attempt.job.scanner == "grype":
-                    from scanners.adapters.grype.parser import parse as parse_vulnerabilities
+                elif attempt.job.scanner in {"grype", "trivy"}:
+                    if attempt.job.scanner == "trivy":
+                        from scanners.adapters.trivy.parser import parse as parse_vulnerabilities
+                    else:
+                        from scanners.adapters.grype.parser import parse as parse_vulnerabilities
 
                     from .models import SBOM
 
@@ -286,7 +316,14 @@ def finalize(attempt_id, payload):
                         raise ParseError("dependency_artifact_missing")
                     components = list(sbom.components.values("ref", "name", "version", "purl"))
                     parsed, coverage = parse_vulnerabilities(
-                        report, components, attempt.job.profile
+                        report,
+                        components,
+                        attempt.job.profile,
+                        *(
+                            [attempt.job.input_artifact.sha256]
+                            if attempt.job.scanner == "trivy"
+                            else []
+                        ),
                     )
                     if sbom.coverage != "complete":
                         coverage = "partial"
@@ -303,7 +340,7 @@ def finalize(attempt_id, payload):
             fingerprint = hashlib.sha256(
                 json.dumps([str(run.project_id), *identity], separators=(",", ":")).encode()
             ).hexdigest()
-            ambiguous = identities[identity] > 1 and attempt.job.scanner != "grype"
+            ambiguous = identities[identity] > 1 and attempt.job.scanner not in {"grype", "trivy"}
             candidates = Finding.objects.filter(
                 project_id=run.project_id, fingerprint=fingerprint, ambiguous=False
             )
@@ -318,14 +355,18 @@ def finalize(attempt_id, payload):
                     fingerprint=fingerprint,
                     fingerprint_version="secret-hmac-v1"
                     if attempt.job.scanner == "gitleaks"
-                    else ("sca-component-v1" if attempt.job.scanner == "grype" else "sast-v1"),
+                    else (
+                        "sca-component-v1"
+                        if attempt.job.scanner in {"grype", "trivy"}
+                        else "sast-v1"
+                    ),
                     ambiguous=ambiguous,
                 )
             else:
                 ranks = {"unknown": 0, "info": 1, "low": 2, "medium": 3, "high": 4, "critical": 5}
-                if attempt.job.scanner == "grype" and ranks.get(item["severity"], 0) > ranks.get(
-                    finding.severity, 0
-                ):
+                if attempt.job.scanner in {"grype", "trivy"} and ranks.get(
+                    item["severity"], 0
+                ) > ranks.get(finding.severity, 0):
                     finding.severity = item["severity"]
                     finding.save(update_fields=["last_seen", "severity"])
                 else:
@@ -374,7 +415,7 @@ def finalize(attempt_id, payload):
                             "database_built_at": attempt.job.profile["database_built_at"],
                             "database_schema": attempt.job.profile["database_schema"],
                         }
-                        if attempt.job.scanner == "grype"
+                        if attempt.job.scanner in {"grype", "trivy"}
                         else {}
                     ),
                     "archive_sha256": run.snapshot.archive_sha256,
@@ -407,6 +448,9 @@ def finalize(attempt_id, payload):
         attempt.job.coverage = coverage
         attempt.job.save(update_fields=["status", "coverage"])
         aggregate_run(run)
+        from .finding_lifecycle import reconcile_run
+
+        reconcile_run(run)
         return {"status": run.status, "run_id": str(run.id)}
 
 
@@ -441,7 +485,11 @@ def aggregate_run(run):
         event(run, status, coverage)
 
 
-def reap_expired():
+def reap_expired(project_id=None):
+    if project_id is None:
+        from .dast import reap_expired as reap_dast
+
+        reap_dast()
     now = timezone.now()
     ids = (
         JobAttempt.objects.filter(
@@ -451,6 +499,8 @@ def reap_expired():
         .exclude(job__run__status__in=TERMINAL)
         .values_list("id", flat=True)
     )
+    if project_id is not None:
+        ids = ids.filter(job__run__project_id=project_id)
     for attempt_id in list(ids):
         with transaction.atomic():
             attempt, run = locked_attempt(attempt_id)

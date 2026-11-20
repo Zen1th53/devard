@@ -1,0 +1,11 @@
+# Pinned offline SBOM vulnerability profile. Runtime also pins these flags.
+cache:
+  dir: /db
+db:
+  skip-update: true
+  skip-java-update: true
+scan:
+  offline: true
+  disable-telemetry: true
+  scanners:
+    - vuln

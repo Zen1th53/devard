@@ -92,3 +92,15 @@ GITLAB_LOCAL_HTTP = os.environ.get("APPSEC_GITLAB_LOCAL_HTTP", "0") == "1"
 GITLAB_MERGE_CONFIG_PATH = Path(
     os.environ.get("APPSEC_GITLAB_MERGE_CONFIG", BASE_DIR / ".local/gitlab-merge.json")
 )
+
+RUNNER_ALLOW_LEGACY_BOOTSTRAP = os.environ.get("APPSEC_RUNNER_ALLOW_LEGACY_BOOTSTRAP", "0") == "1"
+
+DAST_CONFIG_PATH = Path(os.environ.get("APPSEC_DAST_CONFIG", BASE_DIR / ".local/dast.json"))
+
+CSRF_TRUSTED_ORIGINS = [v for v in os.environ.get("APPSEC_CSRF_TRUSTED_ORIGINS", "").split(",") if v]
+if os.environ.get("APPSEC_TRUST_PROXY") == "1":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+TRIVY_PROFILE = os.environ.get("APPSEC_TRIVY_PROFILE", "")
+
+TRIVY_PROJECT_IDS = {v for v in os.environ.get("APPSEC_TRIVY_PROJECT_IDS", "").split(",") if v}
