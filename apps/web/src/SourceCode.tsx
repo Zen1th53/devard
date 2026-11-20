@@ -1,0 +1,23 @@
+import {useState} from 'react';
+import type {Occurrence} from '../../../packages/contracts/client';
+
+function Highlight({line}:{line:string}) {
+ const tokens=line.split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/.*$|#.*$|\b(?:FROM|WORKDIR|USER|RUN|CMD|HEALTHCHECK|COPY|ENV|import|from|def|class|return|if|else|const|let|function|export|public|private|void|new|true|false|null|None|async|await|SELECT|WHERE)\b|\b\d+\b)/g);
+ return <>{tokens.map((token,index)=><span key={index} className={/^["']/.test(token)?'syntax-string':/^(\/\/|#)/.test(token)?'syntax-comment':/^\d+$/.test(token)?'syntax-number':index%2?'syntax-keyword':undefined}>{token}</span>)}</>;
+}
+export function SourceCode({path,occurrence}:{path:string;occurrence:Occurrence}) {
+ const [open,setOpen]=useState(true);const [copy,setCopy]=useState('');
+ const source=occurrence.source_context;
+ const start=occurrence.location.start_line;
+ const end=occurrence.location.end_line??start;
+ const lines=source?.lines??(occurrence.snippet??'').split('\n');
+ const first=source?.start_line??start;
+ const link=occurrence.provenance.source_kind==='gitlab'&&occurrence.provenance.gitlab_web_url&&occurrence.provenance.commit_sha
+  ?occurrence.provenance.gitlab_web_url+'/-/blob/'+occurrence.provenance.commit_sha+'/'+path.split('/').map(encodeURIComponent).join('/')+(start?'#L'+start:''):null;
+ async function copyPath(){try{await navigator.clipboard.writeText(path);setCopy('Путь скопирован');}catch{setCopy('Не удалось скопировать путь');}}
+ return <section className="source-file" aria-label={'Исходный код '+path}>
+  <header className="source-file-header"><button type="button" className="ghost source-toggle" aria-expanded={open} aria-label={open?'Свернуть код':'Развернуть код'} onClick={()=>setOpen(!open)}>{open?'▾':'▸'}</button><strong title={path}>{path}</strong><button type="button" className="ghost" onClick={()=>void copyPath()} aria-label="Скопировать путь">Копировать путь</button>{link&&<a href={link} target="_blank" rel="noreferrer">Открыть в GitLab ↗</a>}</header>
+  <div className="source-caption"><span>{occurrence.provenance.scanner}{start!=null?' · строка '+start+(end!==start?'–'+end:''):''}</span><span>{source?source.total_lines+' строк в файле':'Сохранённый фрагмент'}</span><span role="status">{copy}</span></div>
+  {open&&<div className="source-scroll" tabIndex={0} aria-label="Код с номерами строк"><table className="source-lines"><caption className="sr-only">{path}, уязвимый участок {start??'без номера строки'}</caption><tbody>{lines.map((line,index)=>{const number=first==null?null:first+index;const marked=number!=null&&start!=null&&number>=start&&number<=(end??start);return <tr key={index} className={marked?'source-line vulnerable':'source-line'}><td className="source-gutter">{number??'·'}</td><td className="source-marker" aria-label={marked?'Уязвимая строка':undefined}>{marked?'!':''}</td><td><pre data-testid="snippet"><code><Highlight line={line}/>{line===''?' ':''}</code></pre></td></tr>;})}</tbody></table></div>}
+ </section>;
+}

@@ -8,7 +8,7 @@ import {Icon} from './Icons';
 function Drawer({id,onClose}:{id:string|null;onClose:()=>void}){
  const ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{if(id&&!ref.current?.open)ref.current?.showModal();if(!id)ref.current?.close();return()=>ref.current?.close();},[id]);
- return <dialog ref={ref} className="finding-drawer" aria-label="Детали находки" onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===ref.current)onClose();}}><div className="drawer-body"><div className="drawer-toolbar"><span>FINDING DETAILS</span><button className="ghost" autoFocus aria-label="Закрыть карточку" onClick={onClose}><Icon name="close"/></button></div>{id&&<><FindingContent id={id}/><div className="drawer-footer"><Link to={'/findings/'+id}>Открыть отдельной страницей →</Link><button className="ghost" onClick={onClose}>Закрыть карточку</button></div></>}</div></dialog>;
+ return <dialog ref={ref} className="finding-drawer" aria-label="Детали находки" onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===ref.current)onClose();}}><div className="drawer-body"><div className="drawer-toolbar"><span>FINDING DETAILS</span><button className="ghost" autoFocus aria-label="Закрыть карточку" onClick={onClose}><Icon name="close"/></button></div>{id&&<><FindingContent key={id} id={id}/><div className="drawer-footer"><Link to={'/findings/'+id}>Открыть отдельной страницей →</Link><button className="ghost" onClick={onClose}>Закрыть карточку</button></div></>}</div></dialog>;
 }
 export function Findings({projectId}:{projectId:string}){
  const [params,setParams]=useSearchParams();const [selected,setSelected]=useState<string|null>(null);const [search,setSearch]=useState(params.get('q')??'');

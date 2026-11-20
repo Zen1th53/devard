@@ -78,6 +78,7 @@ def test_finalize_idempotent_and_viewer_cannot_read_code(job):
     assert response.status_code == 200
     assert b"eval(value)" not in response.content
     assert "snippet" not in response.data["occurrences"][0]
+    assert "source_context" not in response.data["occurrences"][0]
     assert client.get(f"/api/v1/artifacts/{artifact.id}/download").status_code == 403
     assert client.get(f"/api/v1/artifacts/{run.snapshot_id}/download").status_code == 403
     client.force_authenticate(user)
@@ -85,6 +86,8 @@ def test_finalize_idempotent_and_viewer_cannot_read_code(job):
         client.get(f"/api/v1/findings/{finding.id}").data["occurrences"][0]["snippet"]
         == "eval(value)"
     )
+    source = client.get(f"/api/v1/findings/{finding.id}").data["occurrences"][0]["source_context"]
+    assert source == {"start_line": 1, "lines": ["eval(value)"], "total_lines": 1}
     with pytest.raises(Conflict):
         execution.finalize(attempt_id, {"exit_code": 2, "outcome": "failed"})
 

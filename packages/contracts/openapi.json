@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "AppSec stage 0 — draft",
+    "title": "AppSec stage 0 \u2014 draft",
     "version": "0.1.0"
   },
   "servers": [
@@ -6918,6 +6918,29 @@
           "report_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "source_context": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start_line",
+              "lines",
+              "total_lines"
+            ],
+            "properties": {
+              "start_line": {
+                "type": "integer"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "total_lines": {
+                "type": "integer"
+              }
+            }
           }
         },
         "required": [
@@ -7010,6 +7033,36 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "source_context": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "start_line",
+                        "lines",
+                        "total_lines"
+                      ],
+                      "properties": {
+                        "start_line": {
+                          "type": "integer"
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "total_lines": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -8558,7 +8611,9 @@
           },
           "not_applicable_reasons": {
             "type": "object",
-            "additionalProperties": {"type": "string"}
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "diagnostic_code": {
             "type": "string"

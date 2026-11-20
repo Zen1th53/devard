@@ -330,9 +330,10 @@ class FindingDetail(APIView):
             raise Http404
         can_source = has_permission(request.user, finding.project, "source:read")
         occurrences = finding.occurrence_set.select_related(
-            "observation__artifact", "observation__evidence"
+            "observation__artifact", "observation__evidence", "snapshot"
         ).order_by("-created_at")[:100]
         details = []
+        source_cache = {}
         for occurrence in occurrences:
             obs = occurrence.observation
             row = {
@@ -344,7 +345,23 @@ class FindingDetail(APIView):
             if can_source:
                 row["snippet"] = obs.evidence.snippet
                 row["report_id"] = obs.artifact_id
+                if obs.provenance.get("scanner") not in {"gitleaks", "grype", "trivy"}:
+                    from .finding_source import context
+
+                    source = context(occurrence.snapshot, obs.location.get("path", finding.path),
+                                     obs.location.get("start_line"), obs.location.get("end_line"), source_cache)
+                    if source:
+                        row["source_context"] = source
             details.append(row)
+        codeql = []
+        for location in finding.codeql_locations.select_related("job__snapshot").order_by("-created_at")[:100]:
+            item = {"snapshot_id": location.job.snapshot_id, "start_line": location.start_line, "cwes": location.cwes}
+            if can_source:
+                from .finding_source import context
+
+                item["source_context"] = context(location.job.snapshot, finding.path, location.start_line,
+                                                 location.start_line, source_cache)
+            codeql.append(item)
         return Response(
             {
                 "id": finding.id,
@@ -359,10 +376,7 @@ class FindingDetail(APIView):
                 "triage_revision": finding.triage_revision,
                 "can_triage": has_permission(request.user, finding.project, "finding:triage"),
                 "occurrences": details,
-                "codeql": [
-                    {"snapshot_id":o.job.snapshot_id, "start_line":o.start_line, "cwes":o.cwes}
-                    for o in finding.codeql_locations.select_related("job").order_by("-created_at")[:100]
-                ],
+                "codeql": codeql,
                 "dynamic": [
                     {
                         "id": o.id,

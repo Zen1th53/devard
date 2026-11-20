@@ -413,3 +413,29 @@ dd{margin-top:6px;margin-bottom:12px}
 .semgrep-rules legend { font-size: .8rem; }
 .semgrep-rules label { display: flex; align-items: baseline; gap: .4rem; }
 .semgrep-rules code { white-space: normal; overflow-wrap: anywhere; }
+
+.finding-tabs{display:flex;gap:24px;border-bottom:1px solid var(--border);margin:24px 0;overflow-x:auto}
+.finding-tabs button{background:none;color:#94a1b8;border:0;border-bottom:2px solid transparent;border-radius:0;padding:12px 0;white-space:nowrap}
+.finding-tabs button[aria-selected=true]{color:#e6ebff;border-bottom-color:#8c9bff}
+.finding-evidence{margin:20px 0}
+.source-file{border:1px solid #344159;border-radius:8px;overflow:hidden;margin:16px 0;background:#0b1220}
+.source-file-header{display:flex;align-items:center;gap:12px;padding:10px 12px;background:#182234;border-bottom:1px solid #344159}
+.source-file-header strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font:500 12px 'IBM Plex Mono',monospace;white-space:nowrap}
+.source-file-header button,.source-file-header a{font-size:11px;white-space:nowrap;padding:6px}
+.source-file-header .source-toggle{font-size:18px;padding:0 5px}
+.source-caption{display:flex;gap:16px;flex-wrap:wrap;padding:8px 16px;color:#9aa9bf;font-size:11px;border-bottom:1px solid #273349}
+.source-scroll{overflow:auto;max-height:560px;tab-size:4}
+.source-lines{border-collapse:collapse;width:100%;font:12px/1.85 'IBM Plex Mono',monospace}
+.source-lines td{padding:0;border:0;vertical-align:top}
+.source-lines .source-gutter{width:1%;min-width:52px;padding:0 12px;text-align:right;color:#7c8ba4;user-select:none;background:#111a29;border-right:1px solid #273349}
+.source-lines .source-marker{width:24px;min-width:24px;text-align:center;color:#ff929f;user-select:none}
+.source-lines pre{margin:0;padding:0 16px 0 0;background:transparent;border:0;border-radius:0;font:inherit;white-space:pre;overflow:visible;color:#d7e0ed}
+.source-line.vulnerable{background:#f851491a;box-shadow:inset 3px 0 #f27785}
+.source-line.vulnerable .source-gutter{background:#4c2533;color:#ffbbc3}
+.source-line:hover{background:#ffffff06}
+.source-line.vulnerable:hover{background:#f8514926}
+.syntax-string{color:#a9d6a4}.syntax-comment{color:#7e91a7}.syntax-keyword{color:#b5a9ff}.syntax-number{color:#edbe8a}
+.finding-drawer{width:min(1180px,100%)}
+@media(max-width:650px){.source-file-header{flex-wrap:wrap;gap:6px}.source-file-header strong{flex-basis:70%}.finding-tabs{gap:16px}.source-lines{font-size:11px}}
+.finding-tabs button[role=tab]{background:transparent;box-shadow:none}
+.finding-tabs button[role=tab][aria-selected=true]{background:transparent;color:#e6ebff}
