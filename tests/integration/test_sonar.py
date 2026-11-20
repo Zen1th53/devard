@@ -169,3 +169,79 @@ def test_supplemental_submission_permissions_fencing_and_receipt(setup, job):
     )
     assert got.status_code == 200 and got.json()["ce_task_id"] == "receipt"
     assert run.gate_evaluations.count() == 0
+
+
+def test_ci_waits_for_own_sonar_task_and_exact_revision(setup, monkeypatch):
+    from core import sonar_ci
+    from core.tracker_models import SonarSubmission
+
+    run, _, _, sha, cfg = setup
+    config = json.loads(cfg.read_text())
+    config["projects"][str(run.project_id)]["submission"] = {
+        "server_ref": "pinned",
+        "image": "sonarsource/sonar-scanner-cli@sha256:" + "1" * 64,
+    }
+    cfg.write_text(json.dumps(config))
+    sonar_ci.schedule(run)
+    sonar_ci.schedule(run)
+    job = SonarSubmission.objects.get(run=run)
+    assert not sonar_ci.poll(run)
+    assert sonar_ci.decision(sonar_ci.capture(run))[0] == "pending"
+    job.ce_task_id = "receipt"
+    job.status = "submitted"
+    job.save()
+    task = {"id": "receipt", "type": "REPORT", "componentKey": "demo", "status": "IN_PROGRESS"}
+    monkeypatch.setattr(sonar_ci, "read_json", lambda *a: {"task": task})
+    assert not sonar_ci.poll(run)
+    task.update(status="SUCCESS", analysisId="this-analysis")
+
+    def remote(config, path, params, **kwargs):
+        if path.endswith("/search"):
+            return {
+                "analyses": [
+                    {"key": "previous-analysis", "revision": sha, "date": "2026-01-01T10:00:00Z"},
+                    {"key": "this-analysis", "revision": sha, "date": "2026-01-01T11:00:00Z"},
+                ]
+            }
+        assert params == {"analysisId": "this-analysis"}
+        return {"projectStatus": {"status": "ERROR"}}
+
+    monkeypatch.setattr(sonar, "read_json", remote)
+    assert sonar_ci.poll(run)
+    evidence = sonar_ci.capture(run)
+    assert evidence["ce_task_id"] == "receipt" and evidence["commit_sha"] == sha
+    assert sonar_ci.decision(evidence) == ("fail", "sonar_quality_gate_failed")
+    assert sonar_ci.decision({**evidence, "status": "NONE"})[0] == "error"
+    assert sonar_ci.decision({**evidence, "status": "OK"})[0] == "pass"
+    assert sonar_ci.poll(run) and sonar_ci.capture(run) == evidence
+
+
+@pytest.mark.parametrize(
+    ("context", "name", "ref"),
+    [
+        ({"ref_type": "tag"}, "main", "refs/tags/main"),
+        ({"source": "merge_request_event", "mr_iid": 41}, "feature", "refs/merge-requests/41/head"),
+    ],
+)
+def test_alternate_ci_refs_route_to_isolated_sonar_projects(setup, context, name, ref):
+    from core import sonar_ci, sonar_execution
+
+    run, _, _, _, cfg = setup
+    run.snapshot.origin = {**run.snapshot.origin, "ref": name}
+    run.snapshot.save()
+    config = json.loads(cfg.read_text())
+    binding = config["projects"][str(run.project_id)]
+    binding.update(
+        submission={
+            "server_ref": "pinned",
+            "image": "sonarsource/sonar-scanner-cli@sha256:" + "1" * 64,
+        },
+        ci_ref_projects={ref: "isolated"},
+    )
+    cfg.write_text(json.dumps(config))
+    assert sonar_execution.options(run, ref)["project_key"] == "isolated"
+    sonar_ci.schedule(run, context)
+    assert sonar_ci.capture(run) == {"state": "pending", "ci_ref": ref}
+    binding["ci_ref_projects"][ref] = binding["project_key"]
+    cfg.write_text(json.dumps(config))
+    assert sonar_execution.options(run, ref) is None

@@ -84,7 +84,27 @@ def argv(base, job, workspace):
 def collect(job, raw, exit_code):
     if len(raw) > 20 * 1024 * 1024:
         raise ValueError("report_too_large")
-    rows = rows_from_engine(
-        job["scanner"], json.loads(raw), job["profile"]["scanner_version"], exit_code
-    )
-    return report(job["scanner"], job["profile"], rows)
+    output = json.loads(raw)
+    scanner, profile = job["scanner"], job["profile"]
+    rows = rows_from_engine(scanner, output, profile["scanner_version"], exit_code)
+    checked = None
+    if scanner == "checkov" and profile.get("parser_version") == "checkov-ci-v1":
+        paths = set()
+        documents = output if isinstance(output, list) else [output]
+        for document in documents:
+            results = document["results"]
+            summary = document["summary"]
+            if summary["skipped"] or results["skipped_checks"]:
+                break
+            if summary["passed"] != len(results["passed_checks"]):
+                raise ValueError("checkov_scan_incomplete")
+            for check in results["passed_checks"] + results["failed_checks"]:
+                path = check["file_abs_path"]
+                if not path.startswith("/input/"):
+                    raise ValueError("unknown_check_file")
+                paths.add(path[7:])
+        else:
+            checked = sorted(paths)
+        if checked is None:
+            checked = []
+    return report(scanner, profile, rows, checked_files=checked)

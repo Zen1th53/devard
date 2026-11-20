@@ -95,7 +95,7 @@ def lease(
             runner_id=runner_id,
             fencing_token=job.fencing_token,
             lease_expires_at=now + timedelta(seconds=60),
-            hard_deadline=now + timedelta(seconds=300),
+            hard_deadline=now + timedelta(seconds=900 if job.scanner == "codeql" else 300),
         )
         claims = {"attempt": str(attempt.id), "runner": runner_id, "fence": attempt.fencing_token}
         if runner_identity is not None:
@@ -279,6 +279,7 @@ def finalize(attempt_id, payload):
                 valid_exit_codes = {
                     "gitleaks": (0, 10),
                     "syft": (0,),
+                    "codeql": (0,),
                     "grype": (0,),
                     "trivy": (0,),
                 }.get(attempt.job.scanner, (0, 1))
@@ -307,6 +308,11 @@ def finalize(attempt_id, payload):
                     )
                     if bool(parsed) != (payload["exit_code"] == 10):
                         raise ParseError("exit_report_mismatch")
+                elif attempt.job.scanner == "codeql":
+                    from .codeql_ci import parse_report
+
+                    parsed = parse_report(report, run.snapshot)
+                    coverage = "complete"
                 elif attempt.job.scanner in {"osv", "checkov"}:
                     parsed, coverage = source_check_report(attempt.job, run.snapshot, report)
                     if bool(parsed) != (payload["exit_code"] == 1):
@@ -360,7 +366,9 @@ def finalize(attempt_id, payload):
             fingerprint = hashlib.sha256(
                 json.dumps([str(run.project_id), *identity], separators=(",", ":")).encode()
             ).hexdigest()
-            ambiguous = identities[identity] > 1 and attempt.job.scanner not in {"grype", "trivy"}
+            if attempt.job.scanner == "codeql":
+                fingerprint = item["context_sha256"]
+            ambiguous = identities[identity] > 1 and attempt.job.scanner not in {"grype", "trivy", "codeql"}
             candidates = Finding.objects.filter(
                 project_id=run.project_id, fingerprint=fingerprint, ambiguous=False
             )
@@ -379,6 +387,7 @@ def finalize(attempt_id, payload):
                         "trivy": "sca-component-v1",
                         "osv": "sca-pypi-pin-v1",
                         "checkov": "iac-resource-v1",
+                        "codeql": "codeql-v1",
                     }.get(attempt.job.scanner, "sast-v1"),
                     ambiguous=ambiguous,
                 )

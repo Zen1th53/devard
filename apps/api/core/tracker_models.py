@@ -62,7 +62,7 @@ class JiraIssueLink(Entity):
 
 
 class SonarSubmission(Entity):
-    """Supplemental external analysis of an immutable GitLab snapshot."""
+    """External analysis of an immutable GitLab snapshot."""
     run = models.ForeignKey("core.ScanRun", on_delete=models.PROTECT)
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     request_key = models.UUIDField()
@@ -74,6 +74,7 @@ class SonarSubmission(Entity):
     deadline = models.DateTimeField(null=True)
     finished_at = models.DateTimeField(null=True)
     ce_task_id = models.CharField(max_length=128, blank=True)
+    ci_evidence = models.JSONField(null=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["run", "request_key"], name="sonar_submission_idempotency")]

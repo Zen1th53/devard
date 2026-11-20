@@ -235,6 +235,7 @@ def serve():
                 self.send_error(403)
                 return
             if urlsplit(self.path).path not in [
+                "/api/ce/task",
                 "/api/project_analyses/search",
                 "/api/qualitygates/project_status",
             ]:

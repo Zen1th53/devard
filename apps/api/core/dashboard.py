@@ -139,7 +139,7 @@ class Overview(APIView):
         ]
         categories = []
         for name, scanners in [
-            ("SAST", ["semgrep"]),
+            ("SAST", ["semgrep", "codeql"]),
             ("Secrets", ["gitleaks"]),
             ("Vulnerable dependencies", ["grype", "trivy", "osv"]),
             ("IaC", ["checkov"]),

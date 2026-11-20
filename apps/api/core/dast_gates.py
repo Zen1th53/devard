@@ -115,7 +115,7 @@ def runner_current(run):
     )
 
 
-def capture(target, at):
+def capture(target, at, runs_by_scanner=None):
     project = Project.objects.get(id=target.project_id)
     b = None
     proof = None
@@ -125,7 +125,7 @@ def capture(target, at):
     except (APIException, ValueError, OSError):
         pass
     runs = []
-    for scanner, row in latest_runs(target).items():
+    for scanner, row in (latest_runs(target) if runs_by_scanner is None else runs_by_scanner).items():
         if row is None:
             continue
         expected = expected_profile(target, scanner, proof, b) if b is not None else None

@@ -15,7 +15,7 @@ import django  # noqa: E402
 django.setup()
 from core import gitlab_review  # noqa: E402
 from core.authorization import authorize  # noqa: E402
-from core.ci import validate_import  # noqa: E402
+from core.ci import configure_stages, validate_import  # noqa: E402
 from core.gitlab import FetchError, allowed_ref, project, resolve  # noqa: E402
 from core.models import AuditEvent, Project, SourceImport  # noqa: E402
 from core.repositories import verified_binding  # noqa: E402
@@ -124,8 +124,11 @@ def process_one():
                 snapshot.save(update_fields=["origin"])
                 check(row.id)
                 run, _ = create_run(
-                    row.created_by, row.project_id, snapshot.id, "source-import-" + str(row.id)
+                    row.created_by, row.project_id, snapshot.id, "source-import-" + str(row.id),
+                    ci=bool(ci_sha),
                 )
+                if ci_sha:
+                    configure_stages(run, locked.cicheck.context)
                 locked.run = run
                 locked.status = "completed"
                 locked.finished_at = timezone.now()

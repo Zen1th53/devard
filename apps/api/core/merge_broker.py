@@ -151,6 +151,10 @@ def gate_valid(gate, p, check):
 
     if not live_validity(gate.inputs):
         raise Rejected("waiver_changed")
+    from .ci import gate_plan_current
+
+    if not gate_plan_current(gate):
+        raise Rejected("scanner_profile_changed")
     if str(p.id) in settings.TRIVY_PROJECT_IDS:
         from .profile import inventory_profile
 

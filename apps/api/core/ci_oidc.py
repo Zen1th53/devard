@@ -26,7 +26,7 @@ from rest_framework.views import APIView
 
 from .authorization import authorize, has_permission
 from .ci import Principal, check_metadata, manager
-from .gates import GITLAB_OIDC_POLICY, digest, evaluate, pinned_policy
+from .gates import GITLAB_OIDC_POLICY, digest, pinned_policy
 from .gitlab import (
     FetchError,
     SourceUnavailable,
@@ -478,14 +478,9 @@ class Check(OIDCView):
             source = row.source_import
             if source.status in {"failed", "cancelled"}:
                 return Response(check_metadata(row, "error", source.diagnostic_code))
-            if (
-                source.run_id
-                and source.run.status
-                in {"completed", "partial", "failed", "cancelled", "timed_out"}
-                and row.gate_id is None
-            ):
-                row.gate = evaluate(trust.issued_by, source.run_id)
-                row.save(update_fields=["gate"])
+            from .ci import advance_gate
+
+            advance_gate(row, trust.issued_by)
             if (
                 not trust_valid(trust)
                 or row.trust_revision != trust.revision

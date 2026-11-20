@@ -110,3 +110,5 @@ TRIVY_PROJECT_IDS = {v for v in os.environ.get("APPSEC_TRIVY_PROJECT_IDS", "").s
 
 CODEQL_PERSONAL_OWNER = os.environ.get("APPSEC_CODEQL_PERSONAL_OWNER", "")
 CODEQL_PERSONAL_PROJECTS = set(os.environ.get("APPSEC_CODEQL_PERSONAL_PROJECTS", "").split(",")) - {""}
+
+CODEQL_CI_PROJECTS = set(os.environ.get("APPSEC_CODEQL_CI_PROJECTS", "").split(",")) - {""}

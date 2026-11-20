@@ -20,18 +20,12 @@ def rule_severity(rule):
     return "critical" if score >= 9 else "high" if score >= 7 else "medium" if score >= 4 else "low"
 
 
-@transaction.atomic
-def complete(job, report):
-    # Serialize identical findings from concurrent snapshots within the project.
-    Project.objects.select_for_update(no_key=True).get(pk=job.snapshot.project_id)
-    locked = PersonalCodeQLJob.objects.select_for_update().get(pk=job.pk)
-    if locked.status != "running":
-        return
+def rows(report, manifest):
     run = report["runs"][0]
     components = [run["tool"]["driver"], *run["tool"].get("extensions", [])]
     rules = {r["id"]: r for component in components for r in component.get("rules", [])}
-    paths = {row["path"] for row in job.snapshot.manifest}
-    for item in run["results"]:
+    paths = {row["path"] for row in manifest}
+    for index, item in enumerate(run["results"]):
         rule_id = item["ruleId"]
         rule = rules.get(rule_id, {})
         if not rule_id or len(rule_id) > 200:
@@ -58,14 +52,45 @@ def complete(job, report):
             identity.append(item.get("message", {}))
         fp = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         severity = rule_severity(rule)
+        cwes = sorted(
+            {
+                "CWE-" + str(int(m[1]))
+                for tag in rule.get("properties", {}).get("tags", [])
+                if (m := re.fullmatch(r"external/cwe/cwe-(\d{1,6})", tag, re.I))
+            }
+        )
+        yield {
+            "rule_id": rule_id,
+            "title": (rule.get("shortDescription", {}).get("text") or rule_id)[:200],
+            "path": path,
+            "start_line": line,
+            "end_line": line,
+            "context_sha256": fp,
+            "severity": severity,
+            "original_severity": severity,
+            "result_index": index,
+            "metadata": {"cwes": cwes},
+            "snippet": "",
+        }
+
+
+@transaction.atomic
+def complete(job, report):
+    # Serialize identical findings from concurrent snapshots within the project.
+    Project.objects.select_for_update(no_key=True).get(pk=job.snapshot.project_id)
+    locked = PersonalCodeQLJob.objects.select_for_update().get(pk=job.pk)
+    if locked.status != "running":
+        return
+    for item in rows(report, job.snapshot.manifest):
+        fp, severity = item["context_sha256"], item["severity"]
         finding, _ = Finding.objects.get_or_create(
             project_id=job.snapshot.project_id,
             fingerprint_version="codeql-v1",
             fingerprint=fp,
             defaults={
-                "path": path,
-                "title": (rule.get("shortDescription", {}).get("text") or rule_id)[:200],
-                "rule_id": rule_id,
+                "path": item["path"],
+                "title": item["title"],
+                "rule_id": item["rule_id"],
                 "severity": severity,
             },
         )
@@ -74,18 +99,13 @@ def complete(job, report):
             finding.status = "reopened"
             finding.triage_revision += 1
         finding.save(update_fields=["last_seen", "severity", "status", "triage_revision"])
-        cwes = sorted(
-            {
-                "CWE-" + str(int(m[1]))
-                for tag in rule.get("properties", {}).get("tags", [])
-                if (m := re.fullmatch(r"external/cwe/cwe-(\d{1,6})", tag, re.I))
-            }
-        )
         CodeQLLocation.objects.get_or_create(
-            job=locked, finding=finding, defaults={"start_line": line, "cwes": cwes}
+            job=locked,
+            finding=finding,
+            defaults={"start_line": item["start_line"], "cwes": item["metadata"]["cwes"]},
         )
     locked.report = report
-    locked.findings = len(run["results"])
+    locked.findings = len(report["runs"][0]["results"])
     locked.finished_at = timezone.now()
     locked.status = "completed"
     locked.save(update_fields=["report", "findings", "finished_at", "status"])

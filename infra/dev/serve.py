@@ -57,7 +57,7 @@ commands = [
 ]
 
 
-if env.get("APPSEC_CODEQL_PERSONAL_OWNER") and env.get("APPSEC_CODEQL_PERSONAL_PROJECTS"):
+if env.get("APPSEC_CODEQL_CI_PROJECTS") or (env.get("APPSEC_CODEQL_PERSONAL_OWNER") and env.get("APPSEC_CODEQL_PERSONAL_PROJECTS")):
     commands.append([sys.executable,"apps/api/manage.py","personal_codeql_worker"])
 
 

@@ -24,7 +24,7 @@ export function SonarSubmissionPanel({runId}: {runId:string}) {
   const active = tasks.data?.results.find(t => ['queued','running'].includes(t.status));
   if (!tasks.data?.available && !tasks.data?.results.length && !tasks.error) return null;
   return <div>
-    <p>Дополнительный анализ передаёт Python-файлы из этого snapshot на привязанный сервер SonarQube.</p>
+    <p>SonarScanner проверяет Python-файлы этого снимка. В CI/CD результат Quality Gate привязывается к задаче SonarQube и точному SHA коммита.</p>
     {tasks.data?.can_start && tasks.data.available && !active &&
       <button disabled={submit.isPending} onClick={() => submit.mutate()}>Запустить SonarScanner</button>}
     {active && tasks.data?.can_start && <button disabled={cancel.isPending} onClick={() => cancel.mutate(active.id)}>Отменить SonarScanner</button>}

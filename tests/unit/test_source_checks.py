@@ -116,3 +116,38 @@ def test_checkov_terraform_snapshot_resource_and_scope(tmp_path):
     ) == ["infra/db.tf", "nested/Dockerfile"]
     with pytest.raises(ValueError):
         selected_paths("checkov", [{"path": "infra/db.tf", "bytes": 5 * 1024 * 1024}])
+
+
+def test_ci_osv_marks_only_fully_pinned_manifests_complete():
+    profile = {"scanner_version": "2.3.3", "parser_version": "osv-ci-v1"}
+    raw = report("osv", profile, [])
+    pinned = b"# approved packages\nflask==3.1.1\n"
+    assert parse_report(raw, "osv", {"requirements.txt": pinned}, profile)[1] == "complete"
+    mixed = pinned + b"-r extra.txt\n"
+    assert parse_report(raw, "osv", {"requirements.txt": mixed}, profile)[1] == "partial"
+
+
+def test_ci_checkov_requires_checked_files_and_no_suppressed_checks():
+    profile = {"scanner_version": "3.2.531", "parser_version": "checkov-ci-v1"}
+    job = {"scanner": "checkov", "profile": profile}
+    sources = {"Dockerfile": b"FROM app:1.0\n"}
+    doc = {
+        "check_type": "dockerfile",
+        "summary": {
+            "checkov_version": "3.2.531", "parsing_errors": 0, "failed": 0,
+            "passed": 1, "skipped": 0,
+        },
+        "results": {
+            "failed_checks": [], "skipped_checks": [],
+            "passed_checks": [{"file_abs_path": "/input/Dockerfile"}],
+        },
+    }
+    def coverage():
+        return parse_report(collect(job, json.dumps(doc).encode(), 0), "checkov", sources, profile)[1]
+
+    assert coverage() == "complete"
+    sources["ignored/Dockerfile"] = b"FROM app:2.0\n"
+    assert coverage() == "partial"
+    del sources["ignored/Dockerfile"]
+    doc["summary"]["skipped"] = 1
+    assert coverage() == "partial"

@@ -139,3 +139,43 @@ def test_source_checks_require_project_activation_and_separate_preliminary_jobs(
     assert created and not again and run.id == replay.id
     assert run.profile["preliminary"] and run.snapshot_id == original.snapshot_id
     assert set(run.jobs.values_list("scanner", flat=True)) == set(engines)
+
+
+def test_full_ci_freezes_applicable_source_checks(job, settings):
+    from core.gates import BASELINE, capture, verdict
+    from django.utils import timezone
+
+    original, _, actor, _ = job
+    snapshot = original.snapshot
+    snapshot.origin = {"kind": "gitlab", "commit_sha": "a" * 40}
+    snapshot.manifest.append({"path": "requirements.txt", "bytes": 8})
+    snapshot.save(update_fields=["origin", "manifest"])
+    settings.SOURCE_CHECK_PROJECT_IDS = {str(original.project_id)}
+    args = (actor, original.project_id, snapshot.id, "ci-full")
+    with patch("core.services.inventory_profile", side_effect=lambda name: {"id": name}):
+        run, created = create_run(*args, ci=True)
+        again, duplicate = create_run(*args, ci=True)
+    assert created and not duplicate and run.id == again.id
+    assert run.profile["ci_required_scanners"] == ["osv"]
+    assert run.profile["ci_not_applicable"] == ["checkov"]
+    assert run.jobs.get(scanner="osv").profile["parser_version"] == "osv-ci-v1"
+    assert not run.jobs.filter(scanner="checkov").exists()
+    inputs = capture(run, timezone.now())
+    inputs["jobs"] = [j for j in inputs["jobs"] if j["scanner"] != "osv"]
+    assert any(r["code"] == "missing_scanner" and r["scanner"] == "osv"
+               for r in verdict(inputs, BASELINE)[1])
+    with patch("core.services.inventory_profile", return_value=None), pytest.raises(ValidationError):
+        create_run(*args[:-1], "ci-unavailable", ci=True)
+    assert not ScanRun.objects.filter(idempotency_key="ci-unavailable").exists()
+
+
+def test_codeql_ci_records_non_python_snapshot_as_not_applicable(job, settings):
+    original, _, actor, _ = job
+    snapshot = original.snapshot
+    snapshot.origin = {"kind": "gitlab", "commit_sha": "c" * 40}
+    snapshot.manifest = [{"path": "app.go", "bytes": 11}]
+    snapshot.save(update_fields=["origin", "manifest"])
+    settings.CODEQL_CI_PROJECTS = {str(original.project_id)}
+    run, _ = create_run(actor, original.project_id, snapshot.id, "ci-go", ci=True)
+    assert run.profile["ci_not_applicable"] == ["codeql"]
+    assert not run.jobs.filter(scanner="codeql").exists()

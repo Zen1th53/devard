@@ -415,78 +415,83 @@ class Runs(APIView):
         key = request.headers.get("Idempotency-Key", "")
         if not 1 <= len(key) <= 128:
             raise serializers.ValidationError("Idempotency-Key required")
-        with transaction.atomic():
-            p = Project.objects.select_for_update(no_key=True).get(id=id)
-            authorize(request.user, id, "scan:run:dast")
-            t = DastTarget.objects.filter(id=data.validated_data["target_id"], project=p).first()
-            if t is None:
-                raise Http404
-            fingerprint = digest(
-                {
-                    "target_revision": t.revision,
-                    **{k: str(v) for k, v in data.validated_data.items()},
-                }
-            )
-            old = DastRun.objects.filter(target=t, idempotency_key=key).first()
-            if old:
-                if old.request_sha256 != fingerprint or old.created_by_id != request.user.id:
-                    raise Conflict()
-                return Response(run_data(old))
-            if t.auth_ref:
-                authorize(request.user, id, "authprofile:use")
-            if not ready(t):
-                raise serializers.ValidationError("Target requires independent approval")
-            validate_openapi(t.openapi, t.origin)
-            b = binding(t)
-            runner_auth(t, b)
-            if t.origin.startswith("https://") and data.validated_data["scanner"] != "zap":
-                raise serializers.ValidationError(
-                    "HTTPS requires the certificate-verified passive ZAP collector"
-                )
-            if data.validated_data["mode"] == "scenario" and (
-                data.validated_data["scanner"] != "zap"
-                or not t.origin.startswith("https://")
-                or not scenario_paths(t.openapi)
-            ):
-                raise serializers.ValidationError(
-                    "Scenario requires HTTPS and an approved GET sequence"
-                )
-            profile = b.get("scanners", {}).get(data.validated_data["scanner"])
-            if (
-                not profile
-                or not profile.get("image")
-                or "@sha256:" not in profile["image"]
-                or not profile.get("license_reviewed")
-            ):
-                raise serializers.ValidationError("Scanner profile is not verified")
-            if DastRun.objects.filter(
-                target__project=p,
-                target__network_ref=t.network_ref,
-                status__in=["queued", "running"],
-            ).exists():
-                raise Conflict("Another scan is active for this target")
-            from .dast_gates import binding_fingerprint
+        run, created = queue_run(request.user, id, data.validated_data, key)
+        return Response(run_data(run), status=201 if created else 200)
 
-            r = DastRun.objects.create(
-                target=t,
-                created_by=request.user,
-                target_revision=t.revision,
-                scanner=data.validated_data["scanner"],
-                profile={
-                    **profile,
-                    **({"deployment": b["deployment"]} if "deployment" in b else {}),
-                    "mode": data.validated_data["mode"],
-                    "max_rps": t.max_rps,
-                    "openapi_sha256": digest(t.openapi),
-                    "binding_sha256": binding_fingerprint(t),
-                },
-                idempotency_key=key,
-                request_sha256=fingerprint,
+
+def queue_run(actor, id, options, key):
+    with transaction.atomic():
+        p = Project.objects.select_for_update(no_key=True).get(id=id)
+        authorize(actor, id, "scan:run:dast")
+        t = DastTarget.objects.filter(id=options["target_id"], project=p).first()
+        if t is None:
+            raise Http404
+        fingerprint = digest(
+            {
+                "target_revision": t.revision,
+                **{k: str(v) for k, v in options.items()},
+            }
+        )
+        old = DastRun.objects.filter(target=t, idempotency_key=key).first()
+        if old:
+            if old.request_sha256 != fingerprint or old.created_by_id != actor.id:
+                raise Conflict()
+            return old, False
+        if t.auth_ref:
+            authorize(actor, id, "authprofile:use")
+        if not ready(t):
+            raise serializers.ValidationError("Target requires independent approval")
+        validate_openapi(t.openapi, t.origin)
+        b = binding(t)
+        runner_auth(t, b)
+        if t.origin.startswith("https://") and options["scanner"] != "zap":
+            raise serializers.ValidationError(
+                "HTTPS requires the certificate-verified passive ZAP collector"
             )
-            AuditEvent.objects.create(
-                project=p, actor=request.user, action="dast.queued", resource_id=r.id
+        if options["mode"] == "scenario" and (
+            options["scanner"] != "zap"
+            or not t.origin.startswith("https://")
+            or not scenario_paths(t.openapi)
+        ):
+            raise serializers.ValidationError(
+                "Scenario requires HTTPS and an approved GET sequence"
             )
-        return Response(run_data(r), status=201)
+        profile = b.get("scanners", {}).get(options["scanner"])
+        if (
+            not profile
+            or not profile.get("image")
+            or "@sha256:" not in profile["image"]
+            or not profile.get("license_reviewed")
+        ):
+            raise serializers.ValidationError("Scanner profile is not verified")
+        if DastRun.objects.filter(
+            target__project=p,
+            target__network_ref=t.network_ref,
+            status__in=["queued", "running"],
+        ).exists():
+            raise Conflict("Another scan is active for this target")
+        from .dast_gates import binding_fingerprint
+
+        r = DastRun.objects.create(
+            target=t,
+            created_by=actor,
+            target_revision=t.revision,
+            scanner=options["scanner"],
+            profile={
+                **profile,
+                **({"deployment": b["deployment"]} if "deployment" in b else {}),
+                "mode": options["mode"],
+                "max_rps": t.max_rps,
+                "openapi_sha256": digest(t.openapi),
+                "binding_sha256": binding_fingerprint(t),
+            },
+            idempotency_key=key,
+            request_sha256=fingerprint,
+        )
+        AuditEvent.objects.create(
+            project=p, actor=actor, action="dast.queued", resource_id=r.id
+        )
+    return r, True
 
 
 class Cancel(APIView):

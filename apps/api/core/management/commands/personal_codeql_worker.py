@@ -9,6 +9,7 @@ from django.db import close_old_connections, transaction
 from django.utils import timezone
 
 from core.authorization import has_permission
+from core.codeql_ci import process_next
 from core.codeql_findings import complete
 from core.models import PersonalCodeQLJob
 from core.personal_codeql import permitted
@@ -62,7 +63,7 @@ def process(bundle, context):
 
 
 class Command(BaseCommand):
-    help = "Process manually requested personal CodeQL demonstrations"
+    help = "Process CodeQL CI jobs and personal scan requests"
 
     def add_arguments(self, parser):
         parser.add_argument("--once", action="store_true")
@@ -74,11 +75,15 @@ class Command(BaseCommand):
         parser.add_argument("--context", default="colima-appsec-gitlab")
 
     def handle(self, *args, **options):
-        if not settings.CODEQL_PERSONAL_OWNER or not settings.CODEQL_PERSONAL_PROJECTS:
-            raise CommandError("Configure the personal owner and project first")
+        if not settings.CODEQL_CI_PROJECTS and not (
+            settings.CODEQL_PERSONAL_OWNER and settings.CODEQL_PERSONAL_PROJECTS
+        ):
+            raise CommandError("Configure CodeQL CI projects or the personal owner and projects")
         while True:
             close_old_connections()
-            worked = process(options["bundle"], options["context"])
+            worked = process_next(options["bundle"], options["context"])
+            if settings.CODEQL_PERSONAL_OWNER and settings.CODEQL_PERSONAL_PROJECTS:
+                worked = process(options["bundle"], options["context"]) or worked
             if options["once"]:
                 return
             if not worked:

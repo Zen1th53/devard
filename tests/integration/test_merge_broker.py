@@ -209,6 +209,15 @@ def test_read_only_diagnostics_for_unsupported_merge_contexts(broker, monkeypatc
     assert not mb.MergeAttempt.objects.exists()
 
 
+def test_old_pass_cannot_authorize_after_adding_required_python_scanner(broker, settings):
+    _, run, user, _, check, _, _ = broker
+    settings.CODEQL_CI_PROJECTS = {str(run.project_id)}
+    assert any(row["path"].endswith(".py") for row in run.snapshot.manifest)
+    decision = human(user).get(f"/api/v1/projects/{run.project_id}/merge-requests/1/decision")
+    assert not decision.data["allowed"]
+    assert gates.metadata(check.gate)["invalidation_reason"] == "scanner_profile_changed"
+
+
 def test_preflight_and_permissions(broker):
     row, run, user, viewer, check, data, config = broker
     prefix = f"/api/v1/projects/{run.project_id}"

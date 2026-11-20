@@ -15,7 +15,7 @@ from .integration_http import RemoteMissing, Unavailable, project_binding, read_
 from .models import ScanRun
 
 
-def summary(config, source):
+def summary(config, source, *, analysis_id=None):
     sha = source.get("commit_sha")
     if not config:
         return {"state": "unconfigured"}
@@ -47,7 +47,15 @@ def summary(config, source):
         records = analyses["analyses"]
         if not isinstance(records, list) or len(records) > 100:
             raise ValueError
-        match = next((row for row in records if row.get("revision") == sha), None)
+        match = next(
+            (
+                row
+                for row in records
+                if row.get("revision") == sha
+                and (analysis_id is None or row.get("key") == analysis_id)
+            ),
+            None,
+        )
         if match is None:
             return {"state": "not_found", "commit_sha": sha}
         analysis = match["key"]
@@ -82,8 +90,12 @@ class SonarSummary(APIView):
         if run is None:
             raise Http404
         authorize(request.user, run.project_id, "run:read")
-        path = Path(os.environ.get("APPSEC_SONAR_CONFIG", settings.BASE_DIR / ".local/sonar.json"))
-        cfg = project_binding(path, run.project)
-        response = Response(summary(cfg, run.snapshot.origin or {}))
+        from .sonar_ci import capture
+
+        evidence = capture(run)
+        if evidence is None:
+            path = Path(os.environ.get("APPSEC_SONAR_CONFIG", settings.BASE_DIR / ".local/sonar.json"))
+            evidence = summary(project_binding(path, run.project), run.snapshot.origin or {})
+        response = Response(evidence)
         response["Cache-Control"] = "private, no-store"
         return response

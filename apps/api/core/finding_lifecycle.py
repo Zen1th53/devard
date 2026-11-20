@@ -18,7 +18,7 @@ from .finding_lifecycle_models import (
 from .models import AuditEvent, CICheck, Finding, Occurrence, Project, ScanRun, TriageDecision
 
 TERMINAL = {"completed", "partial", "failed", "cancelled", "timed_out"}
-SCANNERS = {"semgrep", "gitleaks", "grype"}
+SCANNERS = {"semgrep", "gitleaks", "grype", "codeql"}
 
 
 def digest(value):

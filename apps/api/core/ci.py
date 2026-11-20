@@ -293,6 +293,139 @@ class Checks(CIView):
         return Response(check_metadata(check), status=202)
 
 
+def configure_stages(run, context):
+    from . import ci_environment, sonar_ci
+
+    sonar_ci.schedule(run, context=context)
+    ci_environment.schedule(run)
+    planned = set(run.jobs.values_list("scanner", flat=True))
+    planned.update(run.profile.get("ci_not_applicable", []))
+    if sonar_ci.capture(run) is not None:
+        planned.add("sonar")
+    for target in run.profile.get("ci_environments", []):
+        planned.update(target["scanners"])
+    engines = {
+        "semgrep",
+        "gitleaks",
+        "syft",
+        "grype",
+        "trivy",
+        "osv",
+        "checkov",
+        "sonar",
+        "codeql",
+        "zap",
+        "nuclei",
+    }
+    run.profile = {**run.profile, "ci_not_configured": sorted(engines - planned)}
+    run.save(update_fields=["profile"])
+
+
+def gate_plan_current(gate):
+    """A pass for an earlier scanner set cannot authorize a new merge or release."""
+    from django.conf import settings
+    from rest_framework.exceptions import APIException
+
+    from scanners.adapters.source_checks import selected_paths
+
+    from . import ci_environment, codeql_ci, sonar_execution
+
+    run = gate.run
+    captured = {j["scanner"] for j in gate.inputs.get("jobs", [])}
+    if codeql_ci.enabled(run.project_id) and "codeql" not in captured:
+        if any(f["path"].endswith(".py") for f in run.snapshot.manifest):
+            return False
+    if str(run.project_id) in settings.SOURCE_CHECK_PROJECT_IDS:
+        for name in ("osv", "checkov"):
+            if name not in captured and selected_paths(name, run.snapshot.manifest):
+                return False
+    try:
+        config = sonar_execution.binding(run.project)
+        sonar = gate.inputs.get("sonar_ci", {})
+        if (
+            config
+            and "submission" in config
+            and any(f["path"].endswith(".py") for f in run.snapshot.manifest)
+        ):
+            opts = sonar_execution.options(run, sonar.get("ci_ref"))
+            if (
+                not opts
+                or sonar.get("project_key") != opts["project_key"]
+                or sonar.get("commit_sha") != opts["commit_sha"]
+            ):
+                return False
+        elif sonar:
+            return False
+        current = ci_environment.configured_plan(run)
+        environments = gate.inputs.get("ci_environments", [])
+        expected = {s["network_ref"]: s for s in current}
+        recorded = {e["plan"]["network_ref"]: e["plan"] for e in environments}
+        return expected == recorded and ci_environment.live_validity(run, environments)
+    except (APIException, OSError, ValueError):
+        return False
+
+
+def pipeline_progress(run):
+    from . import ci_environment, sonar_ci
+    from .dast_models import DastRun
+
+    check = CICheck.objects.select_related("gate__policy").filter(source_import__run=run).first()
+    if not check:
+        return None
+    stages = [
+        {"scanner": s, "status": state}
+        for s, state in run.jobs.order_by("scanner").values_list("scanner", "status")
+    ]
+    stages.extend(
+        {"scanner": s, "status": "not_applicable"} for s in run.profile.get("ci_not_applicable", [])
+    )
+    stages.extend(
+        {"scanner": s, "status": "not_configured"} for s in run.profile.get("ci_not_configured", [])
+    )
+    sonar = sonar_ci.capture(run)
+    if sonar is not None:
+        stages.append({"scanner": "sonar", "status": sonar_ci.decision(sonar)[0]})
+    for spec in run.profile.get("ci_environments", []):
+        for scanner in spec["scanners"]:
+            state = (
+                DastRun.objects.filter(
+                    target_id=spec["target"], idempotency_key=ci_environment.job_key(run, scanner)
+                )
+                .values_list("status", flat=True)
+                .first()
+            )
+            stages.append(
+                {
+                    "scanner": scanner,
+                    "status": state or ("error" if check.gate_id else "pending"),
+                    "target": spec["network_ref"],
+                }
+            )
+    return {
+        "pipeline_id": check.pipeline_id,
+        "status": metadata(check.gate)["status"] if check.gate_id else "pending",
+        "stages": stages,
+    }
+
+
+def advance_gate(check, actor):
+    from . import ci_environment, sonar_ci
+    from .gates import TERMINAL
+
+    source = check.source_import
+    if not source.run_id or check.gate_id:
+        return
+    run = source.run
+    # Source checks run in parallel with static analysis. Gate sealing uses both outcomes.
+    sonar_ready = sonar_ci.poll(run)
+    environment_ready = ci_environment.poll(run)
+    if run.status in TERMINAL and sonar_ready and environment_ready:
+        result = evaluate(actor, run.id)
+        if result.status != "pending":
+            check.gate = result
+            check.save(update_fields=["gate"])
+
+
 class Check(CIView):
     def get(self, request, id):
         with transaction.atomic():
@@ -306,13 +439,7 @@ class Check(CIView):
             row = check.source_import
             if row.status in {"failed", "cancelled"}:
                 return Response(check_metadata(check, "error", row.diagnostic_code))
-            if (
-                row.run_id
-                and row.run.status in {"completed", "partial", "failed", "cancelled", "timed_out"}
-                and check.gate_id is None
-            ):
-                check.gate = evaluate(check.token.issued_by, row.run_id)
-                check.save(update_fields=["gate"])
+            advance_gate(check, check.token.issued_by)
             # Evaluation locks the project. Re-check revocation after any wait on that lock.
             fresh = CIToken.objects.get(id=request.auth.id)
             if not token_valid(fresh):

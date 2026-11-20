@@ -167,13 +167,14 @@ def verdict(inputs, policy):
     required = list(policy["required_scanners"])
     if "trivy" in jobs and "trivy" not in required:
         required.append("trivy")
+    required.extend(s for s in inputs.get("ci_required_scanners", []) if s not in required)
     for scanner in required:
         job = jobs.get(scanner)
         if job is None:
             reasons.append(reason("missing_scanner", scanner))
         elif job["status"] != "succeeded" or job["coverage"] != "complete":
             reasons.append(reason("incomplete_scanner", scanner))
-        if scanner in {"grype", "trivy"} and job is not None:
+        if scanner in {"grype", "trivy", "osv"} and job is not None:
             built = parse_datetime(job.get("database_built_at") or "")
             if built is None or timezone.is_naive(built) or built > now:
                 reasons.append(reason("database_provenance_missing", scanner))
@@ -210,7 +211,29 @@ def verdict(inputs, policy):
                     item["id"],
                 )
             )
-    if inputs["run_status"] not in TERMINAL:
+    external_pending = False
+    outcomes = []
+    if "sonar_ci" in inputs:
+        from .sonar_ci import decision
+
+        status, code = decision(inputs["sonar_ci"])
+        outcomes.append(("sonar", status, code))
+    if inputs.get("ci_environments"):
+        from .ci_environment import decision as environment_decision
+
+        for evidence in inputs["ci_environments"]:
+            status, code, deadline = environment_decision(evidence)
+            outcomes.append(("dast", status, code))
+            if deadline:
+                expires = min(expires, deadline) if expires else deadline
+    for scanner, status, code in outcomes:
+        if status == "pending":
+            external_pending = True
+        elif status == "fail":
+            blockers.append(reason(code, scanner))
+        elif status != "pass":
+            reasons.append(reason(code, scanner))
+    if inputs["run_status"] not in TERMINAL or external_pending:
         status = "pending"
         reasons.insert(0, reason("analysis_pending"))
     elif expires and now >= expires:
@@ -264,6 +287,7 @@ def capture(run, evaluated_at):
         "analysis_scope": run.profile.get("analysis_scope", "full"),
         "preliminary": run.profile.get("preliminary", False),
         "selected_scanners": run.profile.get("selected_scanners"),
+        **{k: run.profile[k] for k in ("ci_required_scanners", "ci_not_applicable") if k in run.profile},
         **({"semgrep_rules": run.profile["semgrep_rules"]} if "semgrep_rules" in run.profile else {}),
         "excluded_paths": run.profile.get("excluded_paths", []),
         "security_revision": run.project.security_revision,
@@ -307,6 +331,14 @@ def evaluate(actor, run_id):
     now = timezone.now()
     inputs = capture(run, now)
     if check:
+        from . import ci_environment, sonar_ci
+
+        external = sonar_ci.capture(run)
+        if external is not None:
+            inputs["sonar_ci"] = external
+        environments = ci_environment.capture(run, now)
+        if environments:
+            inputs["ci_environments"] = environments
         inputs["ci_context"] = check.context
         if check.trust_id:
             inputs["ci_identity"] = check.identity
@@ -359,6 +391,11 @@ def metadata(result):
 
     if result.status == "pass" and not live_validity(result.inputs):
         status, invalidation = "expired", "waiver_changed"
+    if status == "pass" and result.inputs.get("ci_context"):
+        from .ci import gate_plan_current
+
+        if not gate_plan_current(result):
+            status, invalidation = "expired", "scanner_profile_changed"
     return {
         "active_holds": current_holds,
         "invalidation_reason": invalidation,

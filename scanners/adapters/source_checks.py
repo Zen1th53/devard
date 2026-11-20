@@ -112,13 +112,14 @@ def rows_from_engine(scanner, output, version, exit_code):
     return [[*key, severity] for key, severity in sorted(advisories.items())]
 
 
-def report(scanner, profile, rows):
+def report(scanner, profile, rows, checked_files=None):
     return json.dumps(
         {
             "scanner": scanner,
             "version": profile["scanner_version"],
             "database": profile.get("database_sha256"),
             "rows": rows,
+            **({"checked_files": checked_files} if checked_files is not None else {}),
         }
     ).encode()
 
@@ -127,8 +128,12 @@ def parse_report(raw, scanner, sources, profile):
     try:
         data = json.loads(raw)
         rows = data["rows"]
+        ci = profile.get("parser_version") == scanner + "-ci-v1"
+        expected_keys = {"scanner", "version", "database", "rows"}
+        if ci and scanner == "checkov":
+            expected_keys.add("checked_files")
         if (
-            set(data) != {"scanner", "version", "database", "rows"}
+            set(data) != expected_keys
             or data["scanner"] != scanner
             or data["version"] != profile["scanner_version"]
             or data["database"] != profile.get("database_sha256")
@@ -213,6 +218,19 @@ def parse_report(raw, scanner, sources, profile):
                     "metadata": metadata,
                 }
             )
-        return findings, "partial"
+        coverage = "partial"
+        if ci and scanner == "osv":
+            # The approved offline profile analyzes PyPI pins. Constraints, includes and
+            # indexes must not silently turn an incomplete dependency inventory green.
+            lines = (line.partition("#")[0].strip() for line in lines_by_path[path])
+            if all(PIN.fullmatch(line) for line in lines if line):
+                coverage = "complete"
+        if ci and scanner == "checkov":
+            checked = data["checked_files"]
+            if not isinstance(checked, list) or not set(checked) <= set(sources):
+                raise ValueError()
+            if set(checked) == set(sources):
+                coverage = "complete"
+        return findings, coverage
     except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:
         raise ValueError("invalid_source_check_report") from exc

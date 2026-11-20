@@ -285,7 +285,8 @@ class Runtime:
                 from scanners.adapters.source_checks import report
 
                 if not source_runtime.stage_inputs(job["scanner"], workspace, manifest):
-                    api.report(report(job["scanner"], job["profile"], []))
+                    checked = [] if job["profile"].get("parser_version") == "checkov-ci-v1" else None
+                    api.report(report(job["scanner"], job["profile"], [], checked_files=checked))
                     return {"outcome": "completed", "exit_code": 0}
                 if job["scanner"] == "osv":
                     source_runtime.database(job)

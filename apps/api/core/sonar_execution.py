@@ -1,4 +1,4 @@
-"""Explicit supplemental SonarScanner submissions. The full static gate never consumes them."""
+"""Project-scoped SonarScanner submissions for user-initiated and CI runs."""
 
 import hashlib
 import json
@@ -32,9 +32,29 @@ NAME = re.compile(r"[A-Za-z0-9_-]{1,100}")
 ACTIVE = ("queued", "running")
 
 
-def options(run):
+def binding(project):
     path = Path(os.environ.get("APPSEC_SONAR_CONFIG", settings.BASE_DIR / ".local/sonar.json"))
-    cfg = project_binding(path, run.project)
+    return project_binding(path, project)
+
+
+def effective_binding(run, ci_ref=None):
+    cfg = binding(run.project)
+    if not cfg or ci_ref is None or ci_ref == "refs/heads/" + str(cfg.get("gitlab_ref")):
+        return cfg
+    destinations = cfg.get("ci_ref_projects", {})
+    if not isinstance(destinations, dict):
+        return None
+    project_key = destinations.get(ci_ref)
+    if not isinstance(project_key, str) or project_key == cfg.get("project_key"):
+        return None
+    # Isolate each alternate ref in its own Sonar project even on Community editions.
+    if list(destinations.values()).count(project_key) != 1:
+        return None
+    return {**cfg, "gitlab_ref": run.snapshot.origin["ref"], "project_key": project_key}
+
+
+def options(run, ci_ref=None):
+    cfg = effective_binding(run, ci_ref)
     source = run.snapshot.origin
     if not cfg or not isinstance(cfg.get("submission"), dict) or not isinstance(source, dict):
         return None
@@ -214,7 +234,8 @@ class Internal(APIView):
                 job.lease_hash, hashlib.sha256(lease.encode()).hexdigest()
             )
             or not allowed(job.requested_by, job.run.project)
-            or job.binding_hash != fingerprint(options(job.run))
+            or job.binding_hash
+            != fingerprint(options(job.run, (job.ci_evidence or {}).get("ci_ref")))
             or not job.deadline
             or job.deadline <= timezone.now()
             or job.status != "running"
@@ -228,6 +249,10 @@ class Lease(Internal):
         if request.data:
             raise serializers.ValidationError("No fields accepted")
         reap(self.runner.project)
+        if SonarSubmission.objects.filter(
+            run__project=self.runner.project, status="running"
+        ).exists():
+            return Response(status=204)
         job = (
             SonarSubmission.objects.select_related("run__project", "run__snapshot", "requested_by")
             .filter(run__project=self.runner.project, status="queued")
@@ -236,7 +261,7 @@ class Lease(Internal):
         )
         if not job:
             return Response(status=204)
-        opts = options(job.run)
+        opts = options(job.run, (job.ci_evidence or {}).get("ci_ref"))
         if (
             not opts
             or fingerprint(opts) != job.binding_hash

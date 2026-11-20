@@ -77,7 +77,10 @@ def upload_snapshot(user, project_id, upload):
             temporary.unlink(missing_ok=True)
 
 
-def create_run(user, project_id, snapshot_id, key, selected_scanners=None, excluded_paths=None, semgrep_rules=None):
+def create_run(
+    user, project_id, snapshot_id, key, selected_scanners=None, excluded_paths=None,
+    semgrep_rules=None, *, ci=False,
+):
     if not key or len(key) > 128:
         raise ValidationError("Idempotency-Key required, maximum 128 characters")
     custom = any(value is not None for value in (selected_scanners, excluded_paths, semgrep_rules))
@@ -88,6 +91,10 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
     payload = {"snapshot_id": str(snapshot_id)}
+    if ci:
+        if custom:
+            raise ValidationError("CI uses the complete project scanner policy")
+        payload["ci"] = True
     if custom:
         payload.update(selected_scanners=requested, excluded_paths=excluded)
     if rules is not None:
@@ -105,12 +112,37 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
         snapshot = SourceSnapshot.objects.filter(project=project, id=snapshot_id).first()
         if snapshot is None:
             raise Http404
+        if ci and snapshot.origin.get("kind") != "gitlab":
+            raise ValidationError("CI requires an imported GitLab snapshot")
         if custom and snapshot.origin.get("kind", "zip") != "zip":
             if snapshot.origin.get("kind") != "gitlab" or not requested or not set(requested) <= {"osv", "checkov"}:
                 raise ValidationError("Supplementary GitLab snapshots support OSV and Checkov only")
         trivy_enabled = str(project_id) in settings.TRIVY_PROJECT_IDS
         if trivy_enabled and not settings.TRIVY_PROFILE:
             raise ValidationError("Enabled Trivy profile is unavailable")
+        source_profiles = {}
+        ci_required = []
+        ci_not_applicable = []
+        if ci:
+            from scanners.adapters.source_checks import selected_paths
+
+            from . import codeql_ci
+
+            if codeql_ci.enabled(project_id):
+                if any(row["path"].endswith(".py") for row in snapshot.manifest):
+                    ci_required.append("codeql")
+                else:
+                    ci_not_applicable.append("codeql")
+            if str(project_id) in settings.SOURCE_CHECK_PROJECT_IDS:
+                for scanner in ("checkov", "osv"):
+                    if not selected_paths(scanner, snapshot.manifest):
+                        ci_not_applicable.append(scanner)
+                        continue
+                    source_profile = inventory_profile(scanner)
+                    if source_profile is None:
+                        raise ValidationError(f"Missing required CI scanner profile: {scanner}")
+                    ci_required.append(scanner)
+                    source_profiles[scanner] = {**source_profile, "parser_version": scanner + "-ci-v1"}
         if custom:
             wanted = set(
                 requested
@@ -132,6 +164,7 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
                 )
                 for name in wanted
             }
+            source_profiles = {name: profiles[name] for name in wanted & {"osv", "checkov"}}
             if any(value is None for value in profiles.values()):
                 raise ValidationError("Every selected scanner requires a verified active profile")
             if rules and "semgrep" not in wanted:
@@ -154,6 +187,8 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
                     "Enabled Trivy requires verified Semgrep, Syft and Trivy profiles"
                 )
         run_profile = dict(profile or {"id": "python-semgrep-local-v1", "runtime_ready": False})
+        if ci:
+            run_profile.update(ci_required_scanners=ci_required, ci_not_applicable=ci_not_applicable)
         if custom:
             if not profile:
                 run_profile = {"id": "preliminary-static-v1", "runtime_ready": True}
@@ -227,12 +262,13 @@ def create_run(user, project_id, snapshot_id, key, selected_scanners=None, exclu
                 required=True,
                 status="blocked",
             )
-        if custom:
-            for scanner in sorted(wanted & {"osv", "checkov"}):
-                ScannerJob.objects.create(
-                    run=run, scanner=scanner, profile=profiles[scanner], max_attempts=2,
-                    status="blocked" if temporal else "queued",
-                )
+        for scanner, source_profile in sorted(source_profiles.items()):
+            ScannerJob.objects.create(
+                run=run, scanner=scanner, profile=source_profile, max_attempts=2,
+                status="blocked" if temporal else "queued",
+            )
+        if "codeql" in ci_required:
+            codeql_ci.enqueue(run, temporal)
         OutboxEvent.objects.create(run=run, kind="run.created", payload={"status": run.status})
         AuditEvent.objects.create(
             project=project, actor=user, action="run.created", resource_id=run.id

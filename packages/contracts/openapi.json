@@ -6623,6 +6623,45 @@
               "full",
               "preliminary"
             ]
+          },
+          "ci": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "pipeline_id",
+              "status",
+              "stages"
+            ],
+            "properties": {
+              "pipeline_id": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "stages": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scanner",
+                    "status"
+                  ],
+                  "properties": {
+                    "scanner": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "required": [
@@ -7037,6 +7076,13 @@
           "attempt_number": {
             "type": "integer",
             "minimum": 1
+          },
+          "report_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [
@@ -11527,8 +11573,22 @@
               "found",
               "unconfigured",
               "outside_binding",
-              "not_found"
+              "not_found",
+              "pending",
+              "error"
             ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "ce_task_id": {
+            "type": "string"
+          },
+          "submission_id": {
+            "type": "string"
+          },
+          "ci_ref": {
+            "type": "string"
           }
         }
       },

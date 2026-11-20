@@ -201,7 +201,14 @@ class RunDetail(APIView):
         run = ScanRun.objects.filter(id=id, project__in=accessible_projects(request.user)).first()
         if run is None:
             raise Http404
-        return Response(run_metadata(run))
+        result = run_metadata(run)
+        if run.snapshot.origin.get("kind") == "gitlab":
+            from .ci import pipeline_progress
+
+            progress = pipeline_progress(run)
+            if progress:
+                result["ci"] = progress
+        return Response(result)
 
 
 class RunList(APIView):
@@ -254,9 +261,9 @@ class FindingList(APIView):
                 if value == "dast":
                     query = query.filter(dynamic_occurrences__isnull=False).distinct()
                 elif value == "codeql":
-                    query = query.filter(codeql_locations__isnull=False).distinct()
+                    query = query.filter(Q(codeql_locations__isnull=False) | Q(occurrence__observation__attempt__job__scanner="codeql")).distinct()
                 elif value == "sast":
-                    query = query.filter(Q(occurrence__observation__attempt__job__scanner="semgrep") | Q(codeql_locations__isnull=False)).distinct()
+                    query = query.filter(Q(occurrence__observation__attempt__job__scanner__in=["semgrep", "codeql"]) | Q(codeql_locations__isnull=False)).distinct()
                 elif value == "sca":
                     query = query.filter(
                         occurrence__observation__attempt__job__scanner__in=["grype", "trivy", "osv"]
@@ -389,7 +396,8 @@ class ArtifactDownload(APIView):
         artifact = Artifact.objects.select_related("attempt__job__run").filter(id=id).first()
         if artifact:
             project_id = artifact.attempt.job.run.project_id
-            key, filename = artifact.object_key, artifact.attempt.job.scanner + ".json"
+            scanner = artifact.attempt.job.scanner
+            key, filename = artifact.object_key, scanner + (".sarif" if scanner == "codeql" else ".json")
         else:
             snapshot = SourceSnapshot.objects.filter(id=id).first()
             if snapshot is None:
@@ -410,6 +418,11 @@ class RunJobs(APIView):
         run = ScanRun.objects.filter(id=id, project__in=accessible_projects(request.user)).first()
         if run is None:
             raise Http404
+        report_ids = {}
+        if has_permission(request.user, run.project, "source:read"):
+            from .models import Artifact
+
+            report_ids = dict(Artifact.objects.filter(attempt__job__run=run).values_list("attempt_id", "id"))
         jobs = []
         for job in (
             ScannerJob.objects.filter(run=run)
@@ -421,6 +434,7 @@ class RunJobs(APIView):
                 {
                     "id": attempt.id,
                     "attempt_number": attempt.attempt_number,
+                    "report_id": report_ids.get(attempt.id),
                     "status": attempt.status,
                     "exit_code": attempt.exit_code,
                     "diagnostic_code": attempt.diagnostic_code,

@@ -153,19 +153,26 @@ def extract(source, destination):
 
 
 def scanner(config, job, directory, state):
-    for k in ("image", "project_id", "server_ref", "project_key", "report_origin"):
+    for k in ("image", "project_id", "server_ref", "report_origin"):
         if config[k] != job[k]:
             raise ValueError("Worker binding mismatch")
     if job.get("profile") != "python-static-v1" or not re.fullmatch(
         r"[a-f0-9]{40}", job["commit_sha"]
     ):
         raise ValueError("Unexpected job scope")
+    token = (
+        config["analysis_token"]
+        if config["project_key"] == job["project_key"]
+        else (config.get("ci_project_tokens", {}).get(job["project_key"]))
+    )
+    if not token:
+        raise ValueError("No analysis token bound to Sonar project")
     origin = peer(config)
     env = {
         "SONAR_HOST_URL": origin,
         "PROJECT_KEY": job["project_key"],
         "COMMIT_SHA": job["commit_sha"],
-        "SONAR_TOKEN": config["analysis_token"],
+        "SONAR_TOKEN": token,
         "SONAR_USER_HOME": "/tmp/sonar",
     }
     # No mounts, host port, engine socket or project-defined scanner configuration.
