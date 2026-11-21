@@ -55,3 +55,14 @@ test('secret finding retains surrounding source while redacting matched lines',a
  await expect(file.locator('.source-gutter').first()).toHaveText('308');
  await expect(file.locator('.source-gutter').last()).toHaveText('324');
 });
+
+test('CodeQL finding at end of a four-line snapshot shows all existing lines',async({page})=>{
+ const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
+ await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
+ await page.goto('/findings/5f821d48-e37b-44ee-8572-f21d4d953259');
+ const file=page.locator('.source-file').first();
+ await expect(file.locator('.source-line')).toHaveCount(4);
+ await expect(file.locator('.source-line').first()).toContainText('from flask import Flask');
+ await expect(file.locator('.source-line.vulnerable')).toContainText('app.run(debug=True)');
+ await expect(file.locator('.source-boundary')).toContainText('После уязвимого участка строк нет');
+});

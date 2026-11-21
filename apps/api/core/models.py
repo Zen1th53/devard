@@ -515,3 +515,29 @@ class CodeQLLocation(Entity):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["job","finding"],name="codeql_finding_per_job")]
+
+
+class FindingAssessment(Entity):
+    fix_merge_request = models.URLField(max_length=1000, blank=True, default="")
+    finding = models.OneToOneField(Finding, on_delete=models.PROTECT)
+    assignee = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    team = models.CharField(max_length=200, blank=True)
+    due_at = models.DateTimeField(null=True, blank=True)
+    environment = models.CharField(max_length=20, default="unknown")
+    exposure = models.CharField(max_length=20, default="unknown")
+    business_impact = models.CharField(max_length=20, default="unknown")
+    reachability = models.CharField(max_length=20, default="unknown")
+    confidence = models.CharField(max_length=20, default="unknown")
+    revision = models.PositiveIntegerField(default=0)
+
+
+class FindingAssessmentChange(Entity):
+    assessment = models.ForeignKey(FindingAssessment, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField()
+    reason = models.TextField()
+    previous = models.JSONField()
+    current = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["assessment", "revision"], name="finding_assessment_revision")]

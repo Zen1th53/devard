@@ -122,13 +122,14 @@ def rows_from_engine(scanner, output, version, exit_code):
     return [[*key, severity] for key, severity in sorted(advisories.items())]
 
 
-def report(scanner, profile, rows, checked_files=None):
+def report(scanner, profile, rows, checked_files=None, advisories=None):
     return json.dumps(
         {
             "scanner": scanner,
             "version": profile["scanner_version"],
             "database": profile.get("database_sha256"),
             "rows": rows,
+            **({"advisories": advisories} if advisories is not None else {}),
             **({"checked_files": checked_files} if checked_files is not None else {}),
         }
     ).encode()

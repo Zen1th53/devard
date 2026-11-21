@@ -715,6 +715,9 @@
           "200": {
             "description": "Success; project-scoped safe metadata unless source:read"
           },
+          "204": {
+            "description": "No queued job; runner remains idle"
+          },
           "400": {
             "description": "Invalid request"
           },
@@ -726,9 +729,6 @@
           },
           "409": {
             "description": "Idempotency/fencing conflict"
-          },
-          "204": {
-            "description": "No queued job; runner remains idle"
           }
         },
         "parameters": []
@@ -1341,14 +1341,14 @@
           "200": {
             "description": "Group membership operation succeeded"
           },
+          "400": {
+            "description": "Invalid role, self-approval grant or last direct group owner removal"
+          },
           "403": {
             "description": "Permission denied"
           },
           "404": {
             "description": "Not accessible"
-          },
-          "400": {
-            "description": "Invalid role, self-approval grant or last direct group owner removal"
           }
         }
       },
@@ -1372,17 +1372,17 @@
           }
         ],
         "responses": {
-          "403": {
-            "description": "Permission denied"
-          },
-          "404": {
-            "description": "Not accessible"
-          },
           "201": {
             "description": "Group membership operation succeeded"
           },
           "400": {
             "description": "Invalid role, self-approval grant or last direct group owner removal"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
           }
         },
         "requestBody": {
@@ -1449,17 +1449,17 @@
           }
         ],
         "responses": {
-          "403": {
-            "description": "Permission denied"
-          },
-          "404": {
-            "description": "Not accessible"
-          },
           "204": {
             "description": "Group membership operation succeeded"
           },
           "400": {
             "description": "Invalid role, self-approval grant or last direct group owner removal"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Not accessible"
           }
         }
       }
@@ -1587,11 +1587,11 @@
               }
             }
           },
-          "404": {
-            "description": "Unavailable or inaccessible"
-          },
           "400": {
             "description": "Invalid query"
+          },
+          "404": {
+            "description": "Unavailable or inaccessible"
           }
         }
       }
@@ -2572,6 +2572,16 @@
           }
         ],
         "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CITokenIssued"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Unsupported or mismatched context"
           },
@@ -2589,16 +2599,6 @@
           },
           "503": {
             "description": "GitLab unavailable; fail closed"
-          },
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CITokenIssued"
-                }
-              }
-            }
           }
         },
         "requestBody": {
@@ -2695,6 +2695,16 @@
               }
             }
           },
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CICheck"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Unsupported or mismatched context"
           },
@@ -2712,16 +2722,6 @@
           },
           "503": {
             "description": "GitLab unavailable; fail closed"
-          },
-          "202": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CICheck"
-                }
-              }
-            }
           }
         },
         "requestBody": {
@@ -2931,6 +2931,16 @@
               }
             }
           },
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CICheck"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Invalid or unsupported context"
           },
@@ -2948,16 +2958,6 @@
           },
           "503": {
             "description": "GitLab unavailable or trust/job/context changed; never pass"
-          },
-          "202": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CICheck"
-                }
-              }
-            }
           }
         },
         "requestBody": {
@@ -3467,6 +3467,16 @@
               }
             }
           },
+          "202": {
+            "description": "Outcome pending or unknown; reconcile, do not blindly retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeAttempt"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Invalid input"
           },
@@ -3488,16 +3498,6 @@
           },
           "503": {
             "description": "Dependency unavailable; fail closed"
-          },
-          "202": {
-            "description": "Outcome pending or unknown; reconcile, do not blindly retry",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MergeAttempt"
-                }
-              }
-            }
           }
         },
         "requestBody": {
@@ -4417,6 +4417,16 @@
               }
             }
           },
+          "202": {
+            "description": "Unknown outcome; reconcile this attempt before another create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueAttempt"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Invalid input"
           },
@@ -4431,16 +4441,6 @@
           },
           "503": {
             "description": "Dependency unavailable; no automatic write retry"
-          },
-          "202": {
-            "description": "Unknown outcome; reconcile this attempt before another create",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IssueAttempt"
-                }
-              }
-            }
           }
         },
         "requestBody": {
@@ -5216,6 +5216,9 @@
               }
             }
           },
+          "204": {
+            "description": "No eligible scan"
+          },
           "400": {
             "description": "Invalid input or unavailable approved profile"
           },
@@ -5227,9 +5230,6 @@
           },
           "409": {
             "description": "Conflict; refresh current state"
-          },
-          "204": {
-            "description": "No eligible scan"
           }
         },
         "requestBody": {
@@ -5762,6 +5762,16 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SonarSubmission"
+                }
+              }
+            }
+          },
           "201": {
             "description": "OK",
             "content": {
@@ -5777,16 +5787,6 @@
           },
           "409": {
             "description": "Submission conflict"
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SonarSubmission"
-                }
-              }
-            }
           }
         },
         "requestBody": {
@@ -5932,14 +5932,14 @@
               }
             }
           },
+          "204": {
+            "description": "No work available"
+          },
           "403": {
             "description": "Authority denied"
           },
           "409": {
             "description": "Submission conflict"
-          },
-          "204": {
-            "description": "No work available"
           }
         },
         "requestBody": {
@@ -6223,15 +6223,6 @@
               }
             }
           },
-          "403": {
-            "description": "Access denied"
-          },
-          "404": {
-            "description": "Not accessible"
-          },
-          "400": {
-            "description": "Invalid request"
-          },
           "202": {
             "description": "Publication state",
             "content": {
@@ -6241,6 +6232,15 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Not accessible"
           },
           "409": {
             "description": "Candidate or operation conflicts with current state"
@@ -6298,14 +6298,14 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid request"
+          },
           "403": {
             "description": "Access denied"
           },
           "404": {
             "description": "Not accessible"
-          },
-          "400": {
-            "description": "Invalid request"
           }
         }
       }
@@ -6455,6 +6455,203 @@
           }
         ],
         "x-permission": "project:read"
+      }
+    },
+    "/api/v1/findings/{id}/enrichment": {
+      "get": {
+        "operationId": "findingEnrichment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Finding enrichment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingEnrichment"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/findings/{id}/assessment": {
+      "get": {
+        "operationId": "findingAssessment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Finding enrichment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingAssessment"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "updateFindingAssessment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingAssessmentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Finding enrichment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingAssessment"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Project permission required"
+          },
+          "409": {
+            "description": "Assessment revision changed"
+          }
+        }
+      }
+    },
+    "/api/v1/findings/{id}/source": {
+      "get": {
+        "operationId": "findingSourceStep",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "line",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized context for a file in a finding snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "snapshot_id",
+                    "line",
+                    "source_context"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "snapshot_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "line": {
+                      "type": "integer"
+                    },
+                    "source_context": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "start_line",
+                        "lines",
+                        "total_lines"
+                      ],
+                      "properties": {
+                        "start_line": {
+                          "type": "integer"
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "total_lines": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "source:read permission required"
+          },
+          "404": {
+            "description": "Finding snapshot unavailable"
+          }
+        }
       }
     }
   },
@@ -11919,6 +12116,931 @@
           "enabled",
           "jobs"
         ]
+      },
+      "FindingRiskFields": {
+        "type": "object",
+        "properties": {
+          "assignee_id": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "team": {
+            "type": "string"
+          },
+          "due_at": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "environment": {
+            "type": "string"
+          },
+          "exposure": {
+            "type": "string"
+          },
+          "business_impact": {
+            "type": "string"
+          },
+          "reachability": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "fix_merge_request": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "assignee_id",
+          "team",
+          "due_at",
+          "environment",
+          "exposure",
+          "business_impact",
+          "reachability",
+          "confidence",
+          "fix_merge_request"
+        ]
+      },
+      "FindingAssessment": {
+        "type": "object",
+        "properties": {
+          "assignee_id": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "team": {
+            "type": "string"
+          },
+          "due_at": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "environment": {
+            "type": "string"
+          },
+          "exposure": {
+            "type": "string"
+          },
+          "business_impact": {
+            "type": "string"
+          },
+          "reachability": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "assignee": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assignee_has_access": {
+            "type": "boolean"
+          },
+          "effective_team": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "can_assign": {
+            "type": "boolean"
+          },
+          "can_assess": {
+            "type": "boolean"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "number"
+                },
+                "username": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "username"
+              ]
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "number"
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "previous": {
+                  "$ref": "#/components/schemas/FindingRiskFields"
+                },
+                "current": {
+                  "$ref": "#/components/schemas/FindingRiskFields"
+                }
+              },
+              "required": [
+                "revision",
+                "actor",
+                "reason",
+                "created_at",
+                "previous",
+                "current"
+              ]
+            }
+          },
+          "fix_merge_request": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "assignee_id",
+          "team",
+          "due_at",
+          "environment",
+          "exposure",
+          "business_impact",
+          "reachability",
+          "confidence",
+          "revision",
+          "assignee",
+          "assignee_has_access",
+          "effective_team",
+          "overdue",
+          "can_assign",
+          "can_assess",
+          "candidates",
+          "history",
+          "fix_merge_request"
+        ]
+      },
+      "FindingFlow": {
+        "type": "object",
+        "properties": {
+          "scanner": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "number"
+                },
+                "role": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "line",
+                "role"
+              ]
+            }
+          }
+        },
+        "required": [
+          "scanner",
+          "snapshot_id",
+          "steps"
+        ]
+      },
+      "FindingDependency": {
+        "type": "object",
+        "properties": {
+          "scanner": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "type": "string"
+          },
+          "package_name": {
+            "type": "string"
+          },
+          "package_version": {
+            "type": "string"
+          },
+          "vulnerability_id": {
+            "type": "string"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fixed_versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cvss": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string"
+                },
+                "vector": {
+                  "type": "string"
+                },
+                "base_score": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "version",
+                "vector",
+                "base_score",
+                "source"
+              ]
+            }
+          },
+          "kind": {
+            "type": "string"
+          },
+          "chain": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "manifest": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dev_dependency": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "upgrade_scope": {
+            "type": "string"
+          },
+          "advisory": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "purl": {
+            "type": "string"
+          },
+          "ecosystem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scanner",
+          "snapshot_id",
+          "package_name",
+          "package_version",
+          "vulnerability_id",
+          "fixed_versions",
+          "kind",
+          "chain",
+          "manifest",
+          "dev_dependency",
+          "upgrade_scope"
+        ]
+      },
+      "FindingEvidence": {
+        "type": "object",
+        "properties": {
+          "scanner": {
+            "type": "string"
+          },
+          "version": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "severity": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "observation_id": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_id": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_url": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "verification": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "database_built_at": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scanner",
+          "version",
+          "severity",
+          "rule",
+          "observation_id",
+          "snapshot_id",
+          "run_id",
+          "run_url",
+          "observed_at",
+          "verification",
+          "database_built_at"
+        ]
+      },
+      "FindingCoverage": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "run_url": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "excluded_paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "not_applicable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "not_configured": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scanner": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "coverage": {
+                  "type": "string"
+                },
+                "languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "rule_count": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "diagnostic": {
+                  "type": "string"
+                },
+                "uncovered_languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "scanner",
+                "status",
+                "coverage",
+                "languages",
+                "rule_count",
+                "diagnostic",
+                "uncovered_languages"
+              ]
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "run_url",
+          "kind",
+          "status",
+          "coverage",
+          "excluded_paths",
+          "not_applicable",
+          "not_configured",
+          "jobs"
+        ]
+      },
+      "FindingEnrichment": {
+        "type": "object",
+        "properties": {
+          "guidance": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "conditions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "remediation": {
+                "type": "string"
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "after": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "language": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "validation": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "description",
+              "conditions",
+              "remediation",
+              "before",
+              "after",
+              "language",
+              "validation"
+            ]
+          },
+          "cwes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": "object",
+            "properties": {
+              "score": {
+                "type": "number"
+              },
+              "scale": {
+                "type": "string"
+              },
+              "factors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "points": {
+                      "type": "number"
+                    },
+                    "source": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "points",
+                    "source"
+                  ]
+                }
+              },
+              "unknown": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "active": {
+                "type": "boolean"
+              },
+              "severity_unknown": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "score",
+              "scale",
+              "factors",
+              "unknown",
+              "active",
+              "severity_unknown"
+            ]
+          },
+          "assessment": {
+            "$ref": "#/components/schemas/FindingAssessment"
+          },
+          "dataflows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingFlow"
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingDependency"
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingEvidence"
+            }
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingCoverage"
+            }
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "snapshot_id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "commit_sha": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "ref": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "repository": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "observed_as": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "snapshot_id",
+                "kind",
+                "commit_sha",
+                "ref",
+                "repository",
+                "observed_as"
+              ]
+            }
+          },
+          "first_seen": {
+            "type": "string"
+          },
+          "last_seen": {
+            "type": "string"
+          },
+          "suggested_due_at": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggested_sla_days": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_access": {
+            "type": "boolean"
+          },
+          "related_evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "finding_id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "scanners": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "finding_id",
+                "title",
+                "severity",
+                "kind",
+                "reason",
+                "scanners"
+              ]
+            }
+          }
+        },
+        "required": [
+          "guidance",
+          "cwes",
+          "scanners",
+          "priority",
+          "assessment",
+          "dataflows",
+          "dependencies",
+          "evidence",
+          "coverage",
+          "origins",
+          "first_seen",
+          "last_seen",
+          "suggested_due_at",
+          "suggested_sla_days",
+          "source_access",
+          "related_evidence"
+        ]
+      },
+      "FindingAssessmentInput": {
+        "type": "object",
+        "properties": {
+          "assignee_id": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "team": {
+            "type": "string"
+          },
+          "due_at": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "environment": {
+            "type": "string"
+          },
+          "exposure": {
+            "type": "string"
+          },
+          "business_impact": {
+            "type": "string"
+          },
+          "reachability": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          },
+          "fix_merge_request": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "assignee_id",
+          "team",
+          "due_at",
+          "environment",
+          "exposure",
+          "business_impact",
+          "reachability",
+          "confidence",
+          "expected_revision",
+          "reason"
+        ],
+        "additionalProperties": false
       }
     }
   }

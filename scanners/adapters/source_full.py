@@ -238,7 +238,9 @@ def npm_versions(content):
 
 def parse(data, scanner, sources, profile):
     if (
-        set(data) != {"rows", "scanner", "version", "database", "checked_files"}
+        set(data)
+        != {"rows", "scanner", "version", "database", "checked_files"}
+        | ({"advisories"} if scanner == "osv" and "advisories" in data else set())
         or data["scanner"] != scanner
         or data["version"] != profile["scanner_version"]
         or data["database"] != profile.get("database_sha256")
@@ -248,6 +250,7 @@ def parse(data, scanner, sources, profile):
         or not set(data["checked_files"]) <= set(sources)
     ):
         raise ValueError("invalid_report")
+    extra_advisories = validated_advisories(data) if scanner == "osv" else {}
     observed = []
     contents = {
         path: content.decode(
@@ -288,6 +291,7 @@ def parse(data, scanner, sources, profile):
                 "package_version": version,
                 "vulnerability_id": rule,
                 "advisory": "https://osv.dev/vulnerability/" + rule,
+                **extra_advisories.get((path, rule, name, version), {}),
             }
         else:
             _, _, title, address, start, end, severity = row
@@ -351,3 +355,108 @@ def parse(data, scanner, sources, profile):
     return observed, "complete" if complete and "-ci-" in profile.get(
         "parser_version", ""
     ) else "partial"
+
+
+def advisory_details(output):
+    """Preserve public advisory fields while excluding native source and request data."""
+    details = []
+    for result in output.get("results") or []:
+        path = engine_path(result["source"]["path"], "osv")
+        for entry in result["packages"]:
+            package = entry["package"]
+            if not package.get("version"):
+                continue
+            for advisory in entry.get("vulnerabilities") or []:
+                aliases = sorted(
+                    a
+                    for a in advisory.get("aliases", [])
+                    if isinstance(a, str) and ADVISORY.fullmatch(a)
+                )
+                canonical = next((a for a in aliases if a.startswith("CVE-")), advisory["id"])
+                fixed = set()
+                for affected in advisory.get("affected", []):
+                    affected_package = affected.get("package", {})
+                    if affected_package.get("name") != package.get("name") or affected_package.get(
+                        "ecosystem"
+                    ) != package.get("ecosystem"):
+                        continue
+                    for affected_range in affected.get("ranges", []):
+                        for event in affected_range.get("events", []):
+                            if isinstance(event.get("fixed"), str):
+                                fixed.add(event["fixed"][:200])
+                details.append(
+                    {
+                        "path": path,
+                        "rule": canonical,
+                        "package_name": package.get("name"),
+                        "package_version": package.get("version"),
+                        "aliases": aliases[:100],
+                        "fixed_versions": sorted(fixed)[:100],
+                        "summary": str(advisory.get("summary", ""))[:2000],
+                        "description": str(advisory.get("details", ""))[:8000],
+                        "cvss": [
+                            {
+                                "version": str(s.get("type", ""))[:40],
+                                "vector": str(s.get("score", ""))[:2000],
+                                "base_score": None,
+                                "source": "OSV",
+                            }
+                            for s in advisory.get("severity", [])[:10]
+                        ],
+                    }
+                )
+    return details[:10000]
+
+
+def validated_advisories(data):
+    rows = data.get("advisories", [])
+    if not isinstance(rows, list) or len(rows) > 10000:
+        raise ValueError("invalid_advisories")
+    valid_keys = {(row[0], row[1], row[2], row[3]) for row in data["rows"]}
+    result = {}
+    fields = {
+        "path",
+        "rule",
+        "package_name",
+        "package_version",
+        "aliases",
+        "fixed_versions",
+        "summary",
+        "description",
+        "cvss",
+    }
+    for item in rows:
+        if not isinstance(item, dict) or set(item) != fields:
+            raise ValueError("invalid_advisory")
+        key = tuple(item[k] for k in ["path", "rule", "package_name", "package_version"])
+        if (
+            key not in valid_keys
+            or not isinstance(item["summary"], str)
+            or len(item["summary"]) > 2000
+            or not isinstance(item["description"], str)
+            or len(item["description"]) > 8000
+        ):
+            raise ValueError("unbound_advisory")
+        for field in ["aliases", "fixed_versions"]:
+            if (
+                not isinstance(item[field], list)
+                or len(item[field]) > 100
+                or any(not isinstance(v, str) or len(v) > 200 for v in item[field])
+            ):
+                raise ValueError("invalid_advisory_versions")
+        if not isinstance(item["cvss"], list) or len(item["cvss"]) > 10:
+            raise ValueError("invalid_advisory_cvss")
+        for score in item["cvss"]:
+            if (
+                set(score) != {"version", "vector", "base_score", "source"}
+                or score["base_score"] is not None
+                or any(
+                    not isinstance(score[k], str) or len(score[k]) > 2000
+                    for k in ["version", "vector", "source"]
+                )
+            ):
+                raise ValueError("invalid_advisory_cvss")
+        result[key] = {
+            k: item[k] for k in ["aliases", "fixed_versions", "summary", "description", "cvss"]
+        }
+    return result

@@ -14,7 +14,7 @@ class FindingAdvisories(APIView):
         finding = get_finding(request.user, id)
         locations = (
             Occurrence.objects.filter(
-                finding=finding, observation__attempt__job__scanner__in=["grype", "trivy"]
+                finding=finding, observation__attempt__job__scanner__in=["grype", "trivy", "osv"]
             )
             .order_by("-created_at", "-id")
             .values_list("observation__location", flat=True)[:16]

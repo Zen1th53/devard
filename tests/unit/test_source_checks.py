@@ -194,3 +194,62 @@ def test_nested_osv_lockfiles_checked_against_own_ecosystem_and_scope():
     native["results"][0]["packages"][0]["package"]["ecosystem"] = "PyPI"
     with pytest.raises(ValueError):
         collect(job, json.dumps(native).encode(), 1)
+
+
+def test_osv_advisory_metadata_is_bound_to_exact_package_and_old_reports_still_parse():
+    import json
+    from scanners.adapters.source_full import advisory_details, collect, parse
+    from scanners.adapters.source_checks import report
+
+    profile = {
+        "scanner_version": "2.3.3",
+        "database_sha256": "a" * 64,
+        "parser_version": "osv-ci-v2",
+    }
+    native = {
+        "results": [
+            {
+                "source": {"path": "/input/requirements.txt"},
+                "packages": [
+                    {
+                        "package": {"name": "requests", "version": "2.19.0", "ecosystem": "PyPI"},
+                        "vulnerabilities": [
+                            {
+                                "id": "GHSA-test-1234-5678",
+                                "aliases": ["CVE-2018-18074"],
+                                "summary": "Request header handling",
+                                "details": "Public advisory description.",
+                                "affected": [
+                                    {
+                                        "package": {"name": "requests", "ecosystem": "PyPI"},
+                                        "ranges": [
+                                            {"events": [{"introduced": "0"}, {"fixed": "2.20.0"}]}
+                                        ],
+                                    }
+                                ],
+                                "severity": [
+                                    {
+                                        "type": "CVSS_V3",
+                                        "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    rows, checked = collect("osv", native, "2.3.3", 1)
+    sources = {"requirements.txt": b"requests==2.19.0\n"}
+    legacy = json.loads(report("osv", profile, rows, checked_files=checked))
+    assert parse(legacy, "osv", sources, profile)[0][0]["metadata"]["package_name"] == "requests"
+    expanded = json.loads(
+        report("osv", profile, rows, checked_files=checked, advisories=advisory_details(native))
+    )
+    parsed, _ = parse(expanded, "osv", sources, profile)
+    assert parsed[0]["metadata"]["fixed_versions"] == ["2.20.0"]
+    assert parsed[0]["metadata"]["description"] == "Public advisory description."
+    expanded["advisories"][0]["package_version"] = "0.0.0"
+    with pytest.raises(ValueError, match="unbound_advisory"):
+        parse(expanded, "osv", sources, profile)

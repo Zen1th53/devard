@@ -129,7 +129,10 @@ def collect(job, raw, exit_code, diagnostics=b""):
         ):
             # The native scanner can exit successfully after skipping invalid database records.
             checked = []
-        return report(scanner, profile, rows, checked_files=checked)
+        from .source_full import advisory_details
+
+        advisories = advisory_details(output) if scanner == "osv" else None
+        return report(scanner, profile, rows, checked_files=checked, advisories=advisories)
     rows = rows_from_engine(scanner, output, profile["scanner_version"], exit_code)
     checked = None
     if scanner == "checkov" and profile.get("parser_version") == "checkov-ci-v1":
