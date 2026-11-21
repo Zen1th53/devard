@@ -137,3 +137,32 @@ def test_gitleaks_tool_failure_is_not_a_finding_exit(gitleaks_job):
     job = run.jobs.get(scanner="gitleaks")
     assert job.status == "failed" and job.coverage == "error"
     assert Evidence.objects.count() == 0
+
+
+def test_gitleaks_source_context_redacts_secret_and_keeps_neighboring_lines(
+    gitleaks_job, monkeypatch
+):
+    from core import finding_source
+
+    run, leased, user, viewer = gitleaks_job
+    artifact = execution.store_report(leased["attempt_id"], safe_report(run))
+    execution.finalize(leased["attempt_id"], {"exit_code": 10, "outcome": "completed"})
+    finding = artifact.observation_set.get().occurrence.finding
+    monkeypatch.setattr(
+        finding_source,
+        "sources_for",
+        lambda *args: {
+            "config.env": b"TOKEN=synthetic-credential-for-tests-only\nPORT=8080\nMODE=test"
+        },
+    )
+    client = APIClient()
+    client.force_authenticate(user)
+    response = client.get(f"/api/v1/findings/{finding.id}")
+    assert response.status_code == 200
+    source = response.data["occurrences"][0]["source_context"]
+    assert source["lines"] == ["[REDACTED]", "PORT=8080", "MODE=test"]
+    assert b"synthetic-credential-for-tests-only" not in response.content
+    client.force_authenticate(viewer)
+    assert (
+        "source_context" not in client.get(f"/api/v1/findings/{finding.id}").data["occurrences"][0]
+    )

@@ -441,3 +441,4 @@ dd{margin-top:6px;margin-bottom:12px}
 @media(max-width:650px){.source-file-header{flex-wrap:wrap;gap:6px}.source-file-header strong{flex-basis:70%}.finding-tabs{gap:16px}.source-lines{font-size:11px}}
 .finding-tabs button[role=tab]{background:transparent;box-shadow:none}
 .finding-tabs button[role=tab][aria-selected=true]{background:transparent;color:#e6ebff}
+.source-context-notice{margin:0;padding:10px 16px;color:#c5d1e2;background:#1a2639;font-size:12px;border-bottom:1px solid #344159}

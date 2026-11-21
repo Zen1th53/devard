@@ -12,12 +12,17 @@ export function SourceCode({path,occurrence}:{path:string;occurrence:Occurrence}
  const end=occurrence.location.end_line??start;
  const lines=source?.lines??(occurrence.snippet??'').split('\n');
  const first=source?.start_line??start;
+ const before=source&&start!=null?Math.max(0,start-source.start_line):0;
+ const after=source&&end!=null?Math.max(0,source.start_line+source.lines.length-1-end):0;
  const link=occurrence.provenance.source_kind==='gitlab'&&occurrence.provenance.gitlab_web_url&&occurrence.provenance.commit_sha
   ?occurrence.provenance.gitlab_web_url+'/-/blob/'+occurrence.provenance.commit_sha+'/'+path.split('/').map(encodeURIComponent).join('/')+(start?'#L'+start:''):null;
  async function copyPath(){try{await navigator.clipboard.writeText(path);setCopy('Путь скопирован');}catch{setCopy('Не удалось скопировать путь');}}
  return <section className="source-file" aria-label={'Исходный код '+path}>
   <header className="source-file-header"><button type="button" className="ghost source-toggle" aria-expanded={open} aria-label={open?'Свернуть код':'Развернуть код'} onClick={()=>setOpen(!open)}>{open?'▾':'▸'}</button><strong title={path}>{path}</strong><button type="button" className="ghost" onClick={()=>void copyPath()} aria-label="Скопировать путь">Копировать путь</button>{link&&<a href={link} target="_blank" rel="noreferrer">Открыть в GitLab ↗</a>}</header>
-  <div className="source-caption"><span>{occurrence.provenance.scanner}{start!=null?' · строка '+start+(end!==start?'–'+end:''):''}</span><span>{source?source.total_lines+' строк в файле':'Сохранённый фрагмент'}</span>{start!=null&&<span className="source-legend">! Уязвимый участок выделен красным</span>}<span role="status">{copy}</span></div>
+  <div className="source-caption"><span>{occurrence.provenance.scanner}{start!=null?' · строка '+start+(end!==start?'–'+end:''):''}</span><span>{source?source.total_lines+' строк в файле · '+before+' до / '+after+' после':'Сохранённый фрагмент'}</span>{start!=null&&<span className="source-legend">! Уязвимый участок выделен красным</span>}<span role="status">{copy}</span></div>
+  {open&&source&&start==null&&<p className="source-context-notice">Сканер связал находку с файлом без точного номера строки. Показано начало файла.</p>}
+  {open&&source&&start!=null&&before===0&&after===0&&<p className="source-context-notice">В проверенном файле {source.total_lines} строк. Весь доступный фрагмент входит в диапазон срабатывания сканера.</p>}
+  {open&&!source&&occurrence.provenance.scanner!=='gitleaks'&&<p className="source-context-notice">Окружающие строки недоступны в этом результате. Показан сохранённый сканером фрагмент.</p>}
   {open&&<div className="source-scroll" tabIndex={0} aria-label="Код с номерами строк"><table className="source-lines"><caption className="sr-only">{path}, уязвимый участок {start??'без номера строки'}</caption><tbody>{lines.map((line,index)=>{const number=first==null?null:first+index;const marked=number!=null&&start!=null&&number>=start&&number<=(end??start);return <tr key={index} className={marked?'source-line vulnerable':'source-line'}><td className="source-gutter">{number??'·'}</td><td className="source-marker" aria-label={marked?'Уязвимая строка':undefined}>{marked?'!':''}</td><td><pre data-testid="snippet"><code><Highlight line={line}/>{line===''?' ':''}</code></pre></td></tr>;})}</tbody></table></div>}
  </section>;
 }

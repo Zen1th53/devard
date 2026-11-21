@@ -363,3 +363,17 @@ def test_finding_context_includes_lines_before_and_after_multiline_range(job, mo
     )
     source = finding_source.context(run.snapshot, "demo.py", 15, 18)
     assert source == {"start_line": 7, "lines": lines[6:26], "total_lines": 40}
+
+
+def test_finding_context_without_line_shows_tracked_file(job, monkeypatch):
+    from core import finding_source
+
+    run, *_ = job
+    monkeypatch.setattr(
+        finding_source, "sources_for", lambda *args: {"demo.py": b"first\nsecond\nthird"}
+    )
+    assert finding_source.context(run.snapshot, "demo.py", None, None) == {
+        "start_line": 1,
+        "lines": ["first", "second", "third"],
+        "total_lines": 3,
+    }

@@ -345,10 +345,10 @@ class FindingDetail(APIView):
             if can_source:
                 row["snippet"] = obs.evidence.snippet
                 row["report_id"] = obs.artifact_id
-                if obs.provenance.get("scanner") not in {"gitleaks", "grype", "trivy"}:
+                if obs.provenance.get("scanner") not in {"grype", "trivy"}:
                     from .finding_source import context
 
-                    source = context(occurrence.snapshot, obs.location.get("path", finding.path),
+                    source = context(occurrence.snapshot, (obs.location.get("path") or finding.path),
                                      obs.location.get("start_line"), obs.location.get("end_line"), source_cache)
                     if source:
                         row["source_context"] = source

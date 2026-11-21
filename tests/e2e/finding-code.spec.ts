@@ -32,3 +32,26 @@ test('finding opens numbered source with vulnerable lines and triage tabs',async
  await page.keyboard.press('Escape');
  await expect(drawer).not.toBeVisible();
 });
+
+test('existing Juice Shop finding displays eight context lines on both sides',async({page})=>{
+ const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
+ await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
+ await page.goto('/findings/fefdb30b-9b9e-4353-8ebe-d1533190b4aa');
+ const file=page.locator('.source-file').first();
+ await expect(file.locator('.source-line')).toHaveCount(17);
+ await expect(file.locator('.source-line.vulnerable')).toHaveCount(1);
+ await expect(file.locator('.source-gutter').first()).toHaveText('15');
+ await expect(file.locator('.source-gutter').last()).toHaveText('31');
+ await page.screenshot({path:path.join(root,'.local/evidence/finding-context-existing.png'),fullPage:true});
+});
+
+test('secret finding retains surrounding source while redacting matched lines',async({page})=>{
+ const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
+ await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
+ await page.goto('/findings/ec869413-c565-4e1c-a633-230c9929b705');
+ const file=page.locator('.source-file').first();
+ await expect(file.locator('.source-line')).toHaveCount(17);
+ await expect(file.locator('.source-line.vulnerable')).toContainText('[REDACTED]');
+ await expect(file.locator('.source-gutter').first()).toHaveText('308');
+ await expect(file.locator('.source-gutter').last()).toHaveText('324');
+});
