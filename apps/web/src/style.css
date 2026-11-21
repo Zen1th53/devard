@@ -243,7 +243,7 @@ progress::-webkit-progress-value{background:#818cf8}
 .empty-cell{text-align:center;padding:50px!important;color:#9ba8bf}
 .empty-cell svg{margin:auto;color:#7588a9}
 .pagination{display:flex;gap:10px;margin-top:18px}
-.finding-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(820px,100%);max-width:100%;height:100dvh;max-height:100dvh;overflow:auto;background:#101827;color:#e1e7f0;border:0;border-left:1px solid #3a4763;padding:0;box-shadow:-20px 0 100px #0007}
+.finding-drawer{position:fixed;inset:0;margin:0;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;overflow:auto;background:#101827;color:#e1e7f0;border:0;padding:0;box-shadow:-20px 0 100px #0007}
 .finding-drawer::backdrop{background:#030713af;backdrop-filter:blur(3px)}
 .drawer-body{padding:0 30px 30px;min-height:100%}
 .drawer-toolbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;background:#101827f5;backdrop-filter:blur(10px);padding:18px 0;border-bottom:1px solid var(--border);margin-bottom:24px}
@@ -430,12 +430,14 @@ dd{margin-top:6px;margin-bottom:12px}
 .source-lines .source-gutter{width:1%;min-width:52px;padding:0 12px;text-align:right;color:#7c8ba4;user-select:none;background:#111a29;border-right:1px solid #273349}
 .source-lines .source-marker{width:24px;min-width:24px;text-align:center;color:#ff929f;user-select:none}
 .source-lines pre{margin:0;padding:0 16px 0 0;background:transparent;border:0;border-radius:0;font:inherit;white-space:pre;overflow:visible;color:#d7e0ed}
-.source-line.vulnerable{background:#f851491a;box-shadow:inset 3px 0 #f27785}
+.source-line.vulnerable{background:#752b3b;box-shadow:inset 4px 0 #ff8396}
+.source-line.vulnerable pre{color:#fff0f3}
+.source-line.vulnerable .syntax-string,.source-line.vulnerable .syntax-comment,.source-line.vulnerable .syntax-keyword,.source-line.vulnerable .syntax-number{color:inherit}
 .source-line.vulnerable .source-gutter{background:#4c2533;color:#ffbbc3}
 .source-line:hover{background:#ffffff06}
-.source-line.vulnerable:hover{background:#f8514926}
+.source-line.vulnerable:hover{background:#873447}
 .syntax-string{color:#a9d6a4}.syntax-comment{color:#7e91a7}.syntax-keyword{color:#b5a9ff}.syntax-number{color:#edbe8a}
-.finding-drawer{width:min(1180px,100%)}
+
 @media(max-width:650px){.source-file-header{flex-wrap:wrap;gap:6px}.source-file-header strong{flex-basis:70%}.finding-tabs{gap:16px}.source-lines{font-size:11px}}
 .finding-tabs button[role=tab]{background:transparent;box-shadow:none}
 .finding-tabs button[role=tab][aria-selected=true]{background:transparent;color:#e6ebff}

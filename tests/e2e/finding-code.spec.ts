@@ -15,6 +15,11 @@ test('finding opens numbered source with vulnerable lines and triage tabs',async
  await page.getByRole('link',{name:finding.title,exact:true}).first().click();
  const drawer=page.getByRole('dialog',{name:'Детали находки'});
  await expect(drawer.locator('.source-file').first()).toBeVisible();
+ const bounds=await drawer.boundingBox();
+ expect(bounds?.x).toBe(0);
+ expect(bounds?.y).toBe(0);
+ expect(bounds?.width).toBe(page.viewportSize()!.width);
+ expect(bounds?.height).toBe(page.viewportSize()!.height);
  await expect(drawer.locator('.source-line.vulnerable').first()).toBeVisible();
  await expect(drawer.locator('.source-lines').first()).toContainText('package');
  await drawer.getByRole('button',{name:'Свернуть код'}).first().click();

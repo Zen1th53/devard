@@ -351,3 +351,15 @@ def test_leased_job_matches_runner_contract(job):
     _, leased, _, _ = job
     schema = json.loads(Path("packages/contracts/job.schema.json").read_text())
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(leased)
+
+
+def test_finding_context_includes_lines_before_and_after_multiline_range(job, monkeypatch):
+    from core import finding_source
+
+    run, *_ = job
+    lines = [f"line {number}" for number in range(1, 41)]
+    monkeypatch.setattr(
+        finding_source, "sources_for", lambda *args: {"demo.py": "\n".join(lines).encode()}
+    )
+    source = finding_source.context(run.snapshot, "demo.py", 15, 18)
+    assert source == {"start_line": 7, "lines": lines[6:26], "total_lines": 40}

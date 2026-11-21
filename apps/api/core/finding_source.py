@@ -25,8 +25,8 @@ def context(snapshot, path, start, end, cache=None):
     if start > len(lines):
         return None
     end = max(start, end if type(end) is int else start)
-    first = max(1, start - 5)
-    last = min(len(lines), start + 40, end + 5)
+    first = max(1, start - 8)
+    last = min(len(lines), end + 8)
     selected = lines[first - 1 : last]
     # Large generated lines must not expand the finding response without bounds.
     if sum(len(line) for line in selected) > 32000:
