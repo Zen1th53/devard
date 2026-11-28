@@ -23,4 +23,3 @@ def validate(value):
             if not isinstance(cwd, str) or len(cwd) > 500 or cwd.startswith("/") or ".." in cwd.split("/") or "\\" in cwd or any(ord(c) < 32 for c in cwd):
                 raise ValueError("Build cwd must be relative to snapshot")
     return value
-
