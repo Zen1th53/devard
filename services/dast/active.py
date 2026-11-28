@@ -189,7 +189,7 @@ def active_zap(config, boundary):
         for rule in rules:
             api(
                 "ascan/action/setScannerAttackStrength",
-                {"id": rule["id"], "attackStrength": "INSANE"},
+                {"id": rule["id"], "attackStrength": config.get("intensity", "insane").upper()},
             )
             api(
                 "ascan/action/setScannerAlertThreshold", {"id": rule["id"], "alertThreshold": "LOW"}

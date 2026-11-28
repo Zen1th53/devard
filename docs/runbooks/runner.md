@@ -150,3 +150,29 @@ Maintainer/Owner/администратора в разделе проекта �
 Миграция 0051 сохраняет доверие ранее зарегистрированных управляемых машин. Новые
 записи по умолчанию pending. Перед выпуском проверьте мигрированный список допусков,
 конкретные scanner profiles и реальные тестовые запуски на своём стенде.
+
+## DAST batches and approval settings
+
+Project Scanning → Dynamic Analysis accepts multiple selected scanners. The API
+`POST /projects/{id}/dast/batches` takes `target_id` and `checks` (1–10 scanner/mode
+objects) with an `Idempotency-Key`. Creation is atomic. Reusing a key with another
+payload returns 409. Runs expose `batch_id` and `batch_position`; cancellation uses
+`POST /projects/{id}/dast/batches/{batch_id}/cancel`.
+
+Workers lease one run at a time for the same project/network binding. A terminal
+failure or partial result permits the next independent check; it never counts as
+complete coverage. Approval revocation and runner admission still fence execution.
+Target `scan_options` freeze active time budgets, ZAP intensity and Nuclei groups.
+A launch can narrow these settings but cannot exceed them. ZAP receives the selected
+attack strength; the shared HTTP boundary continues to enforce scope and RPS.
+
+Infrastructure is managed at the project infrastructure page through structured
+fields, including immutable scanner images/rules, CIDRs, CA, build profiles and
+HTTPS deployment probes. Existing versions and historical results remain intact.
+
+The local-only `tests/e2e/dast_batch_runtime.py` uses the configured owned acceptance
+fixture and registered workers. It tests independent approval, connection check,
+six sequential checks, negative launch limits, and records private runtime evidence
+under `.local/evidence`. Active checks are deliberately bounded to 30 seconds and
+must retain partial coverage when they do not finish. Do not treat this smoke test
+as full scanner coverage or a production certification.

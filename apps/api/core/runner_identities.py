@@ -73,8 +73,7 @@ def authenticate(token, *, lock=False, pending=False):
     if row is None:
         raise AuthenticationFailed("Invalid runner identity")
     if lock:
-        if not row.pool_id:
-            Project.objects.select_for_update(no_key=True).get(id=row.project_id)
+        Project.objects.select_for_update(no_key=True).get(id=row.project_id)
         row = (
             RunnerIdentity.objects.select_for_update(of=("self",))
             .select_related("project", "created_by")

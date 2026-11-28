@@ -36,11 +36,14 @@ class RequestInput(serializers.Serializer):
         required=False,
         allow_empty=False,
     )
+    scan_options = serializers.JSONField(default=dict)
     openapi = serializers.JSONField(default=dict)
 
     def validate(self, data):
         if set(self.initial_data) - set(self.fields):
             raise serializers.ValidationError("Unexpected request fields")
+        from .dast_scan_options import validate
+        data["scan_options"] = validate(data["scan_options"], data.get("scanners", []))
         u = urlsplit(data["origin"])
         try:
             valid_port = 1 <= (u.port or 443) <= 65535
@@ -167,7 +170,7 @@ class Decision(APIView):
             payload = {
                 k: v
                 for k, v in cfg.items()
-                if k in {"name", "origin", "max_rps", "allowed_modes", "openapi"}
+                if k in {"name", "origin", "max_rps", "allowed_modes", "openapi", "scan_options"}
             }
             payload.update(
                 {
@@ -183,6 +186,8 @@ class Decision(APIView):
             selected = cfg.get("scanners", list(base_template.configuration["scanners"]))
             if not set(selected) <= set(base_template.configuration["scanners"]):
                 raise serializers.ValidationError("Policy does not support the requested scanners")
+            from .dast_scan_options import check_profiles
+            check_profiles(cfg.get("scan_options", {}), base_template.configuration["scanners"])
             narrowed = copy.deepcopy(base_template.configuration)
             narrowed["scanners"] = {k: v for k, v in narrowed["scanners"].items() if k in selected}
             if "allowed_cidrs" in request.data:

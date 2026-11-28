@@ -122,6 +122,8 @@ urlpatterns = [
     path("api/v1/projects/<uuid:id>/dast/targets", dast.Targets.as_view()),
     path("api/v1/projects/<uuid:id>/dast/targets/<uuid:target_id>/workflow", dast.TargetWorkflow.as_view()),
     path("api/v1/projects/<uuid:id>/dast/targets/<uuid:target_id>/approve", dast.Approve.as_view()),
+    path("api/v1/projects/<uuid:id>/dast/batches/<uuid:batch_id>/cancel", dast.CancelBatch.as_view()),
+    path("api/v1/projects/<uuid:id>/dast/batches", dast.Batches.as_view()),
     path("api/v1/projects/<uuid:id>/dast/runs", dast.Runs.as_view()),
     path("api/v1/projects/<uuid:id>/dast/runs/<uuid:run_id>/cancel", dast.Cancel.as_view()),
     path("api/v1/internal/dast/lease", dast.Lease.as_view()),

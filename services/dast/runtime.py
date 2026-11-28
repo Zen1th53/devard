@@ -790,6 +790,7 @@ def scan(lease, check=lambda: None):
             (workspace / "config.json").write_text(
                 json.dumps(
                     {
+                        "intensity": lease["profile"].get("intensity", "insane"),
                         "target_scope": lease.get("openapi", {}).get("x-devard-target-scope"),
                         "controlled_baseline": controlled_baseline(lease),
                         "origin": lease["origin"],

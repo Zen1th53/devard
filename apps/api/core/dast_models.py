@@ -36,7 +36,19 @@ class DastTarget(Entity):
     enabled = models.BooleanField(default=True)
 
 
+class DastBatch(Entity):
+    target = models.ForeignKey(DastTarget, on_delete=models.PROTECT)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    idempotency_key = models.CharField(max_length=128)
+    request_sha256 = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["target", "idempotency_key"], name="dast_batch_request_unique")]
+
+
 class DastRun(Entity):
+    batch = models.ForeignKey(DastBatch, null=True, on_delete=models.PROTECT, related_name="runs")
+    batch_position = models.PositiveSmallIntegerField(default=0)
     target = models.ForeignKey(DastTarget, on_delete=models.PROTECT)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     target_revision = models.PositiveIntegerField()
@@ -63,8 +75,8 @@ class DastRun(Entity):
             ),
             models.UniqueConstraint(
                 fields=["target"],
-                condition=models.Q(status__in=["queued", "running"]),
-                name="dast_one_target_run",
+                condition=models.Q(status="running"),
+                name="dast_one_target_running",
             ),
         ]
 

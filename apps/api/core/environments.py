@@ -704,6 +704,7 @@ def parse_environment(p, data, existing=None):
         "origin",
         "runner_id",
         "project_runners",
+        "scan_options",
         "pool_id",
         "template_id",
         "auth_ref",
@@ -871,7 +872,12 @@ def parse_environment(p, data, existing=None):
     spec = dast.validate_openapi(raw_spec, origin)
     if "project_runners" in data and type(data["project_runners"]) is not bool:
         raise serializers.ValidationError("project_runners must be boolean")
+    from .dast_scan_options import check_profiles
+    from .dast_scan_options import validate as validate_scan_options
+    scan_options = validate_scan_options(data.get("scan_options", {}), template.configuration["scanners"])
+    check_profiles(scan_options, template.configuration["scanners"])
     config = {
+        **({"scan_options": scan_options} if scan_options else {}),
         **({"project_runners": True} if data.get("project_runners") else {}),
         "application": app,
         "allowed_modes": modes,

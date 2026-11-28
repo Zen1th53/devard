@@ -258,6 +258,7 @@ def target_data(t):
             if env
             else {}
         ),
+        "scan_options": env.configuration.get("scan_options", {}) if env else {},
         "available_scanners": list(b.get("scanners", {})),
         "id": t.id,
         "name": t.name,
@@ -303,6 +304,8 @@ def target_data(t):
 def run_data(r):
     return {
         "id": r.id,
+        "batch_id": str(r.batch_id) if r.batch_id else None,
+        "batch_position": r.batch_position,
         "target_id": r.target_id,
         "target_revision": r.target_revision,
         "scanner": r.scanner,
@@ -672,6 +675,7 @@ class Approve(APIView):
 
 
 class RunInput(StrictInput):
+    intensity = serializers.ChoiceField(choices=["low", "medium", "high", "insane"], required=False)
     timeout_seconds = serializers.IntegerField(required=False, min_value=30, max_value=7200)
     template_groups = serializers.ListField(
         child=serializers.RegexField(r"^[a-z0-9-]+$"), required=False, min_length=1, max_length=100
@@ -708,7 +712,7 @@ class Runs(APIView):
         return Response(run_data(run), status=201 if created else 200)
 
 
-def queue_run(actor, id, options, key):
+def queue_run(actor, id, options, key, *, batch=None, position=0):
     with transaction.atomic():
         p = Project.objects.select_for_update(no_key=True).get(id=id)
         authorize(actor, id, "scan:run:dast")
@@ -797,6 +801,23 @@ def queue_run(actor, id, options, key):
             or not profile.get("license_reviewed")
         ):
             raise serializers.ValidationError("Scanner profile is not verified")
+        approved_options = env.configuration.get("scan_options", {}).get(options["scanner"], {}) if env else {}
+        if options["mode"] == "active":
+            options = {**approved_options, **options}
+            if options.get("timeout_seconds", 30) > approved_options.get("timeout_seconds", 7200):
+                raise serializers.ValidationError("Duration exceeds the approved target settings")
+            from .dast_scan_options import STRENGTHS
+            if "intensity" in options:
+                if options["scanner"] != "zap":
+                    raise serializers.ValidationError("Intensity is a ZAP option")
+                maximum = approved_options.get("intensity", "insane")
+                if STRENGTHS.index(options["intensity"]) > STRENGTHS.index(maximum):
+                    raise serializers.ValidationError("Intensity exceeds the approved target settings")
+                profile = {**profile, "intensity": options["intensity"]}
+            if approved_options.get("template_groups") and not set(options.get("template_groups", [])) <= set(approved_options["template_groups"]):
+                raise serializers.ValidationError("Nuclei groups exceed the approved target settings")
+        elif "intensity" in options:
+            raise serializers.ValidationError("Intensity requires active ZAP analysis")
         if "timeout_seconds" in options:
             if options["mode"] != "active" or options["timeout_seconds"] > profile.get(
                 "timeout_seconds", 1800
@@ -819,15 +840,15 @@ def queue_run(actor, id, options, key):
                     profile.get("group_counts", {}).get(group, 0) for group in selected
                 ),
             }
-        if DastRun.objects.filter(
-            target__project=p,
-            target__network_ref=t.network_ref,
-            status__in=["queued", "running"],
-        ).exists():
+        active = DastRun.objects.filter(target__project=p, target__network_ref=t.network_ref, status__in=["queued", "running"])
+        if batch is not None:
+            active = active.exclude(batch=batch)
+        if active.exists():
             raise Conflict("Another scan is active for this target")
         from .dast_gates import binding_fingerprint
 
         r = DastRun.objects.create(
+            batch=batch, batch_position=position,
             target=t,
             created_by=actor,
             target_revision=t.revision,
@@ -983,7 +1004,9 @@ class Lease(Internal):
         assignment = Q(target__environment__isnull=True) | Q(target__environment__runner=self.runner, target__environment__pool__isnull=True) | Q(target__environment__configuration__project_runners=True)
         if self.runner.pool_id:
             assignment |= Q(target__environment__pool_id=self.runner.pool_id)
-        candidates = DastRun.objects.filter(assignment)
+        from django.db.models import Exists, OuterRef
+        earlier = DastRun.objects.filter(target__project_id=OuterRef("target__project_id"), target__network_ref=OuterRef("target__network_ref"), status__in=["queued", "running"]).filter(Q(status="running") | Q(created_at__lt=OuterRef("created_at")) | Q(created_at=OuterRef("created_at"), batch_position__lt=OuterRef("batch_position")))
+        candidates = DastRun.objects.filter(assignment).annotate(has_predecessor=Exists(earlier)).filter(has_predecessor=False)
         if "environment_gateway_v1" not in request.data.get("capabilities", []):
             candidates = candidates.filter(target__environment__isnull=True)
         if "stateful_workflow_v1" not in request.data.get("capabilities", []):
@@ -1537,3 +1560,66 @@ def reap_expired():
                 AuditEvent.objects.create(
                     project=p, actor=row.created_by, action="dast.timed_out", resource_id=row.id
                 )
+
+
+class BatchInput(StrictInput):
+    target_id = serializers.UUIDField()
+    checks = serializers.ListField(child=serializers.DictField(), min_length=1, max_length=10)
+
+    def validate(self, data):
+        checks = []
+        for check in data["checks"]:
+            if "target_id" in check:
+                raise serializers.ValidationError("Target is defined for the entire batch")
+            form = RunInput(data={**check, "target_id": str(data["target_id"])})
+            form.is_valid(raise_exception=True)
+            checks.append(form.validated_data)
+        pairs = [(c["scanner"], c["mode"]) for c in checks]
+        if len(pairs) != len(set(pairs)):
+            raise serializers.ValidationError("Duplicate scanner and mode in the batch")
+        data["checks"] = checks
+        return data
+
+
+class Batches(APIView):
+    def post(self, request, id):
+        from .dast_models import DastBatch
+        authorize(request.user, id, "scan:run:dast")
+        form = BatchInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        key = request.headers.get("Idempotency-Key", "")
+        if not 1 <= len(key) <= 128:
+            raise serializers.ValidationError("Idempotency-Key required")
+        payload = form.validated_data
+        fingerprint = digest(json.loads(json.dumps(payload, default=str)))
+        with transaction.atomic():
+            Project.objects.select_for_update(no_key=True).get(id=id)
+            target = DastTarget.objects.filter(pk=payload["target_id"], project_id=id).first()
+            if not target:
+                raise Http404
+            old = DastBatch.objects.filter(target=target, idempotency_key=key).first()
+            if old:
+                if old.created_by_id != request.user.id or old.request_sha256 != fingerprint:
+                    raise Conflict("Batch request differs from the original")
+                return Response({"id": str(old.id), "results": [run_data(r) for r in old.runs.order_by("batch_position")]})
+            batch = DastBatch.objects.create(target=target, created_by=request.user, idempotency_key=key, request_sha256=fingerprint)
+            rows = []
+            for i, options in enumerate(payload["checks"]):
+                run, _ = queue_run(request.user, id, options, f"batch:{batch.id}:{i}", batch=batch, position=i)
+                rows.append(run_data(run))
+        return Response({"id": str(batch.id), "results": rows}, status=201)
+
+
+class CancelBatch(APIView):
+    def post(self, request, id, batch_id):
+        from .dast_models import DastBatch
+        authorize(request.user, id, "scan:run:dast")
+        if request.data:
+            raise serializers.ValidationError("No fields accepted")
+        with transaction.atomic():
+            Project.objects.select_for_update(no_key=True).get(pk=id)
+            batch = DastBatch.objects.filter(pk=batch_id, target__project_id=id).first()
+            if not batch:
+                raise Http404
+            rows = [Cancel().post(request, id, r.id).data for r in batch.runs.order_by("batch_position")]
+        return Response({"id": str(batch.id), "results": rows})

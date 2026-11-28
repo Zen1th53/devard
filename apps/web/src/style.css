@@ -496,3 +496,16 @@ dd{margin-top:6px;margin-bottom:12px}
 
 @media(max-width:800px){.profile-grid{grid-template-columns:1fr}.profile-page{padding:16px}.profile-avatar-editor{gap:12px}}
 .admin-tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:20px 0}.admin-record{border:1px solid var(--border);border-radius:8px;padding:14px;margin:12px 0}.admin-record>summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}.admin-record form{margin-top:16px}.profile-page>.card{margin-bottom:20px}
+
+.dast-batch-launch { scroll-margin-top: 100px; }
+.dast-batch-launch fieldset,
+.environment-catalog fieldset {
+  min-width: 0;
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid #30405b;
+  border-radius: 12px;
+}
+.dast-batch-launch legend,
+.environment-catalog legend { padding: 0 8px; color: #c9d2e3; }
+.dast-batch-launch legend label { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
