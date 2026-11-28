@@ -1,7 +1,7 @@
 """Convert a v2.1 collection into the literal routes supported by the passive collector."""
 
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from rest_framework.exceptions import ValidationError
 
@@ -31,10 +31,30 @@ def variables(rows):
 
 
 def check_options(node):
-    if node.get("event") or node.get("script") or node.get("protocolProfileBehavior"):
+    if node.get("script") or node.get("protocolProfileBehavior"):
         raise ValidationError("Postman scripts and protocol overrides are unsupported")
     if node.get("auth") not in (None, {"type": "noauth"}):
         raise ValidationError("Use the approved target authentication profile")
+
+
+def hooks(node):
+    result = {"prerequest": [], "test": []}
+    events = node.get("event", [])
+    if not isinstance(events, list) or len(events) > 20:
+        raise ValidationError("Invalid Postman events")
+    for event in events:
+        if not isinstance(event, dict) or event.get("listen") not in result:
+            raise ValidationError("Unsupported Postman event")
+        if event.get("disabled"):
+            continue
+        script = event.get("script", {})
+        code = script.get("exec") if isinstance(script, dict) else None
+        if isinstance(code, list) and all(isinstance(line, str) for line in code):
+            code = "\n".join(code)
+        if not isinstance(code, str) or len(code.encode()) > 65536:
+            raise ValidationError("Invalid Postman script")
+        result[event["listen"]].append(code)
+    return result
 
 
 def check_structured_url(url, parsed, base_match):
@@ -75,11 +95,24 @@ def convert(collection, environment, origin):
     approved = urlsplit(origin)
     paths = {}
     order = []
+    operations = []
+    workflow_steps = []
+
+    def has_scripts(node, depth=0):
+        if depth > 16 or not isinstance(node, dict):
+            return False
+        children = node.get("item", [])
+        return bool(node.get("event")) or (
+            isinstance(children, list) and any(has_scripts(child, depth + 1) for child in children)
+        )
+
+    scripted = has_scripts(collection)
+    stateful = bool(collection.get("x-asoc-workflow")) or scripted
     count = 0
     skipped = 0
 
-    def walk(items, depth):
-        nonlocal count, skipped
+    def walk(items, depth, inherited):
+        nonlocal count, skipped, stateful
         if depth > 16 or not isinstance(items, list):
             raise ValidationError("Invalid Postman folder")
         for item in items:
@@ -87,10 +120,12 @@ def convert(collection, environment, origin):
             if count > 500 or not isinstance(item, dict):
                 raise ValidationError("Postman collection exceeds the item limit")
             check_options(item)
+            own_hooks = hooks(item)
+            combined = {key: inherited[key] + own_hooks[key] for key in inherited}
             if "item" in item and "request" not in item:
                 if item.get("variable"):
                     raise ValidationError("Folder-scoped variables are unsupported")
-                walk(item["item"], depth + 1)
+                walk(item["item"], depth + 1, combined)
                 continue
             req = item.get("request")
             if isinstance(req, str):
@@ -119,29 +154,111 @@ def convert(collection, environment, origin):
             method = req["method"].lower()
             if (
                 method not in METHODS
-                or req.get("body")
-                or req.get("header")
-                or parsed.query
                 or parsed.fragment
-                or structured.get("query")
                 or structured.get("variable")
-                or "{{" in path
                 or ":" in path
                 or item.get("variable")
                 or item.get("item")
             ):
                 skipped += 1
                 continue
-            paths.setdefault(path, {})[method] = {}
+
+            def expand(value):
+                if not isinstance(value, str):
+                    raise ValidationError("Expected literal Postman value")
+
+                def substitute(match):
+                    if scripted:
+                        return "{{" + match[1] + "}}"
+                    replacement = values.get(match[1])
+                    if not isinstance(replacement, (str, int, float, bool)):
+                        stateful_value = "{{" + match[1] + "}}"
+                        return stateful_value
+                    return str(replacement)
+
+                result = re.sub(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}", substitute, value)
+                if "{{" in re.sub(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}", "", result):
+                    raise ValidationError("Invalid Postman variable syntax")
+                return result
+
+            query = {}
+            for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+                query.setdefault(key, []).append(expand(value))
+            headers = {}
+            for header in req.get("header", []):
+                if not isinstance(header, dict):
+                    raise ValidationError("Invalid Postman header")
+                if not header.get("disabled"):
+                    headers[header.get("key", "")] = expand(header.get("value", ""))
+            body = req.get("body", {})
+            content = None
+            upload = False
+            if body:
+                if not isinstance(body, dict):
+                    raise ValidationError("Invalid Postman body")
+                if body.get("mode") == "raw":
+                    content = expand(body.get("raw", ""))
+                    if body.get("options", {}).get("raw", {}).get("language") == "json":
+                        headers.setdefault("Content-Type", "application/json")
+                elif body.get("mode") == "urlencoded":
+                    content = urlencode(
+                        [
+                            (row["key"], expand(row.get("value", "")))
+                            for row in body.get("urlencoded", [])
+                            if not row.get("disabled")
+                        ]
+                    )
+                    headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
+                elif body.get("mode") in {"file", "formdata"}:
+                    from services.dast.request_bodies import encode_upload
+
+                    try:
+                        encode_upload(body)
+                    except ValueError as exc:
+                        raise ValidationError(str(exc)) from None
+                    content = body
+                    upload = True
+                    stateful = True
+                else:
+                    skipped += 1
+                    continue
+            request = {"query": query, "headers": headers, "body": content}
+            # Preserve each request separately, including repeated endpoints with different bodies.
+            route = re.sub(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}", r"{\1}", path)
+            paths.setdefault(route, {})[method] = {"x-asoc-request": request}
+            step = {"name": item.get("name", ""), "method": method.upper(), "path": path, **request}
+            if any(combined.values()):
+                step["scripts"] = combined
+                stateful = True
+            if upload:
+                step["body_encoding"] = "upload"
+            if item.get("x-asoc-extract"):
+                step["extract"] = item["x-asoc-extract"]
+            if item.get("x-asoc-assertions"):
+                step["assertions"] = item["x-asoc-assertions"]
+            workflow_steps.append(step)
+            stateful |= "{{" in str(step) or "extract" in step or "assertions" in step
+            operations.append({"method": method.upper(), "path": path, "request": request})
             if method == "get":
                 order.append(path)
 
-    walk(collection.get("item"), 0)
+    walk(collection.get("item"), 0, hooks(collection))
     if not count:
         raise ValidationError("Empty Postman collection")
-    return {
+    converted = {
         "openapi": "3.1.0",
         "paths": paths,
         "x-asoc-postman-skipped": skipped,
         "x-asoc-get-sequence": order,
+        "x-asoc-operation-sequence": operations,
     }
+
+    if stateful:
+        converted.pop("x-asoc-operation-sequence", None)
+        converted["x-asoc-get-sequence"] = [path for path in order if "{{" not in path]
+        converted["x-asoc-workflow"] = collection.get("x-asoc-workflow") or {
+            "version": 1,
+            "variables": values,
+            "steps": workflow_steps,
+        }
+    return converted

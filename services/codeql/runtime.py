@@ -1,4 +1,4 @@
-"""Run the operator's private CodeQL bundle on repository sources without executing the project."""
+"""Run the operator's private CodeQL bundle with pinned toolchains in an isolated container."""
 
 import hashlib
 import json
@@ -20,7 +20,15 @@ set -eu
 mkdir bundle source
 tar -xzf bundle.tar.gz -C bundle
 tar -xf source.tar -C source
-export PATH="/tmp/node/bin:/tmp/go/bin:/tmp/dotnet:$PATH"
+export JAVA_HOME=/tmp/bundle/codeql/java/tools/linux-arm64/jdk-extractor-java
+export PATH="$JAVA_HOME/bin:$PATH"
+if test -f kotlin.tool; then
+    python -I -c 'import zipfile; zipfile.ZipFile("kotlin.tool").extractall("/tmp")'
+    chmod +x /tmp/kotlinc/bin/*
+fi
+export PATH="/tmp/rust-sdk/bin:/tmp/node/bin:/tmp/go/bin:/tmp/dotnet:$PATH"
+export CARGO_HOME=/tmp/cargo CARGO_NET_OFFLINE=true
+export CODEQL_EXTRACTOR_RUST_OPTION_EXTRACT_DEPENDENCIES_AS_SOURCE=true
 export CODEQL_EXTRACTOR_GO_BUILD_TRACING=off GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0
 export CODEQL_EXTRACTOR_GO_OPTION_EXTRACT_TESTS=true CODEQL_EXTRACTOR_GO_OPTION_EXTRACT_VENDOR_DIRS=true
 export GOPATH=/tmp/go-workspace
@@ -32,11 +40,18 @@ for language do
             python -I -c 'import tarfile,shutil; a=tarfile.open("javascript.tool"); shutil.copyfileobj(a.extractfile("node-v22.23.3-linux-arm64/bin/node"),open("node/bin/node","wb"))'
             chmod 755 node/bin/node ;;
         go) tar -xzf go.tool ;;
+        rust)
+            python -I -c 'import tarfile; tarfile.open("rust.tool").extractall(filter="data")'
+            ./rust-1.100.0-aarch64-unknown-linux-gnu/install.sh --prefix=/tmp/rust-sdk --components=rustc,cargo,rust-std-aarch64-unknown-linux-gnu --disable-ldconfig >/tmp/rust-install.log 2>&1 ;;
         csharp) mkdir dotnet; tar -xzf csharp.tool -C dotnet ;;
     esac
     mode=--build-mode=none
     if [ "$language" = go ]; then mode=; fi
-    bundle/codeql/codeql database create /tmp/db --language="$language" $mode --source-root=/tmp/source --threads=2
+    if python -I build.py --configured "$language"; then
+        bundle/codeql/codeql database create /tmp/db --language="$language" --build-mode=manual --command="python -I /tmp/build.py $language" --source-root=/tmp/source --threads=2
+    else
+        bundle/codeql/codeql database create /tmp/db --language="$language" $mode --source-root=/tmp/source --threads=2
+    fi
     suite="$language-$CODEQL_SUITE.qls"
     bundle/codeql/codeql database analyze /tmp/db "codeql/$language-queries:codeql-suites/$suite" --format=sarif-latest --sarif-category="$language" --output="/tmp/$language.sarif" --threads=2 --ram=2048
     rm -rf /tmp/db
@@ -55,12 +70,34 @@ pathlib.Path("/tmp/result.sarif").write_text(json.dumps({"version":"2.1.0","runs
 MERGE
 """
 
+BUILD = '''
+import json, pathlib, subprocess, sys
+root=pathlib.Path('/tmp/source')
+commands=json.loads(pathlib.Path('/tmp/build.json').read_text()).get('commands',{})
+lang=sys.argv[-1]
+kotlin=lang=='java' and any(root.rglob('*.kt'))
+if '--configured' in sys.argv:
+    sys.exit(0 if lang in commands or kotlin else 1)
+if lang in commands:
+    command=commands[lang]
+    cwd=(root/command['cwd']).resolve()
+    if not cwd.is_relative_to(root): raise ValueError('Invalid build cwd')
+    subprocess.run(command['argv'],cwd=cwd,check=True)
+elif kotlin:
+    files=sorted(str(p) for p in root.rglob('*') if p.suffix in ('.kt','.java'))
+    subprocess.run(['/tmp/kotlinc/bin/kotlinc',*files,'-d','/tmp/asoc-jvm-classes'],cwd=root,check=True)
+    java=[p for p in files if p.endswith('.java')]
+    if java:
+        subprocess.run(['javac','-proc:none','-cp','/tmp/asoc-jvm-classes:/tmp/kotlinc/lib/kotlin-stdlib.jar','-d','/tmp/asoc-jvm-classes',*java],cwd=root,check=True)
+else: raise ValueError('Build command missing')
+'''
 
-def stage(snapshot, dest, languages=None):
+
+def stage(snapshot, dest, languages=None, *, full=False):
     if languages is None:
         languages = languages_for(snapshot.manifest)
     allowed = {
-        row["path"]: row for row in snapshot.manifest if include_source(row["path"], languages)
+        row["path"]: row for row in snapshot.manifest if full or include_source(row["path"], languages)
     }
     if not languages:
         raise ValueError("В снимке нет поддерживаемых CodeQL исходников")
@@ -85,7 +122,7 @@ def stage(snapshot, dest, languages=None):
         raise ValueError("Неполный снимок")
 
 
-def scan(job, bundle, context):
+def scan_linux(job, bundle, context):
     with bundle.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != BUNDLE_SHA:
             raise ValueError("Контрольная сумма CodeQL bundle не совпала")
@@ -99,10 +136,20 @@ def scan(job, bundle, context):
             suite = "code-scanning"
         elif profile.get("id") == "codeql-multilang-security-extended":
             suite = "security-extended"
-        languages = ["python"] if legacy else languages_for(job.snapshot.manifest)
-        stage(job.snapshot, source, languages)
+        languages = ["python"] if legacy else [lang for lang in languages_for(job.snapshot.manifest) if lang != "swift"]
+        if not languages:
+            return {"version": "2.1.0", "runs": []}
+        build = profile.get("build", {})
+        from .build_options import validate
+        validate({"codeql": build})
+        stage(job.snapshot, source, languages, full=bool(build))
         inputs = [(bundle, "bundle.tar.gz"), (source, "source.tar")]
-        for lang in languages:
+        build_file, build_script = Path(tmp) / "build.json", Path(tmp) / "build.py"
+        build_file.write_text(json.dumps(build))
+        build_script.write_text(BUILD)
+        inputs.extend([(build_file, "build.json"), (build_script, "build.py")])
+        tool_languages = languages + (["kotlin"] if "java" in languages and any(row["path"].endswith((".kt", ".kts")) for row in job.snapshot.manifest) else [])
+        for lang in tool_languages:
             if lang in TOOLS:
                 filename, algorithm, digest = TOOLS[lang]
                 path = bundle.parent / filename
@@ -140,7 +187,7 @@ def scan(job, bundle, context):
                 "HOME=/tmp",
                 "-e",
                 "CODEQL_SUITE=" + suite,
-                IMAGE,
+                build.get("image", IMAGE),
                 "timeout",
                 "600",
                 "sh",
@@ -207,3 +254,11 @@ def scan(job, bundle, context):
             return report
         finally:
             subprocess.run([*docker, "rm", "-fv", name], capture_output=True, timeout=30)
+
+
+def scan(job, bundle, context):
+    report = scan_linux(job, bundle, context)
+    if "swift" in languages_for(job.snapshot.manifest):
+        from .swift import scan_swift
+        report["runs"].extend(scan_swift(job, bundle.parent)["runs"])
+    return report

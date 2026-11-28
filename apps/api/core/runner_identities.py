@@ -17,7 +17,20 @@ from .models import AuditEvent, Project
 from .project_views import StrictInput
 from .runner_models import RunnerIdentity
 
-SCANNERS = {"semgrep", "gitleaks", "syft", "grype", "trivy", "osv", "checkov", "nuclei", "zap", "sonar"}
+SCANNERS = {
+    "semgrep",
+    "gitleaks",
+    "syft",
+    "grype",
+    "trivy",
+    "osv",
+    "checkov",
+    "nuclei",
+    "zap",
+    "nikto",
+    "sonar",
+    "codeql",
+}
 TOKEN = re.compile(r"^asoc_runner_[A-Za-z0-9_-]{43}$")
 ACTIONS = ("credential:write", "source:read", "scan:run:static")
 
@@ -30,7 +43,7 @@ def manager(user, project):
 
 
 def usable(row):
-    return row.revoked_at is None and all(
+    return row is not None and row.revoked_at is None and (not row.pool_id or (row.created_by.is_active and row.created_by.is_superuser)) and all(
         has_permission(row.created_by, row.project, action) for action in ACTIONS
     )
 
@@ -47,7 +60,8 @@ def authenticate(token, *, lock=False):
     if row is None:
         raise AuthenticationFailed("Invalid runner identity")
     if lock:
-        Project.objects.select_for_update(no_key=True).get(id=row.project_id)
+        if not row.pool_id:
+            Project.objects.select_for_update(no_key=True).get(id=row.project_id)
         row = (
             RunnerIdentity.objects.select_for_update(of=("self",))
             .select_related("project", "created_by")
@@ -73,6 +87,8 @@ def invalidate_attempts(runner, diagnostic):
         status="interrupted", finished_at=timezone.now()
     )
 
+    from .environment_models import EnvironmentOperation
+    EnvironmentOperation.objects.filter(runner=runner, status="running").update(status="failed", finished_at=timezone.now())
     from .dast_models import DastRun
 
     DastRun.objects.filter(runner=runner, status="running").update(
@@ -123,13 +139,19 @@ def metadata(row):
         "last_seen_at": row.last_seen_at,
         "revoked_at": row.revoked_at,
         "usable": usable(row),
+        "pool_id": str(row.pool_id) if row.pool_id else None,
+        "paused": row.paused,
+        "max_concurrent": row.max_concurrent,
+        "active_jobs": __import__("core.runner_pools", fromlist=["in_flight"]).in_flight(row),
     }
 
 
 class RunnerInput(StrictInput):
     name = serializers.CharField(min_length=1, max_length=100)
     scanners = serializers.ListField(
-        child=serializers.ChoiceField(choices=sorted(SCANNERS)), min_length=1, max_length=len(SCANNERS)
+        child=serializers.ChoiceField(choices=sorted(SCANNERS)),
+        min_length=1,
+        max_length=len(SCANNERS),
     )
 
     def validate_scanners(self, value):
@@ -200,6 +222,9 @@ class Rotate(APIView):
             )
             if row is None:
                 raise Http404
+            if row.pool_id:
+                from .system_admin import require_admin
+                require_admin(request.user)
             if row.revoked_at is not None:
                 raise serializers.ValidationError("Revoked runners cannot be reactivated")
             invalidate_attempts(row, "runner_credential_rotated")
@@ -230,6 +255,9 @@ class Revoke(APIView):
             )
             if row is None:
                 raise Http404
+            if row.pool_id:
+                from .system_admin import require_admin
+                require_admin(request.user)
             if row.revoked_at is None:
                 invalidate_attempts(row, "runner_identity_revoked")
                 row.revoked_at = timezone.now()

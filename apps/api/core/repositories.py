@@ -42,12 +42,15 @@ class CredentialInput(StrictInput):
 
 
 class ImportInput(StrictInput):
+    historical = serializers.BooleanField(required=False, default=False)
     ref = serializers.CharField(max_length=200, required=False)
     mr_iid = serializers.IntegerField(min_value=1, max_value=2147483647, required=False)
     mr_ref = serializers.ChoiceField(choices=["head", "merge", "train"], required=False)
     expected_sha = serializers.RegexField(r"^[a-f0-9]{40}$", required=False)
 
     def validate(self, attrs):
+        if attrs.get("historical") and not {"ref", "expected_sha"}.issubset(attrs):
+            raise serializers.ValidationError("Historical analysis requires an allowed branch and exact SHA")
         if "ref" in attrs:
             if "mr_iid" in attrs or "mr_ref" in attrs:
                 raise serializers.ValidationError("Choose a branch or a merge request")

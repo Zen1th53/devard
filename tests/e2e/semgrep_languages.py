@@ -17,13 +17,14 @@ sys.path.insert(0, str(ROOT / "apps/api"))
 import django  # noqa: E402
 
 django.setup()
-from core.models import Membership, Observation  # noqa: E402
+from core.models import Observation, Project  # noqa: E402
 from core.services import create_run, upload_snapshot  # noqa: E402
 from django.contrib.auth import get_user_model  # noqa: E402
 from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
 
 user = get_user_model().objects.get(username="developer")
-project = Membership.objects.get(user=user, project__name="Python demo").project
+state = json.loads((ROOT / ".local/acceptance-state.json").read_text())
+project = Project.objects.get(id=state["projects"]["static"])
 expected = set()
 data = io.BytesIO()
 with zipfile.ZipFile(data, "w") as archive:

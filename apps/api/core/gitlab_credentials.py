@@ -14,13 +14,15 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from .authorization import authorize
+from .authorization import authorize, is_system_admin
 from .gitlab import FetchError, config
 from .gitlab import project as remote_project
 from .models import AuditEvent, OrganizationMembership, Project, RepositoryConnection
 
 
 def can_approve(actor, p):
+    if is_system_admin(actor):
+        return True
     return (
         actor.is_active
         and OrganizationMembership.objects.filter(

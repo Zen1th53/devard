@@ -61,3 +61,26 @@ def test_cataloger_diagnostics_prevent_complete_inventory():
     result = parse(json.dumps(document).encode(), [{"path": "package-lock.json"}], "1.57.2")
     assert result["coverage"] == "partial"
     assert "scanner_diagnostics" in result["warnings"]
+
+
+def test_dotnet_source_without_inventory_inputs_is_not_clean():
+    manifest = [{"path": "src/App/App.csproj"}, {"path": "src/App/Program.cs"}]
+    inventory = parse(report([]), manifest, "1.57.2")
+    assert inventory["coverage"] == "unsupported"
+    assert set(inventory["warnings"]) == {"no_components", "dotnet_inventory_evidence_missing"}
+    # An unrelated ecosystem cannot conceal missing .NET inventory inputs.
+    inventory = parse(report([component()]), manifest, "1.57.2")
+    assert inventory["coverage"] == "partial"
+    assert "dotnet_inventory_evidence_missing" in inventory["warnings"]
+
+
+@pytest.mark.parametrize("evidence", ["packages.lock.json", "App.deps.json", "App.DLL"])
+def test_dotnet_inventory_inputs_remove_missing_input_warning_only(evidence):
+    manifest = [{"path": "src/App/App.vbproj"}, {"path": "src/App/" + evidence}]
+    package = component(name="Newtonsoft.Json", version="13.0.3", purl="pkg:nuget/Newtonsoft.Json@13.0.3")
+    inventory = parse(report([package]), manifest, "1.57.2")
+    assert inventory["coverage"] == "complete"
+    assert "dotnet_inventory_evidence_missing" not in inventory["warnings"]
+    empty = parse(report([]), manifest, "1.57.2")
+    assert empty["coverage"] == "unsupported"
+    assert empty["warnings"] == ["no_components"]

@@ -19,7 +19,8 @@ def configured_plan(run):
             or binding.get("ci_baseline") is not True
         ):
             continue
-        scanners = (
+        mode = binding.get("ci_scan_mode", "baseline")
+        scanners = binding.get("ci_scanners") or (
             ["zap"] if binding.get("origin", "").startswith("https://") else ["nuclei", "zap"]
         )
         targets = DastTarget.objects.filter(
@@ -35,6 +36,21 @@ def configured_plan(run):
                 "revision": target.revision if target else None,
                 "scanners": scanners,
                 "network_ref": ref,
+                **({"mode": mode} if "ci_scan_mode" in binding else {}),
+            }
+        )
+    from .environment_models import Environment
+
+    for env in Environment.objects.filter(
+        target__project_id=run.project_id, target__enabled=True, configuration__ci_enabled=True
+    ).select_related("target"):
+        plan.append(
+            {
+                "target": str(env.target_id),
+                "revision": env.target.revision,
+                "scanners": env.configuration["ci_scanners"],
+                "network_ref": env.target.network_ref,
+                "mode": env.configuration["ci_mode"],
             }
         )
     return plan
@@ -56,7 +72,7 @@ def target_for(run, spec):
         project_id=run.project_id, id=spec["target"], revision=spec["revision"]
     )
     binding = dast.binding(target)
-    dep = binding.get("deployment", {})
+    dep = binding.get("deployment_attestation") or binding.get("deployment", {})
     if (
         not dast.ready(target)
         or dep.get("repository") != run.snapshot.origin.get("web_url")
@@ -75,7 +91,22 @@ def poll(run):
     terminal = True
     for spec in plan:
         try:
+            from .deployment_attestations import prepare_ci
+
+            if not prepare_ci(run, spec):
+                terminal = False
+                continue
             target = target_for(run, spec)
+            if spec.get("attestation_operation_id"):
+                from .environment_models import EnvironmentDeploymentAttestation
+
+                proof = EnvironmentDeploymentAttestation.objects.filter(
+                    operation_id=spec["attestation_operation_id"], environment__target=target
+                ).first()
+                if proof is None or str(proof.id) != dast.binding(target).get(
+                    "deployment_attestation", {}
+                ).get("id"):
+                    raise ValueError("deployment_attestation_not_current")
             for scanner in spec["scanners"]:
                 key = job_key(run, scanner)
                 row = DastRun.objects.filter(target=target, idempotency_key=key).first()
@@ -86,7 +117,7 @@ def poll(run):
                         {
                             "target_id": target.id,
                             "scanner": scanner,
-                            "mode": "baseline",
+                            "mode": spec.get("mode", "baseline"),
                         },
                         key,
                     )
@@ -112,11 +143,13 @@ def capture(run, at):
         }
         try:
             target = target_for(run, spec)
+            if proof := dast.binding(target).get("deployment_attestation"):
+                item["deployment_attestation"] = proof
             rows = {
                 s: DastRun.objects.filter(target=target, idempotency_key=job_key(run, s)).first()
                 for s in spec["scanners"]
             }
-            item["inputs"] = dast_gates.capture(target, at, rows)
+            item["inputs"] = dast_gates.capture(target, at, rows, mode=spec.get("mode", "baseline"))
         except (DastTarget.DoesNotExist, APIException, ValueError):
             item["error"] = "ci_deployment_not_verified"
         evidence.append(item)
@@ -128,11 +161,20 @@ def decision(item):
     if not inputs:
         return "error", "ci_deployment_not_verified", None
     for row in inputs["runs"]:
-        dep = row["health"].get("deployment", {})
+        remote = row["health"].get("deployment_attestation")
+        dep = remote or row["health"].get("deployment", {})
         if row["status"] == "completed" and (
             dep.get("commit_sha") != item["commit_sha"]
             or dep.get("repository") != item["repository"]
-            or not dep.get("container_id")
+            or (
+                not dep.get("container_id")
+                if not remote
+                else not (
+                    remote.get("before_verified")
+                    and remote.get("after_verified")
+                    and remote.get("id")
+                )
+            )
             or not dep.get("image_id")
         ):
             return "error", "ci_deployment_not_verified", None
@@ -141,8 +183,22 @@ def decision(item):
         {
             **dast_gates.POLICY,
             "required_scanners": item["plan"]["scanners"],
+            "required_mode": item["plan"].get("mode", "baseline"),
         },
     )
+    if proof := item.get("deployment_attestation"):
+        from datetime import datetime
+        from datetime import timezone as dt_timezone
+
+        proof_expiry = datetime.fromtimestamp(proof["expires_at"], dt_timezone.utc)
+        expiry = min(expiry, proof_expiry) if expiry else proof_expiry
+        evaluated = dast_gates.timestamp(inputs.get("evaluated_at"))
+        if evaluated is None or evaluated >= proof_expiry:
+            return "error", "ci_deployment_attestation_expired", expiry
+        for row in inputs["runs"]:
+            receipt = row["health"].get("deployment_attestation", {})
+            if row["status"] == "completed" and receipt.get("id") != proof["id"]:
+                return "error", "ci_deployment_attestation_changed", expiry
     return status, reasons[0]["code"] if reasons else "", expiry
 
 

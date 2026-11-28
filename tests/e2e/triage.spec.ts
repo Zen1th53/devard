@@ -5,19 +5,13 @@ import {login,logout} from './auth';
 const root=path.resolve(process.cwd(),'../..');
 test('real finding manual lifecycle, stale revision conflict, history and Viewer denial',async({page,context})=>{
  const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
- const evidence=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/sbom.json'),'utf8'));
- await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
- const members=await (await page.request.get(`/api/v1/projects/${evidence.project_id}/members`)).json();
- const owner=members.results.find((m:{username:string})=>m.username==='owner');
- const viewer=members.candidates.find((m:{username:string})=>m.username==='viewer');
- const session=await (await page.request.get('/api/v1/session')).json();
- for(const [user_id,role] of [[owner.user_id,'security_analyst'],[viewer.id,'viewer']]){
-  expect((await page.request.post(`/api/v1/projects/${evidence.project_id}/members`,{data:{user_id,role},headers:{'X-CSRFToken':session.csrf_token}})).status()).toBe(201);
- }
- const findings=await (await page.request.get(`/api/v1/projects/${evidence.project_id}/findings?run_id=${evidence.run_id}`)).json();
+ const evidence={project_id:JSON.parse(fs.readFileSync(path.join(root,'.local/acceptance-state.json'),'utf8')).projects.static};
+ await login(page,'analyst',config.APPSEC_DEMO_PASSWORD);
+ const findings=await (await page.request.get(`/api/v1/projects/${evidence.project_id}/findings`)).json();
  const f=findings.results.find((f:{rule_id:string})=>f.rule_id==='CVE-2021-23337');
  expect(f).toBeTruthy();
  await page.goto('/findings/'+f.id);
+ await page.getByRole('tab',{name:'Триаж',exact:true}).click();
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Решение по находке',exact:true})});
  let detail=await (await page.request.get('/api/v1/findings/'+f.id)).json();
  let revision=detail.triage_revision;
@@ -38,6 +32,7 @@ test('real finding manual lifecycle, stale revision conflict, history and Viewer
  await change('reopened','active');
  const stale=await context.newPage();
  await stale.goto('/findings/'+f.id);
+ await stale.getByRole('tab',{name:'Триаж',exact:true}).click();
  const stalePanel=stale.locator('section').filter({has:stale.getByRole('heading',{name:'Решение по находке',exact:true})});
  await expect(stalePanel.getByRole('button',{name:'Сохранить решение',exact:true})).toBeVisible();
  await change('confirmed');
@@ -52,6 +47,7 @@ test('real finding manual lifecycle, stale revision conflict, history and Viewer
  await logout(page);
  await login(page,'viewer',config.APPSEC_DEMO_PASSWORD);
  await page.goto('/findings/'+f.id);
+ await page.getByRole('tab',{name:'Триаж',exact:true}).click();
  await expect(page.getByRole('heading',{name:'История решений',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Сохранить решение',exact:true})).toHaveCount(0);
  const viewerSession=await (await page.request.get('/api/v1/session')).json();

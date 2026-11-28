@@ -1,0 +1,32 @@
+groups:
+  - name: devard-runtime
+    rules:
+      - alert: DevardMetricsStale
+        expr: time() - appsec_metrics_generated_timestamp_seconds > 180 or absent(appsec_metrics_generated_timestamp_seconds)
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Devard metrics collector stopped or cannot publish evidence
+      - alert: DevardDependencyUnavailable
+        expr: appsec_dependency_reachable == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: A required Devard dependency is unavailable
+      - alert: DevardQueueStalled
+        expr: appsec_oldest_queued_job_seconds > 600
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Devard jobs have waited over ten minutes
+      - alert: DevardNoActiveRunners
+        expr: appsec_queued_jobs > 0 and appsec_recently_seen_runners == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: Work is queued without a recently seen runner
+      - alert: DevardMergeOutcomeUnknown
+        expr: appsec_unknown_merge_attempts > 0
+        labels: {severity: critical}
+        annotations:
+          summary: Reconcile GitLab merge outcome before any retry

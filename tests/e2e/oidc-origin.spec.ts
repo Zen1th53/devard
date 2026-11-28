@@ -13,6 +13,7 @@ for(const origin of ['http://localhost:5173','http://127.0.0.1:5173']){
   await page.waitForURL('http://127.0.0.1:5173/');
   const session=await (await page.request.get('/api/v1/session')).json();
   expect(session.authenticated).toBe(true);
+  await page.getByLabel('Меню пользователя',{exact:true}).click();
   await expect(page.getByRole('button',{name:'Выйти',exact:true})).toBeVisible();
  });
 }

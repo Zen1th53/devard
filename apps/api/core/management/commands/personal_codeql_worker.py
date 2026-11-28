@@ -1,3 +1,6 @@
+import json
+import os
+import stat
 import subprocess
 import time
 from datetime import timedelta
@@ -7,6 +10,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections, transaction
 from django.utils import timezone
+from rest_framework.exceptions import AuthenticationFailed
 
 from core.authorization import has_permission
 from core.codeql_ci import process_next
@@ -67,6 +71,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--once", action="store_true")
+        parser.add_argument("--identity-file", type=Path, help="Private credential file created by services.runner.register")
         parser.add_argument(
             "--bundle",
             type=Path,
@@ -79,10 +84,27 @@ class Command(BaseCommand):
             settings.CODEQL_PERSONAL_OWNER and settings.CODEQL_PERSONAL_PROJECTS
         ):
             raise CommandError("Configure CodeQL CI projects or the personal owner and projects")
+        token = None
+        if identity_file := options.get("identity_file"):
+            try:
+                info = identity_file.stat()
+                if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077 or info.st_size > 65536:
+                    raise ValueError()
+                data = json.loads(identity_file.read_text())
+                identities = json.loads(data["APPSEC_RUNNER_IDENTITIES_JSON"])
+                selected = [i for i in identities if "codeql" in i.get("scanners", [])]
+                if len(selected) != 1:
+                    raise ValueError()
+                token = selected[0]["token"]
+            except (OSError, ValueError, KeyError, TypeError):
+                raise CommandError("Private registration file with one CodeQL identity required") from None
         while True:
             close_old_connections()
-            worked = process_next(options["bundle"], options["context"])
-            if settings.CODEQL_PERSONAL_OWNER and settings.CODEQL_PERSONAL_PROJECTS:
+            try:
+                worked = process_next(options["bundle"], options["context"], runner_token=token)
+            except AuthenticationFailed:
+                raise CommandError("CodeQL runner identity expired or revoked") from None
+            if not token and settings.CODEQL_PERSONAL_OWNER and settings.CODEQL_PERSONAL_PROJECTS:
                 worked = process(options["bundle"], options["context"]) or worked
             if options["once"]:
                 return

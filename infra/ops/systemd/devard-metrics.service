@@ -1,0 +1,16 @@
+[Unit]
+Description=Collect Devard operational metrics
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=appsec
+Group=appsec
+WorkingDirectory=/opt/appsec
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/appsec/metrics
+ExecStart=/opt/appsec/.venv/bin/python -m infra.ops.metrics --env-file /etc/appsec/runtime.json --output /var/lib/appsec/metrics/devard.prom

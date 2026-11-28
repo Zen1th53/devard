@@ -1,0 +1,4 @@
+Tool: built-in image_gen. Mode: background-extraction.
+Input: /Users/admin/Downloads/image fin 2.jpeg
+Prompt: Remove ONLY the baked-in gray/white checkerboard background outside the shield. Preserve the exact navy shield silhouette, turquoise crane, hook, suspended server and three-server rack, original proportions, positions and colors. No redraw, no simplification, no additions, no text, no shadow or border. Output a clean genuinely transparent PNG with the complete original emblem centered and tightly framed with small even transparent margins, suitable for a website header.
+Output: devard-logo.png. devard-logo.svg embeds this raster PNG with a fitted viewBox; it is not a vector tracing.

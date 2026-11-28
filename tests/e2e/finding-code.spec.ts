@@ -33,10 +33,11 @@ test('finding opens numbered source with vulnerable lines and triage tabs',async
  await expect(drawer).not.toBeVisible();
 });
 
-test('existing Juice Shop finding displays eight context lines on both sides',async({page})=>{
+test('real Semgrep finding displays eight context lines on both sides',async({page})=>{
  const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
  await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
- await page.goto('/findings/fefdb30b-9b9e-4353-8ebe-d1533190b4aa');
+ const proof=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/browser-fixtures.json'),'utf8'));
+ await page.goto('/findings/'+proof.context_finding);
  const file=page.locator('.source-file').first();
  await expect(file.locator('.source-line')).toHaveCount(17);
  await expect(file.locator('.source-line.vulnerable')).toHaveCount(1);
@@ -48,7 +49,8 @@ test('existing Juice Shop finding displays eight context lines on both sides',as
 test('secret finding retains surrounding source while redacting matched lines',async({page})=>{
  const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
  await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
- await page.goto('/findings/ec869413-c565-4e1c-a633-230c9929b705');
+ const proof=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/browser-fixtures.json'),'utf8'));
+ await page.goto('/findings/'+proof.secret_finding);
  const file=page.locator('.source-file').first();
  await expect(file.locator('.source-line')).toHaveCount(17);
  await expect(file.locator('.source-line.vulnerable')).toContainText('[REDACTED]');
@@ -59,7 +61,8 @@ test('secret finding retains surrounding source while redacting matched lines',a
 test('CodeQL finding at end of a four-line snapshot shows all existing lines',async({page})=>{
  const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
  await login(page,'owner',config.APPSEC_DEMO_PASSWORD);
- await page.goto('/findings/5f821d48-e37b-44ee-8572-f21d4d953259');
+ const proof=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/browser-fixtures.json'),'utf8'));
+ await page.goto('/findings/'+proof.codeql_finding);
  const file=page.locator('.source-file').first();
  await expect(file.locator('.source-line')).toHaveCount(4);
  await expect(file.locator('.source-line').first()).toContainText('from flask import Flask');

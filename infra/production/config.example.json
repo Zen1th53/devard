@@ -1,0 +1,5 @@
+{
+  "domain": "devard.company.example",
+  "auth_mode": "local",
+  "admin_username": "devard-admin"
+}

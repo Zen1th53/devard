@@ -1,0 +1,17 @@
+[Unit]
+Description=Devard rootless static scanner runner
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/devard
+ExecStart=/opt/devard/.venv/bin/python -m infra.production.runner_entry %h/.config/devard/identities.json --api https://YOUR-DEVARD-DOMAIN --profile %h/.config/devard/profile.json --workspace %h/.local/share/devard --runner-id production-static-01
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+UMask=0077
+# User service: Podman must be able to create delegated cgroups/user namespaces.
+Delegate=yes
+
+[Install]
+WantedBy=default.target

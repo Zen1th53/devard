@@ -4,6 +4,7 @@ from pathlib import PurePosixPath
 
 PROFILE = "multilanguage-static-v2"
 SUFFIXES = {
+    ".cs", ".vb", ".csproj", ".vbproj", ".sln", ".slnx", ".props", ".targets", ".resx",
     ".py",
     ".ipynb",
     ".js",
@@ -44,6 +45,10 @@ SUFFIXES = {
     ".tf",
     ".dockerfile",
 }
+
+
+def dotnet_project(manifest):
+    return any(row["path"].endswith((".csproj", ".vbproj", ".sln", ".slnx")) for row in manifest)
 
 
 def supported(path):

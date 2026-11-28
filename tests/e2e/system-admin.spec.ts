@@ -1,0 +1,38 @@
+import {test,expect} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import {login} from './auth';
+
+test('system administrator can manage access and see the audit through the UI',async({page})=>{
+ const root=path.resolve(process.cwd(),'../..');const account=JSON.parse(fs.readFileSync(path.join(root,'.local/appsec-admin-credentials.json'),'utf8'));
+ await login(page,account.username,account.password);
+ const me=await (await page.request.get('/api/v1/me')).json();expect(me.system_role).toBe('administrator');
+ await page.getByLabel('Меню пользователя',{exact:true}).click();
+ await page.getByRole('link',{name:'Администрирование ASOC',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Администрирование системы'})).toBeVisible();
+ const username='admin-ui-review-'+Date.now();
+ const section=page.locator('section').filter({has:page.getByRole('heading',{name:'Создать пользователя',exact:true})});
+ await section.getByLabel('Логин',{exact:true}).fill(username);
+ await section.getByLabel('Email',{exact:true}).fill('fixture@example.test');
+ if(await section.getByLabel('Subject пользователя в настроенном SSO',{exact:true}).isVisible())await section.getByLabel('Subject пользователя в настроенном SSO',{exact:true}).fill('fixture-subject-'+username);
+ else await section.getByLabel('Начальный пароль · минимум 12 символов',{exact:true}).fill('Fixture-Only-Passphrase-38');
+ await section.getByLabel('Основание создания',{exact:true}).fill('Browser acceptance isolated account');
+ await section.getByRole('button',{name:'Создать пользователя',exact:true}).click();
+ await expect(section.getByRole('status')).toContainText('Изменения сохранены');
+ await page.getByLabel('Поиск пользователя',{exact:true}).fill(username);
+ const row=page.locator('details.admin-record').filter({hasText:username});await row.locator('summary').click();
+ await row.getByRole('combobox',{name:'Системная роль',exact:true}).selectOption('administrator');
+ await row.getByLabel('Причина изменения',{exact:true}).fill('Verify audited global assignment');
+ await row.getByRole('button',{name:'Сохранить доступ',exact:true}).click();
+ await expect(row.locator('summary')).toContainText('ASOC Administrator');
+ await row.getByRole('combobox',{name:'Системная роль',exact:true}).selectOption('user');
+ await row.getByRole('combobox',{name:'Состояние',exact:true}).selectOption('disabled');
+ await row.getByLabel('Причина изменения',{exact:true}).fill('Acceptance complete; disable temporary account '+username);
+ await row.getByRole('button',{name:'Сохранить доступ',exact:true}).click();
+ await expect(row.locator('summary')).toContainText('Отключён');
+ await page.getByRole('button',{name:'Аудит',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Системное администрирование',exact:true})).toBeVisible();
+ await expect(page.getByText('Acceptance complete; disable temporary account '+username,{exact:true})).toBeVisible();
+ await page.goto('/projects/729614da-885a-44ee-a83a-fe38af20b76f');
+ await expect(page.locator('.user-header-identity')).toContainText('Проект: ASOC Administrator');
+});

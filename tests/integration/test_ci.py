@@ -238,7 +238,6 @@ def test_automatic_codeql_uses_verified_gitlab_visibility(source, settings, visi
 
 
 def test_codeql_unsupported_languages_explained_in_pipeline_and_ci_receipt(source, settings):
-    from core.ci import pipeline_progress
     from tests.gitlab_fixture import git
 
     _, _, _, _, server, _ = source
@@ -258,8 +257,9 @@ def test_codeql_unsupported_languages_explained_in_pipeline_and_ci_receipt(sourc
     assert process_one()
     check = CICheck.objects.get()
     run = check.source_import.run
-    reason = "Профиль CodeQL неприменим к исходникам Kotlin, Rust, Swift"
-    assert not run.jobs.filter(scanner="codeql").exists()
-    assert {"scanner": "codeql", "status": "not_applicable", "reason": reason} in pipeline_progress(run)["stages"]
+    job = run.jobs.get(scanner="codeql")
+    assert job.profile["languages"] == ["java", "swift"]
+    assert job.profile["uncovered_languages"] == ["Rust"]
+    assert "codeql" in run.profile["ci_required_scanners"]
     receipt = client.get(f"/api/v1/ci/checks/{check.id}").data
-    assert receipt["not_applicable_reasons"] == {"codeql": reason}
+    assert "not_applicable_reasons" not in receipt

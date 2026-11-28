@@ -16,8 +16,10 @@ django.setup()
 from core import codeql_ci, gitlab_review  # noqa: E402
 from core.authorization import authorize  # noqa: E402
 from core.ci import configure_stages, validate_import  # noqa: E402
-from core.gitlab import FetchError, allowed_ref, project, resolve  # noqa: E402
+from core.gitlab import FetchError, allowed_ref, historical_commit, project, resolve  # noqa: E402
+from core.integration_http import Unavailable as IntegrationUnavailable  # noqa: E402
 from core.models import AuditEvent, Project, SourceImport  # noqa: E402
+from core.profile import ProfileUnavailable  # noqa: E402
 from core.repositories import verified_binding  # noqa: E402
 from core.services import create_run, upload_snapshot  # noqa: E402
 from core.storage import store  # noqa: E402
@@ -62,7 +64,7 @@ def process_one():
             raise FetchError("connection_changed")
         b = verified_binding(row.connection)
         ci_sha = validate_import(row)
-        if ci_sha and codeql_ci.all_private():
+        if (ci_sha or row.historical) and codeql_ci.all_private():
             remote = project(b, verify_visibility=True)
         else:
             remote = project(b)
@@ -75,7 +77,7 @@ def process_one():
                 raise FetchError("mr_context_changed")
             sha = review["analyzed_sha"]
         else:
-            sha = ci_sha or resolve(b, row.ref)
+            sha = historical_commit(b, row.ref, row.expected_sha) if row.historical else ci_sha or resolve(b, row.ref)
         if row.expected_sha and row.expected_sha != sha:
             raise FetchError("ref_moved")
         check(row.id)
@@ -106,6 +108,8 @@ def process_one():
                     raise FetchError("mr_context_changed")
                 if ci_sha and validate_import(locked) != ci_sha:
                     raise FetchError("ci_context_mismatch")
+                if row.historical:
+                    historical_commit(fresh, row.ref, sha)
                 row.created_by.refresh_from_db()
                 authorize(row.created_by, row.project_id, "scan:run:static")
                 with path.open("rb") as source:
@@ -125,11 +129,13 @@ def process_one():
                 }
                 if review:
                     snapshot.origin["merge_request"] = review
+                if row.historical:
+                    snapshot.origin["historical"] = True
                 snapshot.save(update_fields=["origin"])
                 check(row.id)
                 run, _ = create_run(
                     row.created_by, row.project_id, snapshot.id, "source-import-" + str(row.id),
-                    ci=bool(ci_sha),
+                    ci=bool(ci_sha or row.historical),
                 )
                 if ci_sha:
                     configure_stages(run, locked.cicheck.context)
@@ -147,6 +153,10 @@ def process_one():
         if snapshot and not SourceImport.objects.filter(id=row.id, status="completed").exists():
             store().delete(snapshot.object_key)
         code = exc.code if isinstance(exc, FetchError) else "source_import_failed"
+        if isinstance(exc, ProfileUnavailable):
+            code = "scanner_profile_unavailable"
+        elif isinstance(exc, IntegrationUnavailable):
+            code = "integration_configuration_unavailable"
         SourceImport.objects.filter(id=row.id, status__in=ACTIVE).update(
             status="failed", diagnostic_code=code, finished_at=timezone.now()
         )

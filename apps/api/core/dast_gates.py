@@ -17,7 +17,7 @@ from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import dast, holds
+from . import dast, holds, runner_pools
 from .authorization import authorize, has_permission
 from .dast_gate_models import DastGateEvaluation
 from .dast_models import DastOccurrence, DastRun, DastTarget
@@ -57,13 +57,32 @@ def binding_fingerprint(target):
         "auth_ref": target.auth_ref,
         "auth": b.get("auth", {}).get(target.auth_ref) if target.auth_ref else None,
         "scanners": b.get("scanners", {}),
+        **({"ci_scan_mode": b["ci_scan_mode"]} if "ci_scan_mode" in b else {}),
+        **({"ci_scanners": b["ci_scanners"]} if "ci_scanners" in b else {}),
+        **({"allowed_modes": b["allowed_modes"]} if "allowed_modes" in b else {}),
         "openapi_sha256": digest(target.openapi),
         "max_rps": target.max_rps,
     }
+    for key in [
+        "connection",
+        "gateway_egress_network",
+        "environment_revision",
+        "runtime_image",
+        "application_image",
+        "deployment_attestation",
+        "deployment_probe",
+    ]:
+        if key in b:
+            data[key] = b[key]
+    if "connection" in b:
+        data["selected_runner"] = str(target.environment.runner_id)
+        data["selected_runner_revision"] = target.environment.runner.revision if target.environment.runner_id else None
+        if target.environment.pool_id:
+            data["selected_pool"] = str(target.environment.pool_id)
     if "deployment" in b:
         data["deployment"] = b["deployment"]
     if target.origin.startswith("https://"):
-        data["tls_ca_sha256"] = hashlib.sha256(b["tls_ca_pem"].encode()).hexdigest()
+        data["tls_ca_sha256"] = hashlib.sha256(b.get("tls_ca_pem", "").encode()).hexdigest()
     if target.openapi.get("paths"):
         data["path_scope_version"] = 2
     raw = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
@@ -72,15 +91,22 @@ def binding_fingerprint(target):
     ).hexdigest()
 
 
-def expected_profile(target, scanner, binding_sha, b=None):
+def expected_profile(target, scanner, binding_sha, b=None, *, mode="baseline"):
     b = dast.binding(target) if b is None else b
     profile = b.get("scanners", {}).get(scanner)
+    if mode == "active" and scanner != "nikto":
+        profile = (profile or {}).get("active")
     if not profile:
         return None
     return {
         **profile,
         **({"deployment": b["deployment"]} if "deployment" in b else {}),
-        "mode": "baseline",
+        **(
+            {"deployment_attestation": b["deployment_attestation"]}
+            if "deployment_attestation" in b
+            else {}
+        ),
+        "mode": mode,
         "max_rps": target.max_rps,
         "openapi_sha256": digest(target.openapi),
         "binding_sha256": binding_sha,
@@ -90,7 +116,7 @@ def expected_profile(target, scanner, binding_sha, b=None):
 def latest_runs(target):
     return {
         scanner: DastRun.objects.filter(target=target, scanner=scanner)
-        .filter(Q(profile__mode__isnull=True) | ~Q(profile__mode__in=["healthcheck", "scenario"]))
+        .filter(Q(profile__mode__isnull=True) | Q(profile__mode="baseline"))
         .select_related("runner__created_by", "runner__project")
         .order_by("-created_at", "-id")
         .first()
@@ -102,7 +128,8 @@ def runner_current(run):
     return bool(
         run.runner_id
         and run.runner_revision == run.runner.revision
-        and run.runner.project_id == run.target.project_id
+        and runner_pools.worker_permits(run.runner, run.target.project_id)
+        and (not hasattr(run.target, "environment") or runner_pools.environment_worker(run.target.environment, run.runner))
         and run.scanner in run.runner.scanners
         and runner_usable(run.runner)
         and (
@@ -115,7 +142,7 @@ def runner_current(run):
     )
 
 
-def capture(target, at, runs_by_scanner=None):
+def capture(target, at, runs_by_scanner=None, *, mode="baseline"):
     project = Project.objects.get(id=target.project_id)
     b = None
     proof = None
@@ -125,10 +152,12 @@ def capture(target, at, runs_by_scanner=None):
     except (APIException, ValueError, OSError):
         pass
     runs = []
-    for scanner, row in (latest_runs(target) if runs_by_scanner is None else runs_by_scanner).items():
+    for scanner, row in (
+        latest_runs(target) if runs_by_scanner is None else runs_by_scanner
+    ).items():
         if row is None:
             continue
-        expected = expected_profile(target, scanner, proof, b) if b is not None else None
+        expected = expected_profile(target, scanner, proof, b, mode=mode) if b is not None else None
         observations = []
         for occurrence in DastOccurrence.objects.filter(run=row).order_by("id"):
             observations.append(
@@ -179,7 +208,9 @@ def capture(target, at, runs_by_scanner=None):
             "created_by_id": target.created_by_id,
             "approved_by_id": target.approved_by_id,
             "approved_at": target.approved_at.isoformat() if target.approved_at else None,
-            "approval_valid": dast.ready(target) and target.created_by_id != target.approved_by_id,
+            "approval_valid": dast.ready(target),
+            "self_approval_permitted": target.created_by_id == target.approved_by_id
+            and __import__("core.environments", fromlist=["is_ready"]).is_ready(target) is True,
             "binding_sha256": proof,
         },
         "security_holds": holds.snapshot(target.project_id),
@@ -217,7 +248,10 @@ def verdict(inputs, policy):
     approval = timestamp(target.get("approved_at"))
     if (
         not target.get("approval_valid")
-        or target.get("created_by_id") == target.get("approved_by_id")
+        or (
+            target.get("created_by_id") == target.get("approved_by_id")
+            and target.get("self_approval_permitted") is not True
+        )
         or not approval
         or (now and approval > now)
     ):
@@ -367,7 +401,8 @@ def metadata(row):
                 proof = None
             if (
                 not dast.ready(target)
-                or target.approved_by_id == target.created_by_id
+                or (target.approved_by_id == target.created_by_id
+                    and __import__("core.environments", fromlist=["is_ready"]).is_ready(target) is not True)
                 or target.revision != row.inputs["target"]["revision"]
                 or proof != row.inputs["target"]["binding_sha256"]
             ):

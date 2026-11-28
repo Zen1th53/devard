@@ -63,7 +63,7 @@ def client(user):
     return api
 
 
-def test_role_matrix_and_no_superuser_content_bypass(scope):
+def test_role_matrix_and_explicit_system_administrator_access(scope):
     users, _, _, _, project, foreign = scope
     for name in ("owner", "viewer", "developer", "analyst", "maintainer", "approver"):
         api = client(users[name])
@@ -77,7 +77,7 @@ def test_role_matrix_and_no_superuser_content_bypass(scope):
         assert api.get(f"/api/v1/projects/{project.id}/members").status_code == (
             200 if name in {"owner", "maintainer"} else 403
         )
-    for name in ("outsider", "admin", "group_owner"):
+    for name in ("outsider", "group_owner"):
         assert client(users[name]).get(f"/api/v1/projects/{project.id}").status_code == 404
 
 
@@ -153,7 +153,7 @@ def test_group_role_api_scope_audit_and_revocation(scope):
     users, org, root, child, project, foreign = scope
     endpoint = f"/api/v1/groups/{root.id}/members"
     owner = client(users["group_owner"])
-    for name in ("viewer", "maintainer", "admin", "outsider"):
+    for name in ("viewer", "maintainer", "outsider"):
         assert client(users[name]).get(endpoint).status_code == 404
     payload = {"user_id": users["viewer"].id, "role": "developer"}
     result = owner.post(endpoint, payload, format="json")

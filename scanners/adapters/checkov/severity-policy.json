@@ -1,0 +1,30 @@
+{
+  "version": "local-hardening-v1",
+  "rules": {
+    "CKV2_K8S_6": "medium",
+    "CKV_AWS_16": "high",
+    "CKV_AWS_17": "high",
+    "CKV_DOCKER_2": "low",
+    "CKV_DOCKER_3": "high",
+    "CKV_DOCKER_7": "medium",
+    "CKV_K8S_10": "medium",
+    "CKV_K8S_11": "medium",
+    "CKV_K8S_12": "medium",
+    "CKV_K8S_13": "medium",
+    "CKV_K8S_15": "medium",
+    "CKV_K8S_20": "high",
+    "CKV_K8S_21": "low",
+    "CKV_K8S_22": "medium",
+    "CKV_K8S_23": "high",
+    "CKV_K8S_28": "medium",
+    "CKV_K8S_29": "medium",
+    "CKV_K8S_30": "medium",
+    "CKV_K8S_31": "medium",
+    "CKV_K8S_37": "high",
+    "CKV_K8S_38": "high",
+    "CKV_K8S_40": "medium",
+    "CKV_K8S_43": "medium",
+    "CKV_K8S_8": "low",
+    "CKV_K8S_9": "low"
+  }
+}

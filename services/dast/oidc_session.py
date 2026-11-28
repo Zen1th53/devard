@@ -48,17 +48,7 @@ def get_json(url):
 
 
 def authorize(profile, port, open_browser=webbrowser.open):
-    issuer = profile["issuer"]
-    client_id = profile["client_id"]
-    metadata = get_json(
-        metadata_url(issuer, issuer.rstrip("/") + "/.well-known/openid-configuration")
-    )
-    if metadata.get("issuer") != issuer:
-        raise ValueError("Unrecognized issuer")
-    auth, token, jwks = [
-        metadata_url(issuer, metadata[key])
-        for key in ("authorization_endpoint", "token_endpoint", "jwks_uri")
-    ]
+    issuer, client_id, auth, token, jwks = discover(profile)
     redirect = f"http://127.0.0.1:{port}/callback"
     oauth = OAuth2Session(
         client_id,
@@ -108,6 +98,45 @@ def authorize(profile, port, open_browser=webbrowser.open):
         timeout=10,
         allow_redirects=False,
     )
+    return verify_tokens(tokens, profile, nonce, jwks)
+
+
+def discover(profile):
+    issuer = profile.get("issuer")
+    client_id = profile.get("client_id")
+    subject = profile.get("subject")
+    if (
+        not isinstance(issuer, str)
+        or not isinstance(client_id, str)
+        or not 1 <= len(client_id) <= 255
+        or not isinstance(subject, str)
+        or not 1 <= len(subject) <= 255
+    ):
+        raise ValueError("OIDC issuer, client id and expected subject are required")
+    metadata = get_json(
+        metadata_url(issuer, issuer.rstrip("/") + "/.well-known/openid-configuration")
+    )
+    if not isinstance(metadata, dict) or metadata.get("issuer") != issuer:
+        raise ValueError("Unrecognized issuer")
+    endpoints = [
+        metadata_url(issuer, metadata[key])
+        for key in ("authorization_endpoint", "token_endpoint", "jwks_uri")
+    ]
+    return issuer, client_id, *endpoints
+
+
+def verify_tokens(tokens, profile, nonce, jwks):
+    issuer, client_id = profile["issuer"], profile["client_id"]
+    if (
+        not isinstance(tokens, dict)
+        or not isinstance(tokens.get("id_token"), str)
+        or not 1 <= len(tokens["id_token"]) <= 16384
+        or not isinstance(tokens.get("token_type"), str)
+        or not isinstance(tokens.get("access_token"), str)
+        or not 1 <= len(tokens["access_token"]) <= 4096
+        or any(char in tokens["access_token"] for char in ("\r", "\n", "\x00"))
+    ):
+        raise ValueError("Invalid OIDC token response")
     decoded = jwt.decode(
         tokens["id_token"], KeySet.import_key_set(get_json(jwks)), algorithms=["RS256"]
     )
@@ -118,10 +147,19 @@ def authorize(profile, port, open_browser=webbrowser.open):
             "iss": {"essential": True, "value": issuer},
             "aud": {"essential": True, "value": client_id},
             "sub": {"essential": True, "value": profile["subject"]},
+            "exp": {"essential": True},
+            "iat": {"essential": True},
+            "nonce": {"essential": True, "value": nonce},
         },
         params={"client_id": client_id, "nonce": nonce, "access_token": tokens["access_token"]},
     )
-    claims.validate()
+    if (
+        type(claims.get("exp")) is not int
+        or type(claims.get("iat")) is not int
+        or claims["iat"] > time.time() + 30
+    ):
+        raise ValueError("Invalid OIDC token timestamps")
+    claims.validate(leeway=0)
     if (
         claims["sub"] != profile["subject"]
         or claims["iss"] != issuer
@@ -129,7 +167,10 @@ def authorize(profile, port, open_browser=webbrowser.open):
         or not 0 < len(tokens["access_token"]) <= 4096
     ):
         raise ValueError("Unexpected session identity")
-    expires = min(int(claims["exp"]), int(time.time()) + int(tokens["expires_in"]))
+    ttl = tokens.get("expires_in")
+    if type(ttl) is not int or not 0 < ttl <= 86400:
+        raise ValueError("Invalid OIDC token expiry")
+    expires = min(int(claims["exp"]), int(time.time()) + ttl)
     if expires <= time.time():
         raise ValueError("Session expired")
     return {"value": tokens["access_token"], "expires_at": expires}
@@ -151,7 +192,12 @@ def main():
     info = args.config.stat()
     if info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise SystemExit("Operator config must have private permissions")
-    binding = json.loads(args.config.read_text())["networks"][args.network]
+    networks = json.loads(args.config.read_text())["networks"]
+    if args.network not in networks:
+        raise SystemExit(
+            "Network is not in this operator file. For a DB-managed environment, use its OIDC sign-in button in ASOC; do not substitute another network reference."
+        )
+    binding = networks[args.network]
     profile = binding["auth"][args.auth_ref]
     if profile["type"] != "oidc" or not binding["origin"].startswith("https://"):
         raise SystemExit("Select a configured HTTPS OIDC profile")

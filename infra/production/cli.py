@@ -1,0 +1,116 @@
+"""Explicit deployment lifecycle. No data-deleting command or implicit key rotation."""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.request import urlopen
+
+from infra.production.compose import ROOT, manifest
+from infra.production.configure import configure
+
+
+def check_identity(config):
+    if not config.get("oidc_issuer"):
+        return
+    issuer = config["oidc_issuer"].rstrip("/")
+    with urlopen(issuer + "/.well-known/openid-configuration", timeout=15) as response:
+        discovery = json.load(response)
+    if discovery.get("issuer") != issuer:
+        raise ValueError("OIDC discovery issuer does not match configuration")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action", choices=["configure", "deploy", "status", "logs", "stop", "backup", "check"]
+    )
+    parser.add_argument("--state", type=Path, default=Path("/var/lib/devard"))
+    parser.add_argument("--config", type=Path, default=Path("config.json"))
+    args = parser.parse_args()
+    if args.action == "configure":
+        if args.config.stat().st_mode & 0o077:
+            raise SystemExit("chmod 600 config.json before configuring")
+        if os.geteuid() != 0:
+            raise SystemExit("Run configure as root to provision container file ownership")
+        config = json.loads(args.config.read_text())
+        from infra.production.configure import validate
+
+        validate(config)
+        check_identity(config)
+        configure(args.state, config)
+        return
+    if not (args.state / "runtime/runtime.json").is_file():
+        if args.action != "deploy":
+            raise SystemExit("First create config.json, chmod 600, then sudo ./devard deploy")
+        if os.geteuid() != 0 or args.config.stat().st_mode & 0o077:
+            raise SystemExit("Run as root with a mode-0600 config.json")
+        config = json.loads(args.config.read_text())
+        from infra.production.configure import validate
+
+        validate(config)
+        check_identity(config)
+        configure(args.state, config)
+    tool = ["docker", "compose"]
+    if subprocess.run([*tool, "version"], capture_output=True).returncode:
+        if not shutil.which("docker-compose"):
+            raise SystemExit("Install Docker Engine and Compose v2 or newer")
+        tool = ["docker-compose"]
+    release = (
+        json.loads((ROOT / "RELEASE.json").read_text())["id"]
+        if (ROOT / "RELEASE.json").exists()
+        else "candidate"
+    )
+    compose_path = args.state / "compose.json"
+    compose_path.write_text(json.dumps(manifest(args.state, release), indent=2))
+    compose_path.chmod(0o600)
+    command = [*tool, "--project-name", "devard", "-f", str(compose_path)]
+
+    def run(*argv):
+        subprocess.run([*command, *argv], check=True, cwd=ROOT)
+
+    if args.action == "deploy":
+        if os.geteuid() != 0:
+            raise SystemExit("Run deploy as root (runtime file ownership is restricted)")
+        run("config", "--quiet")
+        run("build", "--pull")
+        run("up", "-d", "--wait", "--wait-timeout", "300")
+        print(
+            "Control plane healthy. Initial credentials (password mode): state/initial-access.txt, readable only by root. Configure project integrations and enroll isolated scanner runners before scanning."
+        )
+    elif args.action == "status":
+        run("ps", "--all")
+    elif args.action == "logs":
+        run("logs", "--tail", "100")
+    elif args.action == "stop":
+        run("stop")
+    elif args.action == "check":
+        run("config", "--quiet")
+    elif args.action == "backup":
+        # Backup requires an explicit mounted destination; never include it in the release source.
+        destination = args.state / "backups"
+        destination.mkdir(mode=0o700, exist_ok=True)
+        os.chown(destination, 10001, 10001)
+        name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        run(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-v",
+            str(destination) + ":/backup",
+            "api",
+            "backup",
+            "create",
+            "--backup",
+            "/backup/" + name,
+        )
+        print(
+            "Verified backup created; copy encrypted off-host with matching secrets and Temporal recovery data."
+        )
+
+
+if __name__ == "__main__":
+    main()

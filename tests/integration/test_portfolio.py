@@ -62,7 +62,7 @@ def test_portfolio_scope_live_progress_and_unassessed_projects(job):
         {"$ref": "#/components/schemas/Portfolio", "components": contract["components"]},
         format_checker=FormatChecker(),
     ).validate(json.loads(response.content))
-    outsider = get_user_model().objects.create_user(username="outside", is_superuser=True)
+    outsider = get_user_model().objects.create_user(username="outside", is_staff=True)
     assert client(outsider).get("/api/v1/projects/portfolio").data["total"] == 0
     Membership.objects.filter(project=run.project, user=viewer).delete()
     assert c.get("/api/v1/projects/portfolio").data["results"] == []

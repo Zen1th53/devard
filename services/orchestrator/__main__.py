@@ -67,7 +67,20 @@ async def dispatch(client):
         await asyncio.sleep(2)
 
 
+async def maintenance():
+    from core.triage_policies import escalate
+
+    while True:
+        try:
+            await sync_to_async(escalate)()
+        except Exception:
+            logging.exception("Finding notifications retained for retry")
+        await asyncio.sleep(30)
+
+
 async def main():
+    asyncio.create_task(maintenance())
+    asyncio.create_task(registry_inputs())
     if settings.ORCHESTRATION == "legacy":
         while True:
             await sync_to_async(reap_expired)()
@@ -93,6 +106,17 @@ async def main():
                 await dispatch(client)
     else:
         raise ValueError("Unknown orchestration backend")
+
+
+async def registry_inputs():
+    from core.registry_inputs import process_next
+
+    while True:
+        try:
+            await asyncio.to_thread(process_next)
+        except Exception:
+            logging.error("Registry input queue unavailable; retrying")
+        await asyncio.sleep(5)
 
 
 if __name__ == "__main__":

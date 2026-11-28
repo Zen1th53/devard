@@ -161,6 +161,12 @@ def run(env=os.environ):
     result = validate(request(base, token, checks_path, context, timeout=min(20, budget)), context)
     context = result["context"]
     check_id, policy_hash = result["id"], result["policy_sha256"]
+    dependency_file = Path(env.get("APPSEC_DEPENDENCY_EVIDENCE", "appsec-dependencies.json"))
+    dependency_payload = None
+    if dependency_file.is_file():
+        if dependency_file.stat().st_size > 900 * 1024:
+            raise Failure("Dependency evidence exceeds 900 KiB")
+        dependency_payload = json.loads(dependency_file.read_text())
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -171,6 +177,9 @@ def run(env=os.environ):
             check_id,
             policy_hash,
         )
+        if result.get("run_id") and dependency_payload is not None:
+            request(base, token, checks_path + "/" + check_id + "/dependency-resolution", dependency_payload, timeout=min(20, remaining))
+            dependency_payload = None
         if result["status"] != "pending":
             # Fixed artifact name; contains only safe IDs/context, never credentials/source.
             Path("appsec-gate.json").write_text(json.dumps(result, indent=2) + "\n")

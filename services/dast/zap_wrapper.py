@@ -6,6 +6,7 @@ only there. ZAP APIs listen exclusively on scanner-container loopback.
 """
 
 import base64
+import html
 import http.client
 import json
 import os
@@ -22,58 +23,125 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+try:
+    from auth_workflow import AuthWorkflowFailure, compile_auth_recipe, validate_runtime_profile
+    from workflow import execute
+except ImportError:
+    from services.dast.auth_workflow import (
+        AuthWorkflowFailure,
+        compile_auth_recipe,
+        validate_runtime_profile,
+    )
+    from services.dast.workflow import execute
+
 
 class Boundary:
     def __init__(self, config):
         self.origin = config["origin"]
         self.parsed = urllib.parse.urlsplit(self.origin)
+        self.connection_policy = config.get("connection")
         self.tls = None
+        if self.connection_policy:
+            try:
+                from network_gateway import origin_parts
+            except ImportError:
+                from services.dast.network_gateway import origin_parts
+            origin_parts(self.origin)
+            if self.connection_policy.get("mode") not in {"local_docker", "existing"}:
+                raise ValueError("Invalid environment connection")
+            if self.connection_policy["mode"] == "existing":
+                if (
+                    self.connection_policy.get("gateway_host") != "appsec-target"
+                    or self.connection_policy.get("gateway_port") != 8080
+                ):
+                    raise ValueError("Invalid environment gateway")
+            elif self.parsed.hostname != "appsec-target":
+                raise ValueError("Invalid local environment origin")
         if self.parsed.scheme == "https":
-            if self.origin != "https://appsec-target:8443" or config.get("mode") not in {
-                "healthcheck",
-                "baseline",
-                "scenario",
-            }:
+            if not self.connection_policy and (
+                self.origin != "https://appsec-target:8443"
+                or config.get("mode")
+                not in {
+                    "healthcheck",
+                    "baseline",
+                    "scenario",
+                }
+            ):
                 raise ValueError("HTTPS requires the approved TLS origin and mode")
-            self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            if self.connection_policy:
+                self.tls = ssl.create_default_context()
+                if config.get("tls_ca_pem"):
+                    self.tls.load_verify_locations(cadata=config["tls_ca_pem"])
+            else:
+                self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                self.tls.load_verify_locations(cadata=config["tls_ca_pem"])
             self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
-            self.tls.load_verify_locations(cadata=config["tls_ca_pem"])
         elif self.parsed.scheme != "http":
             raise ValueError("Unsupported target transport")
+        self.allowed_headers = {"accept", "content-type", "user-agent"}
+        for operation in config.get("operations", []):
+            self.allowed_headers.update(name.lower() for name in operation.get("headers", {}))
         self.paths = set(config["paths"])
         self.auth = config.get("auth")
+        self.auth_profile = self.auth if self.auth and self.auth.get("type") == "workflow" else None
+        self.auth_evidence = None
+        self.auth_refreshes = 0
+        self.auth_failure_code = None
+        self.auth_failure_status = None
+        self._sensitive_values = set()
+        if self.auth_profile:
+            self.remember_secrets(self.auth_profile.get("secret_variables", {}))
+        elif self.auth:
+            self.remember_secrets(self.auth.get("value"))
+        self._auth_logging_in = False
+        self._login_lock = threading.RLock()
+        if self.auth_profile:
+            if not self.tls:
+                raise ValueError("API login requires verified HTTPS")
+            validate_runtime_profile(self.auth_profile)
+            self.auth = None
+            for op in compile_auth_recipe(self.auth_profile["recipe"]):
+                self.allowed_headers.update(name.lower() for name in op["headers"])
+            self.auth_evidence = {"steps": [], "refreshes": 0, "verified": False}
         self.delay = 1 / config["max_rps"]
         self.lock = threading.Lock()
         self.last = 0.0
         self.last_auth = 0.0
         self.failed = False
         self.health = None
+        self.exchanges = {}
         self.forwarded = 0
 
     def fetch(self, path, method="GET", headers=None, body=None):
+        with self._login_lock:
+            if self.auth_profile and not self._auth_logging_in and (not self.auth or self.failed):
+                self.fail_auth("auth_identity_mismatch")
+            return self._fetch(path, method, headers, body)
+
+    def _fetch(self, path, method="GET", headers=None, body=None):
         with self.lock:
             time.sleep(max(0, self.last + self.delay - time.monotonic()))
             self.last = time.monotonic()
             if self.auth and self.auth.get("expires_at", float("inf")) <= time.time():
                 raise ValueError("OIDC session expired")
-            clean = {
-                k: v
-                for k, v in (headers or {}).items()
-                if k.lower() in {"accept", "content-type", "user-agent"}
-            }
+            clean = {k: v for k, v in (headers or {}).items() if k.lower() in self.allowed_headers}
             if self.auth and self.auth["type"] != "form":
                 name = "Authorization" if self.auth["type"] == "bearer" else "Cookie"
                 clean[name] = ("Bearer " if self.auth["type"] == "bearer" else "") + self.auth[
                     "value"
                 ]
+            host, port = self.parsed.hostname, self.parsed.port or (443 if self.tls else 80)
+            gateway = self.connection_policy and self.connection_policy.get("mode") == "existing"
+            connect_host = "appsec-target" if gateway else host
+            connect_port = 8080 if gateway else port
             if self.tls:
                 connection = http.client.HTTPSConnection(
-                    self.parsed.hostname, self.parsed.port, context=self.tls, timeout=5
+                    connect_host, connect_port, context=self.tls, timeout=5
                 )
             else:
-                connection = http.client.HTTPConnection(
-                    self.parsed.hostname, self.parsed.port or 80, timeout=5
-                )
+                connection = http.client.HTTPConnection(connect_host, connect_port, timeout=5)
+            if gateway:
+                connection.set_tunnel(host, port)
             try:
                 started = time.monotonic()
                 connection.request(method, path, headers=clean, body=body)
@@ -81,6 +149,25 @@ class Boundary:
                 body = response.read(2 * 1024 * 1024 + 1)
                 if len(body) > 2 * 1024 * 1024:
                     raise ValueError("Response limit")
+                safe_headers = {
+                    "content-type",
+                    "content-security-policy",
+                    "x-frame-options",
+                    "x-content-type-options",
+                    "strict-transport-security",
+                    "referrer-policy",
+                }
+                response_text = f"Status: {response.status}\n" + "\n".join(
+                    f"{key}: {value[:500]}"
+                    for key, value in response.getheaders()
+                    if key.lower() in safe_headers
+                )
+                if len(self.exchanges) < 100:
+                    clean_path = urllib.parse.urlsplit(path).path or "/"
+                    self.exchanges[(method, clean_path)] = {
+                        "http_request": f"{method} {clean_path}\nHost: {self.parsed.netloc}",
+                        "http_response": response_text[:3500],
+                    }
                 return (
                     response.status,
                     response.getheaders(),
@@ -90,7 +177,135 @@ class Boundary:
             finally:
                 connection.close()
 
+    def fail_auth(self, code, status=None):
+        code = self.auth_failure_code or code
+        self.auth_failure_code = code
+        if self.auth_failure_status is None:
+            self.auth_failure_status = status
+        status = self.auth_failure_status
+        self.failed = True
+        self.auth = None
+        evidence = self.auth_evidence or {
+            "steps": [],
+            "refreshes": self.auth_refreshes,
+            "verified": False,
+        }
+        evidence["verified"] = False
+        evidence["refreshes"] = self.auth_refreshes
+        health = {"auth_verified": False, "auth_workflow": evidence}
+        if type(status) is int and 100 <= status <= 599:
+            health["status_code"] = status
+        raise AuthWorkflowFailure(code, health)
+
+    def auth_health(self):
+        if not self.auth_profile:
+            return {}
+        return {"auth_workflow": {**self.auth_evidence, "refreshes": self.auth_refreshes}}
+
+    def remember_secrets(self, value):
+        """Private values survive token rotation only until this runner process exits."""
+        if isinstance(value, dict):
+            for item in value.values():
+                self.remember_secrets(item)
+        elif isinstance(value, list):
+            for item in value:
+                self.remember_secrets(item)
+        elif isinstance(value, str) and value:
+            self._sensitive_values.update(
+                {
+                    value,
+                    urllib.parse.quote(value, safe=""),
+                    urllib.parse.quote_plus(value),
+                    json.dumps(value, ensure_ascii=True)[1:-1],
+                    html.escape(value),
+                }
+            )
+
+    def redact_alerts(self, value):
+        """Scrub reflected credentials from scanner data, retaining strict health receipts."""
+        if isinstance(value, list):
+            return [self.redact_alerts(item) for item in value]
+        if isinstance(value, dict):
+            if "url" in value and "pluginId" in value:
+                path = urllib.parse.urlsplit(value["url"]).path or "/"
+                value = {
+                    **value,
+                    **self.exchanges.get((value.get("method", "GET").upper(), path), {}),
+                }
+            return {key: self.redact_alerts(item) for key, item in value.items()}
+        if isinstance(value, str):
+            for secret in sorted(self._sensitive_values, key=len, reverse=True):
+                value = value.replace(secret, "[REDACTED]")
+        return value
+
+    def login_workflow(self, refresh=False):
+        with self._login_lock:
+            recipe = self.auth_profile["recipe"]
+            if refresh:
+                if self.auth_refreshes >= recipe.get("max_refreshes", 3):
+                    self.fail_auth("auth_refresh_exhausted")
+                self.auth_refreshes += 1
+            self.auth = None
+            self._auth_logging_in = True
+            self.auth_evidence = {"steps": [], "refreshes": self.auth_refreshes, "verified": False}
+            captured = {}
+            try:
+                operations = compile_auth_recipe(recipe)
+                receipts = execute(
+                    operations,
+                    recipe.get("variables", {}) | self.auth_profile["secret_variables"],
+                    self,
+                    timeout=120,
+                    variables_out=captured,
+                )
+                self.auth_evidence["steps"] = receipts
+                if not all(step["outcome"] == "passed" for step in receipts):
+                    code = "auth_workflow_failed"
+                    for op, receipt in zip(operations, receipts):
+                        if receipt["diagnostic"] == "extraction_failed" and recipe["result"][
+                            "variable"
+                        ] in op["workflow"].get("extract", {}):
+                            code = "auth_token_missing"
+                    self.fail_auth(code)
+                self.remember_secrets(captured)
+                result = recipe["result"]
+                token = captured.get(result["variable"])
+                if (
+                    not isinstance(token, str)
+                    or not 1 <= len(token) <= 4096
+                    or any(c in token for c in "\r\n\x00")
+                ):
+                    self.fail_auth("auth_token_missing")
+                if result["type"] == "bearer":
+                    if not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
+                        self.fail_auth("auth_token_missing")
+                    value = token
+                else:
+                    jar = SimpleCookie()
+                    jar[result["cookie_name"]] = token
+                    value = result["cookie_name"] + "=" + jar[result["cookie_name"]].coded_value
+                verify = recipe["verify"]
+                self.auth = {
+                    "type": result["type"],
+                    "value": value,
+                    "verify_path": verify["path"],
+                    "identity_field": verify["identity_field"],
+                    "expected": verify["expected"],
+                    "expires_at": time.time() + recipe.get("session_ttl_seconds", 300),
+                }
+            except AuthWorkflowFailure:
+                raise
+            except Exception:
+                self.fail_auth("auth_workflow_failed")
+            finally:
+                captured.clear()
+                self._auth_logging_in = False
+            self.identity(True)
+
     def login(self):
+        if self.auth_profile:
+            self.login_workflow()
+            return
         if not self.auth or self.auth["type"] != "form":
             return
         if not self.tls:
@@ -124,18 +339,36 @@ class Boundary:
         self.auth = {**self.auth, "type": "cookie", "value": name + "=" + values[0]}
 
     def identity(self, force=False):
-        if not self.auth:
-            return
-        if not force and time.monotonic() - self.last_auth < 5:
-            return
-        status, _, body, _ = self.fetch(self.auth["verify_path"])
-        if (
-            status != 200
-            or json.loads(body).get(self.auth["identity_field"]) != self.auth["expected"]
-        ):
-            self.failed = True
-            raise ValueError("Auth expired")
-        self.last_auth = time.monotonic()
+        with self._login_lock:
+            if self._auth_logging_in:
+                return
+            if self.auth_profile:
+                if self.failed or not self.auth:
+                    self.fail_auth("auth_identity_mismatch")
+                ttl = self.auth_profile["recipe"].get("session_ttl_seconds", 300)
+                if self.auth["expires_at"] - time.time() <= min(5, ttl / 5):
+                    self.login_workflow(refresh=True)
+                    return
+            if not self.auth:
+                return
+            if not force and time.monotonic() - self.last_auth < 5:
+                return
+            status = None
+            try:
+                status, _, body, _ = self.fetch(self.auth["verify_path"])
+                if (
+                    status != 200
+                    or json.loads(body).get(self.auth["identity_field"]) != self.auth["expected"]
+                ):
+                    raise ValueError("Auth expired")
+            except Exception:
+                self.failed = True
+                if self.auth_profile:
+                    self.fail_auth("auth_identity_mismatch", status)
+                raise ValueError("Auth expired") from None
+            self.last_auth = time.monotonic()
+            if self.auth_evidence is not None:
+                self.auth_evidence["verified"] = True
 
 
 def proxy_handler(boundary):
@@ -252,6 +485,11 @@ def import_tls_exchange(boundary, path, api):
 
 def main():
     config = json.loads(Path("/work/config.json").read_text())
+    if config.get("mode") in {"active", "workflow"} or config.get("controlled_baseline"):
+        from active import run
+
+        run(config)
+        return
     boundary = Boundary(config)
     boundary.login()
     boundary.identity(True)
@@ -260,6 +498,7 @@ def main():
         "status_code": status,
         "auth_verified": bool(boundary.auth),
         "latency_ms": latency,
+        **boundary.auth_health(),
     }
     if config.get("mode") == "scenario":
         steps = []
@@ -270,7 +509,9 @@ def main():
         boundary.health["scenario"] = steps
     if config.get("mode") in {"healthcheck", "scenario"}:
         boundary.identity(True)
-        Path("/work/report.json").write_text(json.dumps({"alerts": [], "health": boundary.health}))
+        Path("/work/report.json").write_text(
+            json.dumps({"alerts": [], "health": {**boundary.health, **boundary.auth_health()}})
+        )
         return
 
     proxy = ThreadingHTTPServer(("127.0.0.1", 18081), proxy_handler(boundary))
@@ -366,7 +607,12 @@ def main():
         if len(alerts) > 1000:
             raise ValueError("Passive alert limit exceeded")
         Path("/work/report.json").write_text(
-            json.dumps({"alerts": alerts, "health": boundary.health})
+            json.dumps(
+                {
+                    "alerts": boundary.redact_alerts(alerts),
+                    "health": {**boundary.health, **boundary.auth_health()},
+                }
+            )
         )
     finally:
         proc.terminate()
@@ -386,6 +632,22 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        # No scanner stdout, HTTP bodies, secret values or capability in errors.
-        raise SystemExit("DAST baseline boundary or authentication failed") from None
+    except AuthWorkflowFailure as exc:
+        Path("/work/report.json").write_text(
+            json.dumps(
+                {
+                    "alerts": [],
+                    "health": exc.health,
+                    "diagnostic_code": exc.code,
+                    "status": "failed",
+                }
+            )
+        )
+    except Exception as exc:
+        # Only a fixed API route/code or exception type is exposed; never HTTP bodies or secrets.
+        code = str(exc)
+        if not (
+            code.startswith("zap_api_") and __import__("re").fullmatch(r"[a-zA-Z0-9_]{1,120}", code)
+        ):
+            code = type(exc).__name__
+        raise SystemExit("DAST boundary or engine failed: " + code) from None

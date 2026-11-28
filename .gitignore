@@ -10,3 +10,8 @@ apps/web/dist/
 playwright-report/
 test-results/
 apps/web/.vite/
+
+# Local certificate state and generated deployment packages
+/.srl
+/production-release/*.tar.gz
+/production-release/*.tar.gz.sha256

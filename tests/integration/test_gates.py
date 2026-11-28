@@ -81,7 +81,7 @@ def test_gate_reads_scoped_and_writes_denied_to_viewer(complete):
         .status_code
         == 403
     )
-    stranger = get_user_model().objects.create_user(username="outsider", is_superuser=True)
+    stranger = get_user_model().objects.create_user(username="outsider", is_staff=True)
     assert client(stranger).get(endpoint).status_code == 404
     assert (
         client(stranger)

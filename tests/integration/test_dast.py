@@ -306,7 +306,7 @@ def test_yaml_import_uses_same_project_scope_and_skipped_counts(target):
         assert response.status_code == 400, response.data
 
 
-def test_postman_target_keeps_order_and_discards_private_input(target):
+def test_postman_preserves_workflow_inputs_but_baseline_skips_them(target):
     from core.dast_models import DastTarget
     from core.postman import SCHEMAS
 
@@ -344,8 +344,14 @@ def test_postman_target_keeps_order_and_discards_private_input(target):
     assert response.status_code == 201, response.data
     normalized = DastTarget.objects.get(pk=response.data["id"]).openapi
     assert scenario_paths(normalized) == ["/ready", "/index", "/ready"]
-    assert classify(normalized).skipped == {"postman_inputs": 1}
-    assert "private-example" not in json.dumps(normalized)
+    assert classify(normalized).skipped == {"requires_input": 1}
+    assert "private-example" in json.dumps(normalized)
+    from services.dast.operations import compile_operations
+
+    operations, skipped = compile_operations(normalized)
+    assert not skipped
+    assert operations[-1]["target"] == "/find?q=test"
+    assert operations[-1]["headers"] == {"X": "private-example"}
     for key, value in [
         ("event", [{"script": {}}]),
         ("variable", [{"key": "base", "value": origin}]),

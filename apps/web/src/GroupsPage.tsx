@@ -3,6 +3,7 @@ import {Link} from 'react-router-dom';
 import {useQuery} from '@tanstack/react-query';
 import {api} from './api';
 import {ProjectMembers} from './ProjectAdmin';
+import {FindingPolicyEditor} from './FindingPolicyEditor';
 
 type Organization={id:string;name:string};
 type Group={id:string;name:string;parent_id:string|null;can_create_project:boolean};
@@ -19,7 +20,7 @@ export function GroupsPage(){
  const [organization,setOrganization]=useState('');
  const orgs=useQuery({queryKey:['organizations'],queryFn:()=>api<{results:Organization[]}>('/organizations')});
  const selected=orgs.data?.results.find(org=>org.id===organization)??orgs.data?.results[0];
- return <main><Link to="/">← Проекты</Link><h1>Группы и доступ</h1><p className="muted">Роли группы действуют в её проектах и дочерних группах. Право управлять группой само по себе не даёт доступа к исходному коду.</p><ErrorBox error={orgs.error}/>{orgs.isPending?<p>Загрузка…</p>:selected?<><label>Организация<select value={selected.id} onChange={e=>setOrganization(e.target.value)}>{orgs.data?.results.map(org=><option key={org.id} value={org.id}>{org.name}</option>)}</select></label><OrganizationGroups key={selected.id} organizationId={selected.id}/></>:<p className="empty">Нет доступных организаций.</p>}</main>;
+ return <main><Link to="/">← Проекты</Link><h1>Группы и доступ</h1><p className="muted">Роли группы действуют в её проектах и дочерних группах. Право управлять группой само по себе не даёт доступа к исходному коду.</p><ErrorBox error={orgs.error}/>{orgs.isPending?<p>Загрузка…</p>:selected?<><label>Организация<select value={selected.id} onChange={e=>setOrganization(e.target.value)}>{orgs.data?.results.map(org=><option key={org.id} value={org.id}>{org.name}</option>)}</select></label><FindingPolicyEditor organizationId={selected.id}/><OrganizationGroups key={selected.id} organizationId={selected.id}/></>:<p className="empty">Нет доступных организаций.</p>}</main>;
 }
 function OrganizationGroups({organizationId}:{organizationId:string}){
  const [selection,setSelection]=useState('');

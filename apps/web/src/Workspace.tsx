@@ -4,6 +4,7 @@ import type {Overview as OverviewData} from '../../../packages/contracts/client'
 import {api,type Project} from './api';
 import {Overview,Pipeline} from './Overview';
 import {Scanning} from './Scanning';
+import {Environments} from './Environments';
 import {Findings} from './Findings';
 import {useRunEvents} from './useRunEvents';
 import {IssueTrackerSetup} from './IssueTrackerPanel';
@@ -13,10 +14,10 @@ import {ProjectMembers} from './ProjectAdmin';
 export function Workspace(){const {id,tab='home'}=useParams();return <WorkspaceContent key={id+':'+tab} id={id!} tab={tab}/>;}
 function WorkspaceContent({id,tab}:{id:string;tab:string}){
  const project=useQuery({queryKey:['project',id],queryFn:()=>api<Project>('/projects/'+id)});
- const overview=useQuery({queryKey:['overview',id],queryFn:()=>api<OverviewData>(`/projects/${id}/overview`),refetchInterval:5000,enabled:tab!=='findings'});
+ const overview=useQuery({queryKey:['overview',id],queryFn:()=>api<OverviewData>(`/projects/${id}/overview`),refetchInterval:5000,enabled:['home','scanning'].includes(tab)});
  useRunEvents(id,overview.data?.runs.map(item=>item.run));
  if(project.error)return <main><p role="alert" className="error">{project.error.message}</p></main>;
  if(!project.data)return <main>Загрузка проекта…</main>;
  const p=project.data;
- return <main className="project-workspace"><div className="breadcrumbs"><Link to="/">Проекты</Link><span>/</span><span>{p.name}</span><span>/</span><span>{tab==='scanning'?'Scanning':tab==='findings'?'Findings':'Home'}</span></div>{tab==='findings'?<Findings projectId={id}/>:tab==='scanning'?<><Scanning key={p.id} project={p}/>{overview.data&&<Pipeline data={overview.data} project={p}/>}</>:tab==='home'?<>{overview.isPending&&<p>Загрузка сводки…</p>}{overview.error&&<p role="alert" className="error">{overview.error.message}</p>}{overview.data&&<Overview data={overview.data} project={p}/>}<MergeControl project={p}/><Runners project={p}/><IssueTrackerSetup project={p}/><section className="project-access">{p.permissions.includes('membership:manage')&&<ProjectMembers project={p}/>}</section></>:<h1>Раздел не найден</h1>}</main>;
+ return <main className="project-workspace"><div className="breadcrumbs"><Link to="/">Проекты</Link><span>/</span><span>{p.name}</span><span>/</span><span>{tab==='environments'?'Окружения':tab==='scanning'?'Scanning':tab==='findings'?'Findings':'Home'}</span></div>{tab==='environments'?<Environments project={p}/>:tab==='findings'?<Findings projectId={id}/>:tab==='scanning'?<><Scanning key={p.id} project={p}/>{overview.data&&<Pipeline data={overview.data} project={p}/>}</>:tab==='home'?<>{overview.isPending&&<p>Загрузка сводки…</p>}{overview.error&&<p role="alert" className="error">{overview.error.message}</p>}{overview.data&&<Overview data={overview.data} project={p}/>}<MergeControl project={p}/><Runners project={p}/><IssueTrackerSetup project={p}/><section className="project-access">{p.permissions.includes('membership:manage')&&<ProjectMembers project={p}/>}</section></>:<h1>Раздел не найден</h1>}</main>;
 }

@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import login, logout
 from django.http import Http404
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
@@ -41,10 +41,18 @@ class LoginView(APIView):
         password = request.data.get("password")
         if not isinstance(username, str) or not isinstance(password, str):
             return Response({"detail": "Credentials required"}, status=400)
-        user = authenticate(request, username=username, password=password)
+        if len(username) > 150 or len(password) > 4096:
+            return Response({"detail": "Invalid credentials"}, status=403)
+        from .password_login import check_credentials
+
+        user, retry_after = check_credentials(request, username, password)
+        if retry_after:
+            return Response({"detail": "Слишком много попыток входа. Повторите позже."},
+                            status=429, headers={"Retry-After": str(retry_after)})
         if user is None:
             return Response({"detail": "Invalid credentials"}, status=403)
         login(request, user)
+        request.session["auth_source"] = "local"
         return Response({"authenticated": True, "csrf_token": get_token(request)})
 
 
@@ -90,7 +98,7 @@ class ProjectList(APIView):
                     project_metadata(request.user, project)
                     for project in accessible_projects(request.user)
                     .select_related("group")
-                    .order_by("id")[:100]
+                    .order_by("id")
                 ]
             }
         )

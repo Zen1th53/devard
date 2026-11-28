@@ -21,6 +21,7 @@ def main():
     from rest_framework.test import APIClient
 
     tls = "--https" in sys.argv
+    active = "--active" in sys.argv
     state = json.loads(
         (ROOT / ".local" / ("dast-tls-state.json" if tls else "dast-state.json")).read_text()
     )
@@ -58,6 +59,20 @@ def main():
             },
         },
     }
+    if active:
+        target_input["openapi"]["paths"]["/workflow"] = {
+            method: {
+                "requestBody": {"content": {"application/json": {"example": {"test": "asoc"}}}}
+            }
+            for method in ["post", "put", "patch", "delete"]
+        }
+        target_input["openapi"]["x-asoc-operation-sequence"] = [
+            {"method": "GET", "path": "/private"},
+            *[
+                {"method": method, "path": "/workflow"}
+                for method in ["POST", "PUT", "PATCH", "DELETE"]
+            ],
+        ]
     if tls:
         del target_input["openapi"]
         target_input["postman"] = {
@@ -95,11 +110,21 @@ def main():
         if tls
         else [("nuclei", "healthcheck"), ("nuclei", "baseline"), ("zap", "baseline")]
     )
+    if active:
+        modes = [("zap", "workflow"), ("nikto", "active"), ("nuclei", "active")]
     for scanner, mode in modes:
         key = "acceptance-" + scanner + "-" + mode + "-" + str(int(time.time()))
+        extra = {"timeout_seconds": 60} if active and mode == "active" else {}
+        if active and scanner == "nuclei":
+            from core.dast import config
+
+            groups = config()["networks"][state["network_ref"]]["scanners"]["nuclei"]["active"][
+                "group_counts"
+            ]
+            extra["template_groups"] = [min(groups, key=groups.get)]
         response = c.post(
             prefix + "/runs",
-            {"target_id": tid, "scanner": scanner, "mode": mode},
+            {"target_id": tid, "scanner": scanner, "mode": mode, **extra},
             format="json",
             HTTP_IDEMPOTENCY_KEY=key,
         )
@@ -108,7 +133,7 @@ def main():
         assert (
             c.post(
                 prefix + "/runs",
-                {"target_id": tid, "scanner": scanner, "mode": mode},
+                {"target_id": tid, "scanner": scanner, "mode": mode, **extra},
                 format="json",
                 HTTP_IDEMPOTENCY_KEY=key,
             ).data["id"]
@@ -120,8 +145,21 @@ def main():
             if run.status not in {"queued", "running"}:
                 break
             time.sleep(1)
-        assert run.status == "completed", (scanner, mode, run.status, run.diagnostic_code)
+        assert run.status in ({"completed", "partial"} if active else {"completed"}), (
+            scanner,
+            mode,
+            run.status,
+            run.diagnostic_code,
+        )
         assert run.health["status_code"] == 200 and run.health["auth_verified"] is True
+        if mode == "workflow":
+            assert [step["method"] for step in run.health["workflow"]] == [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE",
+            ]
         if mode == "scenario":
             assert run.health["scenario"] == [
                 {"path": p, "status": 200} for p in ["/private", "/api/me"]
@@ -158,8 +196,13 @@ def main():
         )
     listing = c.get("/api/v1/projects/" + project + "/findings?source=dast")
     assert listing.status_code == 200 and len(listing.data["results"]) > 0
-    assert all(set(f["scanners"]) & {"nuclei", "zap"} for f in listing.data["results"])
+    assert all(set(f["scanners"]) & {"nuclei", "zap", "nikto"} for f in listing.data["results"])
     evidence["unified_findings"] = len(listing.data["results"])
+    if active:
+        from infra.dev.configure_dast import private_json
+
+        private_json(ROOT / ".local/evidence/dast-active-control-plane.json", evidence)
+        return
     if tls:
         from infra.dev.configure_dast import private_json
 

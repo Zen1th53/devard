@@ -117,7 +117,7 @@ def allowed_ref(value, patterns):
     )
 
 
-def get(b, path):
+def get(b, path, *, not_found_code="remote_access_denied"):
     try:
         with requests.Session() as session:
             session.trust_env = False
@@ -129,6 +129,8 @@ def get(b, path):
                 timeout=(3, 10),
             ) as response:
                 if response.status_code != 200:
+                    if response.status_code == 404:
+                        raise FetchError(not_found_code)
                     raise FetchError(
                         "remote_access_denied"
                         if response.status_code in {401, 403, 404}
@@ -196,7 +198,7 @@ def project(b, *, verify_visibility=False):
 def resolve(b, ref):
     if not allowed_ref(ref, b["allowed_refs"]):
         raise FetchError("ref_not_allowed")
-    data = get(b, "/repository/branches/" + quote(ref, safe=""))
+    data = get(b, "/repository/branches/" + quote(ref, safe=""), not_found_code="ref_not_found")
     try:
         sha = data["commit"]["id"]
         if data["name"] != ref or not isinstance(sha, str) or not SHA.fullmatch(sha):
@@ -204,6 +206,18 @@ def resolve(b, ref):
         return sha
     except (KeyError, TypeError, ValueError):
         raise FetchError("remote_metadata_invalid") from None
+
+
+def historical_commit(b, ref, sha):
+    from urllib.parse import urlencode
+
+    if not SHA.fullmatch(str(sha)) or not allowed_ref(ref, b["allowed_refs"]):
+        raise FetchError("ref_not_allowed")
+    head = resolve(b, ref)
+    base = get(b, "/repository/merge_base?" + urlencode({"refs[]": [sha, head]}, doseq=True))
+    if not isinstance(base, dict) or base.get("id") != sha:
+        raise FetchError("historical_commit_not_reachable")
+    return sha
 
 
 def current_gate_job(b, pipeline_id, sha, runner_ids):

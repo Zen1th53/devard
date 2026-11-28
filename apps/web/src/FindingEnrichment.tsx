@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, coverageLabels, statuses } from "./api";
 import { SourceCode } from "./SourceCode";
+import { FindingPolicyEditor } from "./FindingPolicyEditor";
 import type { Occurrence } from "../../../packages/contracts/client";
 
 const fields: Record<string, string> = {
@@ -382,6 +383,7 @@ function Dataflows({
       )}
       {selected && source.data && (
         <SourceCode
+          findingId={id}
           path={selected.path}
           occurrence={{
             id: "flow",
@@ -422,10 +424,9 @@ export function FindingEnrichment({
         <section className="card enrichment-card">
           <h2>Основания приоритета · {data.priority.score}/100</h2>
           <p className="muted">
-            Внутренний расчёт очереди триажа. Критичность даёт 0–70 баллов,
-            production +10, внешний доступ +15, критичный сервис +5,
-            подтверждённая достижимость +5. Потенциальный секрет +5. Максимум
-            100.
+            Приоритет вычислен по действующей политике{" "}
+            {data.triage_policy.scope}, версия {data.triage_policy.revision}.
+            Баллы факторов приведены ниже. Максимум 100.
           </p>
           {data.priority.severity_unknown && (
             <p className="notice">
@@ -465,6 +466,7 @@ export function FindingEnrichment({
             </p>
           )}
         </section>
+        <FindingPolicyEditor projectId={data.project_id} />
         <Assignment
           key={data.assessment.revision}
           id={id}

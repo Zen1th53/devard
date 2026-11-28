@@ -76,6 +76,9 @@ def argv(base, job, workspace):
             args[-1:] = [
                 "--all-packages",
                 "--all-vulns",
+                # This profile verifies the complete resolved dependency inventory,
+                # including uncalled vulnerabilities. Call-graph proof is a separate analysis.
+                *(["--no-call-analysis=go"] if job["profile"].get("go_resolution") else []),
                 *["--lockfile=/input/" + str(p) for p in files],
             ]
     else:

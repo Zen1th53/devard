@@ -11,7 +11,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import execution, runner_identities
+from . import execution, runner_identities, runner_pools
 from .models import JobAttempt, Project
 from .profile import RULES_PATH
 from .runner_models import RunnerAttemptBinding, RunnerIdentity
@@ -65,7 +65,7 @@ class RunnerView(APIView):
                 if (
                     not runner_identities.usable(runner)
                     or binding.credential_revision != runner.revision
-                    or runner.project_id != attempt.job.run.project_id
+                    or not runner_pools.worker_permits(runner, attempt.job.run.project_id)
                     or attempt.job.scanner not in runner.scanners
                 ):
                     raise ValueError()
@@ -105,10 +105,13 @@ class Lease(RunnerView):
         if self.runner:
             if set(scanners) - set(self.runner.scanners):
                 raise ValidationError("Scanner capability not enrolled")
+            runner_pools.touch(self.runner)
+            if not runner_pools.available(self.runner):
+                return Response(status=204)
             job = execution.lease(
                 "registered:" + str(self.runner.id),
                 scanners,
-                project_id=self.runner.project_id,
+                run_scope={"project_id__in": runner_pools.worker_projects(self.runner)},
                 runner_identity=self.runner,
             )
             self.runner.last_seen_at = timezone.now()

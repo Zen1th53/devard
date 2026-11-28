@@ -30,6 +30,11 @@ def exclusion(path, item, operation):
         return "invalid_operation"
     if "$ref" in item or "$ref" in operation:
         return "unresolved_reference"
+    supplied = operation.get("x-asoc-request", {})
+    if isinstance(supplied, dict) and any(
+        supplied.get(key) for key in ("query", "headers", "body")
+    ):
+        return "requires_input"
     if item.get("parameters") or operation.get("parameters") or "requestBody" in operation:
         return "requires_input"
     return None

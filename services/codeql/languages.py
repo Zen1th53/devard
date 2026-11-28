@@ -6,13 +6,25 @@ EXTENSIONS = {
     "cpp": ".c .cc .cpp .cxx .h .hh .hpp .hxx",
     "csharp": ".cs",
     "go": ".go",
-    "java": ".java",
+    "java": ".java .kt .kts",
     "javascript": ".js .jsx .ts .tsx .mjs .cjs .mts .cts .es .es6 .vue .html .htm .xhtm .xhtml",
     "python": ".py",
     "ruby": ".rb .erb",
+    "rust": ".rs",
+    "swift": ".swift",
 }
 BY_SUFFIX = {s: lang for lang, suffixes in EXTENSIONS.items() for s in suffixes.split()}
 TOOLS = {
+    "kotlin": (
+        "kotlin-compiler-2.3.21.zip",
+        "sha256",
+        "a8cfc1d62cd4d0de4d04f42575e40135bd620588c17d568a20eb9c7c259af14f",
+    ),
+    "rust": (
+        "rust-1.100.0-aarch64-unknown-linux-gnu.tar.xz",
+        "sha256",
+        "a21f6a21818df07c1e2e7addb570af5444b3fa9dd61e3a207f4fb1c5a5e665c9",
+    ),
     "javascript": (
         "node-v22.23.3-linux-arm64.tar.xz",
         "sha256",
@@ -40,14 +52,26 @@ def language_for(path):
     return BY_SUFFIX.get(file.suffix.lower())
 
 
+def rust_roots(manifest):
+    return {
+        PurePosixPath(row["path"]).parent
+        for row in manifest
+        if PurePosixPath(row["path"]).name == "Cargo.toml"
+    }
+
+
 def languages_for(manifest):
-    return sorted({lang for row in manifest if (lang := language_for(row["path"]))})
+    languages = {lang for row in manifest if (lang := language_for(row["path"]))}
+    if "rust" in languages and not rust_roots(manifest):
+        languages.remove("rust")
+    return sorted(languages)
 
 
 def include_source(path, langs):
     file = PurePosixPath(path)
     return (
-        language_for(path) in langs
+        bool(set(langs) & {"rust", "java", "swift"})
+        or language_for(path) in langs
         or ("javascript" in langs and file.suffix.lower() in {".json", ".raml", ".yaml", ".yml"})
         or ("go" in langs and file.name in {"go.mod", "go.sum", "go.work", "go.work.sum"})
         or ("go" in langs and path.endswith("vendor/modules.txt"))
@@ -55,9 +79,20 @@ def include_source(path, langs):
 
 
 def uncovered_languages(manifest):
-    build_languages = {".kt": "Kotlin", ".kts": "Kotlin", ".rs": "Rust", ".swift": "Swift"}
+    build_languages = {}
+    roots = rust_roots(manifest)
+    missing = (
+        {"Rust"}
+        if any(
+            PurePosixPath(row["path"]).suffix.lower() == ".rs"
+            and not any(root in PurePosixPath(row["path"]).parents for root in roots)
+            for row in manifest
+        )
+        else set()
+    )
     return sorted(
-        {
+        missing
+        | {
             language
             for row in manifest
             if (language := build_languages.get(PurePosixPath(row["path"]).suffix.lower()))

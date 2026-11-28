@@ -1,0 +1,1 @@
+{"engine":"zap","transport":"approved-origin-reverse-gateway","rules":"all-installed","attack_strength":"INSANE","alert_threshold":"LOW","updates":false,"max_response_bytes":2097152}

@@ -42,9 +42,21 @@ def main():
     # GitLab exposes the variable-override setting only to Maintainer. Keep read-only scopes.
     if not secret.get("ci_metadata_maintainer"):
         from datetime import date, timedelta
-        access=gl("POST",f"/projects/{remote}/access_tokens",json={"name":"appsec-readonly-ci-metadata","scopes":["read_api","read_repository"],"access_level":40,"expires_at":str(date.today()+timedelta(days=7))})
-        secret.update(source_token=access["token"],source_token_id=access["id"],ci_metadata_maintainer=True)
-        private_json(PRIVATE/"secrets.json",secret)
+
+        access = gl(
+            "POST",
+            f"/projects/{remote}/access_tokens",
+            json={
+                "name": "appsec-readonly-ci-metadata",
+                "scopes": ["read_api", "read_repository"],
+                "access_level": 40,
+                "expires_at": str(date.today() + timedelta(days=7)),
+            },
+        )
+        secret.update(
+            source_token=access["token"], source_token_id=access["id"], ci_metadata_maintainer=True
+        )
+        private_json(PRIVATE / "secrets.json", secret)
     # Explicit scope update for same-project MR source branches; never unrestricted SHA input.
     provision(
         owner,
@@ -52,7 +64,19 @@ def main():
         instance_url=base,
         remote_project_id=remote,
         token=secret["source_token"],
-        allowed_refs=["main", "feature/*"],
+        allowed_refs=sorted(
+            set(
+                [
+                    "main",
+                    "feature/*",
+                    *(
+                        __import__("core.models", fromlist=["RepositoryConnection"])
+                        .RepositoryConnection.objects.get(project_id=state["project_id"])
+                        .allowed_refs
+                    ),
+                ]
+            )
+        ),
         approve_instance=False,
     )
     policy = gl(
@@ -61,7 +85,7 @@ def main():
         json={
             "name": "AppSec trusted CI " + str(int(time.time())),
             "path": "appsec-trusted-ci-" + str(int(time.time())),
-            "visibility": "public",
+            "visibility": "private",
             "default_branch": "main",
         },
     )
@@ -100,6 +124,9 @@ def main():
     response = TrustSettings.as_view()(request, id=state["project_id"])
     assert response.status_code == 200, response.data
     subprocess.run([sys.executable, str(ROOT / "infra/dev/restart_control_plane.py")], check=True)
+    if "--setup-only" in sys.argv:
+        print("Trusted immutable CI configured for the GitLab delivery project", flush=True)
+        return
     # Commit an attempted project-owned bypass. The pinned external job still has to scan it.
     vulnerable = commit(
         "main",

@@ -214,6 +214,8 @@ def create_run(
                     run_profile.update(semgrep_rules=rules, rule_count=len(rules))
         if snapshot.origin.get("merge_request"):
             run_profile.update(analysis_scope="preliminary", preliminary=True)
+        if snapshot.origin.get("historical"):
+            run_profile.update(analysis_scope="historical", preliminary=True)
         if settings.ORCHESTRATION not in {"legacy", "temporal"}:
             raise ValidationError("Unknown orchestration backend")
         temporal = settings.ORCHESTRATION == "temporal" and bool(profile or custom)

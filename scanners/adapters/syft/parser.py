@@ -83,6 +83,12 @@ def parse(report, manifest, scanner_version):
             )
         if "package.json" in names and not names & LOCKS:
             warnings.append("npm_lockfile_missing")
+        dotnet_names = {name.lower() for name in names}
+        if any(name.endswith((".csproj", ".vbproj")) for name in dotnet_names) and not any(
+            name == "packages.lock.json" or name.endswith((".deps.json", ".dll", ".exe", ".bpl"))
+            for name in dotnet_names
+        ):
+            warnings.append("dotnet_inventory_evidence_missing")
         if any(
             not c["version"]
             or not c["purl"]

@@ -41,7 +41,7 @@ def test_hold_requires_security_authority_and_csrf(complete, settings):
     assert client(developer).post(endpoint, payload(), format="json").status_code == 403
     assert client(viewer).post(endpoint, payload(), format="json").status_code == 403
     assert client(user, True).post(endpoint, payload(), format="json").status_code == 403
-    stranger = get_user_model().objects.create_user(username="stranger", is_superuser=True)
+    stranger = get_user_model().objects.create_user(username="stranger", is_staff=True)
     assert client(stranger).get(endpoint).status_code == 404
     assert (
         client(user)

@@ -234,7 +234,7 @@ def check_metadata(check, status="pending", diagnostic=""):
         "run_id": row.run_id,
         "gate_id": check.gate_id,
         "status": gate["status"] if gate else status,
-        "diagnostic_code": diagnostic,
+        "diagnostic_code": (gate.get("invalidation_reason") if gate else None) or diagnostic,
         "expires_at": gate["expires_at"] if gate else None,
     }
     if row.run_id:
@@ -394,7 +394,15 @@ def gate_plan_current(gate):
         current = ci_environment.configured_plan(run)
         environments = gate.inputs.get("ci_environments", [])
         expected = {s["network_ref"]: s for s in current}
-        recorded = {e["plan"]["network_ref"]: e["plan"] for e in environments}
+        # prepare_ci records the execution receipt in the captured plan. It is
+        # not an operator setting; live_validity below validates its proof.
+        recorded = {
+            e["plan"]["network_ref"]: {
+                key: value for key, value in e["plan"].items()
+                if key != "attestation_operation_id"
+            }
+            for e in environments
+        }
         return expected == recorded and ci_environment.live_validity(run, environments)
     except (APIException, OSError, ValueError):
         return False

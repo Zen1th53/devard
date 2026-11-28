@@ -1,11 +1,12 @@
 import {useState} from 'react';
+import {FindingLineHistory} from './FindingLineHistory';
 import type {Occurrence} from '../../../packages/contracts/client';
 
 function Highlight({line}:{line:string}) {
  const tokens=line.split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/.*$|#.*$|\b(?:FROM|WORKDIR|USER|RUN|CMD|HEALTHCHECK|COPY|ENV|import|from|def|class|return|if|else|const|let|function|export|public|private|void|new|true|false|null|None|async|await|SELECT|WHERE)\b|\b\d+\b)/g);
  return <>{tokens.map((token,index)=><span key={index} className={/^["']/.test(token)?'syntax-string':/^(\/\/|#)/.test(token)?'syntax-comment':/^\d+$/.test(token)?'syntax-number':index%2?'syntax-keyword':undefined}>{token}</span>)}</>;
 }
-export function SourceCode({path,occurrence}:{path:string;occurrence:Occurrence}) {
+export function SourceCode({path,occurrence,findingId}:{path:string;occurrence:Occurrence;findingId?:string}) {
  const [open,setOpen]=useState(true);const [copy,setCopy]=useState('');
  const source=occurrence.source_context;
  const start=occurrence.location.start_line;
@@ -17,9 +18,10 @@ export function SourceCode({path,occurrence}:{path:string;occurrence:Occurrence}
  const link=occurrence.provenance.source_kind==='gitlab'&&occurrence.provenance.gitlab_web_url&&occurrence.provenance.commit_sha
   ?occurrence.provenance.gitlab_web_url+'/-/blob/'+occurrence.provenance.commit_sha+'/'+path.split('/').map(encodeURIComponent).join('/')+(start?'#L'+start:''):null;
  async function copyPath(){try{await navigator.clipboard.writeText(path);setCopy('Путь скопирован');}catch{setCopy('Не удалось скопировать путь');}}
- return <section className="source-file" aria-label={'Исходный код '+path}>
+ return <section className="source-file" data-snapshot-id={occurrence.snapshot_id} aria-label={'Исходный код '+path}>
   <header className="source-file-header"><button type="button" className="ghost source-toggle" aria-expanded={open} aria-label={open?'Свернуть код':'Развернуть код'} onClick={()=>setOpen(!open)}>{open?'▾':'▸'}</button><strong title={path}>{path}</strong><button type="button" className="ghost" onClick={()=>void copyPath()} aria-label="Скопировать путь">Копировать путь</button>{link&&<a href={link} target="_blank" rel="noreferrer">Открыть в GitLab ↗</a>}</header>
   <div className="source-caption"><span>{occurrence.provenance.scanner}{start!=null?' · строка '+start+(end!==start?'–'+end:''):''}</span><span>{source?source.total_lines+' строк в файле · '+before+' до / '+after+' после':'Сохранённый фрагмент'}</span>{start!=null&&<span className="source-legend">! Уязвимый участок выделен красным</span>}<span role="status">{copy}</span></div>
+  {findingId&&start!=null&&<FindingLineHistory id={findingId} snapshot={occurrence.snapshot_id} path={path} line={start}/>}
   {open&&source&&start==null&&<p className="source-context-notice">Сканер связал находку с файлом без точного номера строки. Показано начало файла.</p>}
   {open&&source&&start!=null&&before===0&&after===0&&<p className="source-context-notice">В проверенном файле {source.total_lines} строк. Весь доступный фрагмент входит в диапазон срабатывания сканера.</p>}
   {open&&!source&&occurrence.provenance.scanner!=='gitleaks'&&<p className="source-context-notice">Окружающие строки недоступны в этом результате. Показан сохранённый сканером фрагмент.</p>}

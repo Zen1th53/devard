@@ -85,7 +85,7 @@ class GroupMembers(APIView):
                     .order_by("id")
                 ],
                 "candidates": list(
-                    eligible_users(group.organization_id)
+                    eligible_users(group.organization_id, request.user)
                     .order_by("username")
                     .values("id", "username")[:200]
                 ),
@@ -181,7 +181,7 @@ class Members(APIView):
                     for m in members
                 ],
                 "candidates": list(
-                    eligible_users(project.organization_id)
+                    eligible_users(project.organization_id, request.user)
                     .order_by("username")
                     .values("id", "username")[:200]
                 ),

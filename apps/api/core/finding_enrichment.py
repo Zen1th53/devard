@@ -12,28 +12,35 @@ from .finding_evidence import artifact_json, codeflows, dependency, sbom_chain, 
 from .finding_guidance import guidance
 from .models import Finding
 
-BASE_PRIORITY = {"critical": 70, "high": 55, "medium": 35, "low": 15, "info": 5, "unknown": 0}
-SUGGESTED_DAYS = {"critical": 1, "high": 7, "medium": 30, "low": 90}
 
+def priority(finding, assessment, policy=None):
+    from .triage_policies import DEFAULT
 
-def priority(finding, assessment):
+    policy = policy or DEFAULT
+    weights = policy["weights"]
     factors = [
         {
             "name": "Критичность " + finding.severity.upper(),
-            "points": BASE_PRIORITY.get(finding.severity, 0),
+            "points": policy["severity"].get(finding.severity, 0),
             "source": "scanner",
         }
     ]
     for field, value, name, points in [
-        ("environment", "production", "Рабочее окружение", 10),
-        ("exposure", "external", "Внешняя доступность", 15),
-        ("business_impact", "critical", "Критичный сервис", 5),
-        ("reachability", "reachable", "Достижимость подтверждена аналитиком", 5),
+        ("environment", "production", "Рабочее окружение", weights["production"]),
+        ("exposure", "external", "Внешняя доступность", weights["external"]),
+        ("business_impact", "critical", "Критичный сервис", weights["critical_service"]),
+        ("reachability", "reachable", "Достижимость подтверждена аналитиком", weights["reachable"]),
     ]:
         if assessment[field] == value:
             factors.append({"name": name, "points": points, "source": "analyst"})
     if finding.fingerprint_version == "secret-hmac-v1":
-        factors.append({"name": "Обнаружен потенциальный секрет", "points": 5, "source": "scanner"})
+        factors.append(
+            {
+                "name": "Обнаружен потенциальный секрет",
+                "points": weights["secret"],
+                "source": "scanner",
+            }
+        )
     unknown = [
         field
         for field in ["environment", "exposure", "business_impact", "reachability", "confidence"]
@@ -66,6 +73,10 @@ def origin_metadata(snapshot):
 def enrich(finding, user):
     can_source = has_permission(user, finding.project, "source:read")
     assessment = assessment_metadata(finding, user)
+    from .triage_policies import effective
+
+    active_policy = effective(finding.project)
+    sla_days = active_policy["data"]["sla_days"].get(finding.severity)
     occurrences = list(
         finding.occurrence_set.select_related(
             "snapshot", "observation__attempt__job__run", "observation__artifact"
@@ -403,7 +414,9 @@ def enrich(finding, user):
         "guidance": guide,
         "cwes": sorted(cwes),
         "scanners": sorted(scanners),
-        "priority": priority(finding, assessment),
+        "priority": priority(finding, assessment, active_policy["data"]),
+        "project_id": str(finding.project_id),
+        "triage_policy": active_policy,
         "assessment": assessment,
         "dataflows": flows[:12],
         "dependencies": dependencies,
@@ -412,10 +425,10 @@ def enrich(finding, user):
         "origins": origins,
         "first_seen": min(dates),
         "last_seen": max(dates),
-        "suggested_due_at": finding.created_at + timedelta(days=SUGGESTED_DAYS[finding.severity])
-        if finding.severity in SUGGESTED_DAYS
+        "suggested_due_at": finding.created_at + timedelta(days=sla_days)
+        if sla_days is not None
         else None,
-        "suggested_sla_days": SUGGESTED_DAYS.get(finding.severity),
+        "suggested_sla_days": sla_days,
         "source_access": can_source,
         "related_evidence": related,
     }

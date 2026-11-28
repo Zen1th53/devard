@@ -1,0 +1,35 @@
+import {test,expect} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import {login} from './auth';
+
+test('sign in to an environment with a real OIDC provider without exposing session tokens',async({page})=>{
+ const root=path.resolve(process.cwd(),'../..');
+ const fixturePath=path.join(root,'.local/environment-oidc-fixture.json');const adminPath=path.join(root,'.local/appsec-admin-credentials.json');
+ test.skip(!fs.existsSync(fixturePath)||!fs.existsSync(adminPath),'Local OIDC environment fixture not provisioned');
+ const fixture=JSON.parse(fs.readFileSync(fixturePath,'utf8'));const admin=JSON.parse(fs.readFileSync(adminPath,'utf8'));
+ await login(page,admin.username,admin.password);
+ const project=fixture.project_id;const environment=fixture.environment_id;const endpoint=`/api/v1/projects/${project}/environments/${environment}/oidc-session`;
+ await page.goto(`/projects/${project}/environments?environment=${environment}`);
+ const panel=page.getByRole('region',{name:'Вход в окружение через OIDC',exact:true});await expect(panel).toBeVisible();
+ await panel.getByText('Настройка callback у провайдера',{exact:true}).click();
+ const initialResponse=await page.request.get(endpoint);expect(initialResponse.ok()).toBe(true);const initial=await initialResponse.json();
+ expect(initial.configured).toBe(true);expect(initial.can_login).toBe(true);expect(initial.redirect_uri.endsWith('/api/v1/environments/oidc/callback')).toBe(true);
+ await expect(panel.getByLabel('Callback URI',{exact:true})).toHaveValue(initial.redirect_uri);
+ const popupPromise=page.waitForEvent('popup');await panel.getByRole('button',{name:'Войти в окружение через OIDC',exact:true}).click();const provider=await popupPromise;
+ await provider.locator('input[name="username"]').fill(fixture.username);
+ await provider.locator('input[name="password"]').fill(fixture.password);
+ await provider.locator('#kc-login').click();
+ await provider.waitForURL(url=>url.pathname==='/api/v1/environments/oidc/callback');
+ await expect.poll(async()=>{const response=await page.request.get(endpoint);return response.ok()&&(await response.json()).session_valid;},{timeout:15000}).toBe(true);
+ await page.bringToFront();await panel.getByRole('button',{name:'Обновить состояние входа',exact:true}).click();
+ await expect(panel.getByText('Сессия активна',{exact:true})).toBeVisible();
+ await expect(panel.getByRole('status').filter({hasText:'Сессия OIDC сохранена'})).toBeVisible();
+ const safeStatus=await (await page.request.get(endpoint)).json();
+ expect(['access_token','id_token','refresh_token','value','client_secret'].some(key=>Object.hasOwn(safeStatus,key))).toBe(false);
+ expect((await page.content()).includes(fixture.password)).toBe(false);
+ await panel.evaluate(element=>element.scrollIntoView({block:'start'}));
+ await panel.screenshot({path:path.join(root,'.local/evidence/environment-oidc.png')});
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await provider.close();
+});

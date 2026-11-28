@@ -1,0 +1,18 @@
+{
+  "openapi": "3.1.0",
+  "paths": {
+    "/orders": {"post": {}},
+    "/orders/{id}": {"get": {}, "put": {}, "delete": {}}
+  },
+  "x-asoc-workflow": {
+    "version": 1,
+    "variables": {"orderName": "ASOC acceptance"},
+    "steps": [
+      {"name": "Создать заказ", "method": "POST", "path": "/orders", "body": {"name": "{{orderName}}"}, "expected_status": [201], "extract": {"orderId": {"source": "json", "pointer": "/id"}, "revision": {"source": "header", "header": "X-Revision"}}, "assertions": [{"source": "json", "pointer": "/name", "operator": "equals", "value": "{{orderName}}"}]},
+      {"name": "Прочитать созданный заказ", "method": "GET", "path": "/orders/{{orderId}}", "query": {"revision": "{{revision}}"}, "headers": {"X-Revision": "{{revision}}"}, "assertions": [{"source": "json", "pointer": "/id", "operator": "equals", "value": "{{orderId}}"}]},
+      {"name": "Изменить заказ", "method": "PUT", "path": "/orders/{{orderId}}", "body": {"name": "Updated {{orderName}}"}, "assertions": [{"source": "json", "pointer": "/name", "operator": "equals", "value": "Updated {{orderName}}"}]},
+      {"name": "Удалить созданный заказ", "method": "DELETE", "path": "/orders/{{orderId}}", "expected_status": [204], "always": true},
+      {"name": "Убедиться, что заказ удалён", "method": "GET", "path": "/orders/{{orderId}}", "expected_status": [404], "assertions": [{"source": "json", "pointer": "/error", "operator": "equals", "value": "not_found"}]}
+    ]
+  }
+}

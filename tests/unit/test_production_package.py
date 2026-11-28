@@ -1,0 +1,109 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from infra.production.compose import manifest
+from infra.production.configure import validate
+from infra.production.package_release import allowed
+
+
+def configuration():
+    return {
+        "domain": "devard.company.test",
+        "auth_mode": "oidc",
+        "oidc_issuer": "https://sso.company.test/realms/staff",
+        "oidc_client_id": "devard",
+        "oidc_client_secret": "a-real-placeholder-for-test-only",
+        "admin_username": "operator",
+        "admin_subject": "immutable-subject",
+    }
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("domain", "127.0.0.1:8000"),
+        ("domain", "x\n:80"),
+        ("domain", "devard.example.com"),
+        ("oidc_issuer", "http://sso.company.test"),
+        ("oidc_issuer", "https://a:b@sso.company.test"),
+        ("oidc_client_secret", "CHANGE_ME"),
+        ("admin_subject", ""),
+    ],
+)
+def test_reject_unsafe_configuration(field, value):
+    data = configuration()
+    data[field] = value
+    with pytest.raises(ValueError):
+        validate(data)
+
+
+def test_private_services_and_persistent_volumes(tmp_path):
+    data = manifest(tmp_path)
+    assert data["networks"]["backend"]["internal"]
+    assert data["networks"]["storage"]["internal"]
+    for name, service in data["services"].items():
+        assert not service.get("privileged")
+        assert "docker.sock" not in json.dumps(service)
+        if name != "web":
+            assert not service.get("ports")
+    api = data["services"]["api"]
+    assert api["user"] == "10001:10001" and api["read_only"]
+    assert api["cap_drop"] == ["ALL"]
+    assert "APPSEC_SECRET_KEY" not in json.dumps(data)
+    assert (
+        data["services"]["api"]["depends_on"]["initialize"]["condition"]
+        == "service_completed_successfully"
+    )
+    assert {"postgres", "seaweed", "caddy-data"} <= data["volumes"].keys()
+    for service in data["services"].values():
+        assert "@sha256:" in service["image"] or service["image"].startswith("devard-")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        ".local/passwords.json",
+        "apps/web/node_modules/dependency/index.js",
+        "apps/api/__pycache__/x.pyc",
+        "state/runtime.json",
+        "secret.key",
+        ".env.production",
+    ],
+)
+def test_release_excludes_local_state(name):
+    assert not allowed(Path(name))
+
+
+def test_default_password_login_requires_no_oidc():
+    assert validate({"domain": "devard.company.test", "admin_username": "admin"})
+
+
+def test_bootstrap_password_is_hashed_and_generated():
+    from django.contrib.auth.hashers import check_password
+
+    from infra.production.configure import bootstrap_admin
+    admin, password = bootstrap_admin({"admin_username": "admin"})
+    assert len(password) >= 24
+    assert password not in str(admin)
+    assert check_password(password, admin["password_hash"])
+
+
+def test_local_and_optional_sso():
+    config = configuration()
+    config["auth_mode"] = "local"
+    del config["admin_subject"]
+    assert validate(config)
+
+
+@pytest.mark.parametrize("password", ["short", "CHANGE_PASSWORD_NOW", "1"*20])
+def test_weak_bootstrap_password_rejected(password):
+    with pytest.raises(ValueError):
+        validate({"domain": "devard.company.test", "admin_username": "admin", "admin_password": password})
+
+
+def test_temporal_config_path_is_resolved_from_root(tmp_path):
+    command = manifest(tmp_path)["services"]["temporal"]["command"]
+    assert command[command.index("--root") + 1] == "/"
+    assert command[command.index("--config") + 1] == "etc/temporal/config"

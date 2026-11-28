@@ -17,7 +17,13 @@ DEVELOPER = VIEWER | {
     "finding:assign",
     "waiver:request",
 }
-ANALYST = DEVELOPER | {"finding:triage", "profile:edit", "scan:run:dast", "authprofile:use"}
+ANALYST = DEVELOPER | {
+    "finding:triage",
+    "profile:edit",
+    "scan:run:dast",
+    "authprofile:use",
+    "target:edit",
+}
 MAINTAINER = DEVELOPER | {
     "repository:merge",
     "release:publish",
@@ -40,6 +46,13 @@ ROLES = {
 }
 
 
+SYSTEM_PERMISSIONS = frozenset().union(*ROLES.values())
+
+
+def is_system_admin(user):
+    return bool(user.is_authenticated and user.is_active and user.is_superuser)
+
+
 def group_ancestors(group):
     result, seen = [], set()
     while group is not None:
@@ -56,6 +69,11 @@ def group_ancestors(group):
 def effective_access(user, project):
     if not user.is_authenticated or not user.is_active:
         return {"permissions": [], "sources": []}
+    if is_system_admin(user):
+        return {
+            "permissions": sorted(SYSTEM_PERMISSIONS),
+            "sources": [{"kind": "system", "id": str(user.pk), "role": "asoc_administrator"}],
+        }
     sources = [
         {"kind": "project", "id": str(project.id), "role": role}
         for role in Membership.objects.filter(project=project, user=user).values_list(
@@ -83,6 +101,8 @@ def has_permission(user, project, action):
 def accessible_projects(user):
     if not user.is_authenticated or not user.is_active:
         return Project.objects.none()
+    if is_system_admin(user):
+        return Project.objects.all()
     readable_roles = [role for role, permissions in ROLES.items() if "project:read" in permissions]
     roots = list(
         GroupMembership.objects.filter(user=user, role__in=readable_roles).values_list(
@@ -119,6 +139,8 @@ def authorize(user, project_id, action="read"):
 def can_create_project(user, organization, group=None):
     if not user.is_authenticated or not user.is_active:
         return False
+    if is_system_admin(user):
+        return True
     if OrganizationMembership.objects.filter(
         user=user, organization=organization, role="owner"
     ).exists():

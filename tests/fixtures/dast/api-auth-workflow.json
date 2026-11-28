@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "variables": {},
+  "secrets": {"username": "username", "password": "value"},
+  "steps": [
+    {
+      "name": "Получить одноразовый nonce",
+      "method": "GET",
+      "path": "/api/challenge",
+      "expected_status": [200],
+      "extract": {"nonce": {"source": "json", "pointer": "/nonce"}}
+    },
+    {
+      "name": "Войти через API",
+      "method": "POST",
+      "path": "/api/login",
+      "body": {"username": "{{username}}", "password": "{{password}}", "nonce": "{{nonce}}"},
+      "expected_status": [200],
+      "extract": {"accessToken": {"source": "json", "pointer": "/access_token"}},
+      "assertions": [{"source": "json", "pointer": "/access_token", "operator": "exists"}]
+    }
+  ],
+  "result": {"type": "bearer", "variable": "accessToken"},
+  "verify": {"path": "/api/me", "identity_field": "user", "expected": "dast-user"},
+  "session_ttl_seconds": 300,
+  "max_refreshes": 3
+}

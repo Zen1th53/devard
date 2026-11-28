@@ -164,9 +164,9 @@ def collect(scanner, output, version, exit_code):
                         pkg["name"],
                         pkg["version"],
                     )
-                    severity = str(
-                        (advisory.get("database_specific") or {}).get("severity")
-                    ).lower()
+                    from .severity import osv_label
+
+                    severity = osv_label(advisory)
                     advisories[key] = max(
                         advisories.get(key, "unknown"),
                         severity if severity in LEVELS else "unknown",
@@ -241,6 +241,7 @@ def parse(data, scanner, sources, profile):
         set(data)
         != {"rows", "scanner", "version", "database", "checked_files"}
         | ({"advisories"} if scanner == "osv" and "advisories" in data else set())
+        | ({"go_resolution", "go_resolution_failures"} if scanner == "osv" and "go_resolution" in data else set())
         or data["scanner"] != scanner
         or data["version"] != profile["scanner_version"]
         or data["database"] != profile.get("database_sha256")
@@ -251,6 +252,15 @@ def parse(data, scanner, sources, profile):
     ):
         raise ValueError("invalid_report")
     extra_advisories = validated_advisories(data) if scanner == "osv" else {}
+    from .go_resolution import validate as validate_go
+
+    go_packages = validate_go(data.get("go_resolution", {}), sources, profile)
+    failures = data.get("go_resolution_failures", {})
+    if not isinstance(failures, dict) or any(path not in sources or not isinstance(code, str)
+                                          or len(code) > 200 for path, code in failures.items()):
+        raise ValueError("invalid_go_resolution_failures")
+    if go_packages.keys() & failures.keys():
+        raise ValueError("conflicting_go_resolution")
     observed = []
     contents = {
         path: content.decode(
@@ -278,6 +288,8 @@ def parse(data, scanner, sources, profile):
                 raise ValueError("invalid_package")
             if path in package_locks and (name, version) not in package_locks[path]:
                 raise ValueError("package_missing_from_snapshot")
+            if path in go_packages and (name, version.removeprefix("v")) not in go_packages[path]:
+                raise ValueError("package_missing_from_go_resolution")
             eco = ecosystem(path)
             identity = [eco, name, version]
             if PurePosixPath(path).name == "requirements.txt":
@@ -328,6 +340,34 @@ def parse(data, scanner, sources, profile):
             metadata = {"resource_sha256": address}
         if severity not in LEVELS:
             raise ValueError("invalid_severity")
+        if path in go_packages:
+            resolution = data["go_resolution"][path]
+            metadata["analysis_scope"] = "resolved-dependency-inventory"
+            metadata["dependency_resolution"] = {
+                **{k: resolution[k] for k in ("source_sha256", "image", "go_version")},
+                "module_count": len(resolution["modules"]),
+            }
+        if path in failures:
+            metadata["coverage_reason"] = failures[path]
+        original_severity = severity
+        if scanner == "osv":
+            from .severity import cvss_rating
+
+            computed = []
+            for score in metadata.get("cvss", []):
+                rating = cvss_rating(score["version"], score["vector"])
+                if rating:
+                    score["base_score"] = rating[0]
+                    computed.append(rating[1])
+            if computed:
+                severity = max([severity, *computed], key=LEVELS.index)
+                metadata["severity_source"] = "OSV CVSS vector"
+        elif severity == "unknown" and rule in profile.get("severity_policy", {}).get("rules", {}):
+            severity = profile["severity_policy"]["rules"][rule]
+            if severity not in LEVELS or severity == "unknown":
+                raise ValueError("invalid_severity_policy")
+            metadata["severity_source"] = "ASOC policy " + profile["severity_policy"]["version"]
+            metadata["severity_original"] = original_severity
         observed.append(
             {
                 "result_index": len(observed),
@@ -338,7 +378,7 @@ def parse(data, scanner, sources, profile):
                 "title": title[:200],
                 "context_sha256": hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
                 "severity": severity,
-                "original_severity": severity,
+                "original_severity": original_severity,
                 "snippet": "",
                 "metadata": {**metadata, "verification": "scanner-claimed"},
             }
@@ -350,7 +390,7 @@ def parse(data, scanner, sources, profile):
         if scanner == "osv" and PurePosixPath(path).name == "requirements.txt":
             lines = [line.partition("#")[0].strip() for line in content.splitlines()]
             complete &= all(PIN.fullmatch(line) for line in lines if line)
-        if scanner == "osv" and PurePosixPath(path).name in {"go.mod", "pom.xml"}:
+        if scanner == "osv" and PurePosixPath(path).name in {"go.mod", "pom.xml"} and path not in go_packages:
             complete = False  # Offline resolution cannot guarantee the full transitive graph.
     return observed, "complete" if complete and "-ci-" in profile.get(
         "parser_version", ""

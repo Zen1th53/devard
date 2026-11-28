@@ -7,6 +7,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import stat
@@ -33,6 +34,7 @@ SCRIPT = """
 set -eu
 for n in $(seq 1 60); do test ! -e /tmp/asoc-start || break; sleep 1; done
 test -e /tmp/asoc-start
+if test -f /tmp/asoc-build.sh; then env -u SONAR_TOKEN sh /tmp/asoc-build.sh || { touch /tmp/asoc-failed; sleep 15; exit 1; }; fi
 printf '%s\n' '{"compilerOptions":{"allowJs":true,"noEmit":true},"include":["/input/**/*"]}' >/tmp/asoc-tsconfig.json
 # For source-only Java projects the pinned CLI includes javac. Compile without
 # annotation processors, build tools, dependency resolution or project classpath.
@@ -43,13 +45,30 @@ if test -z "$JAVA_BINARIES" && test "$(find /input -name '*.java' -type f | head
   fi
 fi
 set --
-if test -n "$JAVA_BINARIES"; then set -- "-Dsonar.java.binaries=$JAVA_BINARIES"; fi
+if test -f /tmp/asoc-coverage.xml; then set -- "-Dsonar.coverageReportPaths=/tmp/asoc-coverage.xml"; fi
+if test -n "$JAVA_BINARIES"; then set -- "$@" "-Dsonar.java.binaries=$JAVA_BINARIES"; fi
 timeout 480 sonar-scanner "$@" -Dsonar.typescript.tsconfigPaths=/tmp/asoc-tsconfig.json -Dsonar.scanner.skipJreProvisioning=true -Dsonar.projectKey="$PROJECT_KEY" -Dsonar.sources=/input \
   -Dsonar.projectBaseDir=/input -Dsonar.working.directory=/tmp/asoc-work \
   -Dsonar.scm.revision="$COMMIT_SHA" -Dsonar.scm.disabled=true >/tmp/scanner.log 2>&1 || { touch /tmp/asoc-failed; sleep 15; exit 1; }
 cp /tmp/asoc-work/report-task.txt /tmp/asoc-done
 sleep 35
 """
+
+DOTNET_SCRIPT = '''
+set -eu
+for n in $(seq 1 60); do test ! -e /tmp/asoc-start || break; sleep 1; done
+test -e /tmp/asoc-start
+export DOTNET_ROOT=/opt/dotnet PATH=/opt/dotnet:$PATH HOME=/tmp/dotnet-home DOTNET_CLI_HOME=/tmp/dotnet-home XDG_RUNTIME_DIR=/tmp/dotnet-runtime DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+# Patched .NET runtimes require a private writable directory for named mutexes.
+mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
+chmod 700 "$HOME" "$XDG_RUNTIME_DIR"
+scanner=/opt/sonar-dotnet/tools/netcoreapp3.1/any/SonarScanner.MSBuild.dll
+dotnet "$scanner" begin /k:"$PROJECT_KEY" /d:sonar.host.url="$SONAR_HOST_URL" /d:sonar.token="$SONAR_TOKEN" /d:sonar.scm.revision="$COMMIT_SHA" /d:sonar.scanner.skipJreProvisioning=true >/tmp/scanner.log 2>&1 &&
+env -u SONAR_TOKEN sh /tmp/asoc-build.sh >>/tmp/scanner.log 2>&1 &&
+dotnet "$scanner" end /d:sonar.token="$SONAR_TOKEN" >>/tmp/scanner.log 2>&1 || { touch /tmp/asoc-failed; sleep 15; exit 1; }
+cp /input/.sonarqube/out/.sonar/report-task.txt /tmp/asoc-done
+sleep 35
+'''
 
 
 def private(path):
@@ -149,9 +168,9 @@ def peer(config, container_id=None):
     return "http://" + str(address) + ":9000"
 
 
-def extract(source, destination):
+def extract(source, destination, *, full=False):
     manifest = inspect_zip(source)
-    selected = [r for r in manifest if supported(r["path"])]
+    selected = [r for r in manifest if full or supported(r["path"])]
     if any(r["path"].endswith(".java") for r in selected):
         selected.extend(r for r in manifest if java_binary_root(r["path"]))
     if not selected or sum(x["bytes"] for x in selected) > 128 * 1024**2:
@@ -167,10 +186,16 @@ def extract(source, destination):
 
 
 def scanner(config, job, directory, state):
-    for k in ("image", "project_id", "server_ref", "report_origin"):
+    from services.codeql.build_options import validate
+    build = job.get("build", {})
+    validate({"sonar": build})
+    if job["image"] not in {config["image"], config.get("dotnet_image"), *config.get("build_images", [])}:
+        raise ValueError("Unapproved build image on worker")
+    dotnet = job.get("profile") == "dotnet-build-v1"
+    for k in ("project_id", "server_ref", "report_origin"):
         if config[k] != job[k]:
             raise ValueError("Worker binding mismatch")
-    if job.get("profile") not in (PROFILE, "python-static-v1") or not re.fullmatch(
+    if job.get("profile") not in (PROFILE, "python-static-v1", "dotnet-build-v1") or not re.fullmatch(
         r"[a-f0-9]{40}", job["commit_sha"]
     ):
         raise ValueError("Unexpected job scope")
@@ -235,7 +260,7 @@ def scanner(config, job, directory, state):
             "/bin/sh",
             job["image"],
             "-c",
-            SCRIPT,
+            DOTNET_SCRIPT if dotnet else SCRIPT,
             extra_env=env,
         )
         .decode()
@@ -249,7 +274,7 @@ def scanner(config, job, directory, state):
             with tarfile.open(fileobj=staged, mode="w") as archive:
                 for file in directory.rglob("*"):
                     if file.is_file() and (
-                        supported(str(file.relative_to(directory)))
+                        dotnet or bool(build) or supported(str(file.relative_to(directory)))
                         or java_binary_root(file.relative_to(directory))
                     ):
                         if job["profile"] == "python-static-v1" and file.suffix != ".py":
@@ -263,6 +288,15 @@ def scanner(config, job, directory, state):
                 check=True,
                 timeout=90,
             )
+        command = build.get("commands", {}).get("build")
+        if dotnet and not command:
+            projects = sorted([p for p in directory.rglob('*') if p.suffix in {'.sln','.slnx','.csproj','.vbproj'}], key=lambda p: (len(p.relative_to(directory).parts), p.suffix not in {'.sln','.slnx'}, str(p)))
+            if not projects:
+                raise ValueError("No .NET solution or project")
+            command = {"cwd": ".", "argv": ["dotnet", "build", str(projects[0].relative_to(directory)), "--no-incremental", "--disable-build-servers", "--ignore-failed-sources", "-p:UseSharedCompilation=false", "-p:NuGetAudit=false"]}
+        if command:
+            script = 'set -eu\ncd ' + shlex.quote('/input/' + command['cwd']) + '\nexec ' + shlex.join(command['argv']) + '\n'
+            subprocess.run(["docker","exec","-i",identity,"sh","-c","cat > /tmp/asoc-build.sh"],input=script.encode(),check=True,capture_output=True,timeout=30)
         state()
         peer(config, identity)
         docker("exec", identity, "touch", "/tmp/asoc-start")
@@ -338,7 +372,7 @@ def process(config):
                         sha.update(chunk)
                 if sha.hexdigest() != job["archive_sha256"]:
                     raise ValueError("Source digest mismatch")
-                extract(source, files)
+                extract(source, files, full=bool(job.get("build")) or job.get("profile") == "dotnet-build-v1")
                 task = scanner(config, job, files, state)
                 result = {"status": "submitted", "ce_task_id": task}
         finally:
@@ -353,7 +387,11 @@ def main():
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
 
+    stopping = False
+
     def stop(*_):
+        nonlocal stopping
+        stopping = True
         raise SystemExit(0)
 
     signal.signal(signal.SIGTERM, stop)
@@ -368,6 +406,8 @@ def main():
             requests.RequestException,
             subprocess.SubprocessError,
         ):
+            if stopping:
+                return
             print("Sonar worker interrupted; review binding and submission state", flush=True)
             if args.once:
                 raise SystemExit(1) from None

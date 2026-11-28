@@ -6,7 +6,7 @@ const root=path.resolve(process.cwd(),'../..');
 const config=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
 test('real run details, invalid ZIP error and Viewer read-only access on mobile',async({page})=>{
  await login(page,'developer',config.APPSEC_DEMO_PASSWORD);
- await page.getByRole('link',{name:/Python demo/}).click();
+ await page.goto('/projects/'+JSON.parse(fs.readFileSync(path.join(root,'.local/acceptance-state.json'),'utf8')).projects.static);
  const projectId=page.url().split('/').pop();
  const runs=await (await page.request.get(`/api/v1/projects/${projectId}/runs`)).json();
  const completed=runs.results.find((r:{status:string})=>['completed','partial'].includes(r.status));

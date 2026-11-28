@@ -47,8 +47,8 @@ def deployment(tmp_path):
         profiles[scanner] = str(path)
     return {
         "public_origin": "https://appsec.corp.example",
-        "secret_key_file": secret("django.key", "d" * 40),
-        "fingerprint_key_file": secret("fingerprint.key", "f" * 40),
+        "secret_key_file": secret("django.key", "django-fixture-key-0123456789" * 3),
+        "fingerprint_key_file": secret("fingerprint.key", "fingerprint-fixture-key-9876543210" * 3),
         "oidc": {
             "issuer": "https://sso.corp.example/realms/appsec",
             "client_id": "appsec",
@@ -99,6 +99,7 @@ def test_deployment_materializes_tls_and_private_secret_refs_without_publishing(
     assert path.stat().st_mode & 0o777 == 0o600 and private_json(path) == env
     ingress = caddy(deployment, Path("/opt/appsec/dist"))
     assert "header_up X-Forwarded-Proto https" in ingress and "127.0.0.1:8000" in ingress
+    assert "frame-ancestors 'none'" in ingress and "X-Content-Type-Options nosniff" in ingress
 
 
 @pytest.mark.parametrize(

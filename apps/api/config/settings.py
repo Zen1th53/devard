@@ -45,6 +45,7 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
 ARTIFACT_ROOT = Path(os.environ.get("APPSEC_ARTIFACT_ROOT", BASE_DIR / ".local/artifacts"))
 REST_FRAMEWORK = {
+    "EXCEPTION_HANDLER": "core.authentication.exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": ["core.authentication.PlatformSessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
@@ -59,7 +60,7 @@ ORCHESTRATION = os.environ.get("APPSEC_ORCHESTRATION", "legacy")
 TEMPORAL_ADDRESS = os.environ.get("APPSEC_TEMPORAL_ADDRESS", "127.0.0.1:7233")
 TEMPORAL_NAMESPACE = os.environ.get("APPSEC_TEMPORAL_NAMESPACE", "default")
 RUNNER_TOKEN = os.environ.get("APPSEC_RUNNER_TOKEN", "")
-# Explicit deployment auth mode. Local password login is a dev-only option.
+# Explicit deployment auth mode. Local credentials are the default; OIDC-only mode is an explicit choice.
 AUTH_MODE = os.environ.get("APPSEC_AUTH_MODE", "local")
 OIDC_ISSUER = os.environ.get("APPSEC_OIDC_ISSUER", "").rstrip("/")
 OIDC_CLIENT_ID = os.environ.get("APPSEC_OIDC_CLIENT_ID", "")
@@ -70,6 +71,7 @@ OIDC_CALLBACK_URL = os.environ.get(
 OIDC_ALLOW_LOCAL_HTTP = os.environ.get("APPSEC_OIDC_LOCAL_HTTP", "0") == "1"
 OIDC_JIT_PROVISIONING = os.environ.get("APPSEC_OIDC_JIT", "0") == "1"
 FRONTEND_URL = os.environ.get("APPSEC_FRONTEND_URL", "http://127.0.0.1:5173/")
+ENVIRONMENT_OIDC_CALLBACK_URL = os.environ.get("APPSEC_ENVIRONMENT_OIDC_CALLBACK_URL", "")
 
 SESSION_COOKIE_AGE = int(os.environ.get("APPSEC_SESSION_TTL_SECONDS", "3600"))
 STORAGE_BACKEND = os.environ.get("APPSEC_STORAGE_BACKEND", "local")

@@ -77,7 +77,6 @@ def validate(config):
         "public_origin",
         "secret_key_file",
         "fingerprint_key_file",
-        "oidc",
         "postgres",
         "s3",
         "gitlab",
@@ -90,14 +89,19 @@ def validate(config):
     if (
         not isinstance(config, dict)
         or not expected <= set(config)
-        or set(config) - expected - {"service_secret_files", "trivy_project_ids"}
+        or set(config) - expected - {"service_secret_files", "trivy_project_ids", "source_check_project_ids", "codeql_ci_projects", "auth_mode", "oidc"}
     ):
         raise ValueError("Unexpected or missing deployment manifest fields")
     if config["secure_cookies"] is not True or config["runner_allow_legacy_bootstrap"] is not False:
         raise ValueError("Secure cookies required; shared runner bootstrap must be disabled")
     origin = stable_https(config["public_origin"], origin=True)
-    oidc = config["oidc"]
-    issuer = stable_https(oidc["issuer"])
+    mode = config.get("auth_mode", "local")
+    if mode not in {"local", "oidc"}:
+        raise ValueError("Unsupported authentication mode")
+    oidc = config.get("oidc")
+    if mode == "oidc" and not oidc:
+        raise ValueError("SSO-only mode requires OIDC configuration")
+    issuer = stable_https(oidc["issuer"]) if oidc else ""
     postgres = config["postgres"]
     s3 = config["s3"]
     gitlab = config["gitlab"]
@@ -108,7 +112,7 @@ def validate(config):
     root_ca = Path(postgres["root_ca_file"])
     if not root_ca.is_file() or root_ca.is_symlink():
         raise ValueError("Postgres CA certificate reference required")
-    if not isinstance(oidc["client_id"], str) or not oidc["client_id"]:
+    if oidc and (not isinstance(oidc["client_id"], str) or not oidc["client_id"]):
         raise ValueError("OIDC client ID required")
     for key in ["host", "database", "user"]:
         if (
@@ -134,8 +138,20 @@ def validate(config):
         raise ValueError("Temporal service address required")
     profiles = config["scanner_profiles"]
     mandatory = {"semgrep", "gitleaks", "syft", "grype"}
-    if not isinstance(profiles, dict) or not mandatory <= profiles.keys() <= mandatory | {"trivy"}:
-        raise ValueError("Four required scanner profiles and optional Trivy are supported")
+    if not isinstance(profiles, dict) or not mandatory <= profiles.keys() <= mandatory | {"trivy", "osv", "checkov"}:
+        raise ValueError("Unsupported or missing static scanner profiles")
+    source_projects = config.get("source_check_project_ids", [])
+    if (not isinstance(source_projects, list) or len(set(source_projects)) != len(source_projects)
+            or any(not isinstance(p, str) or str(uuid.UUID(p)) != p for p in source_projects)):
+        raise ValueError("Source scanner scopes must be distinct project UUIDs")
+    if bool(source_projects) != ({"osv", "checkov"} <= profiles.keys()) or (bool({"osv", "checkov"} & profiles.keys()) and not source_projects):
+        raise ValueError("OSV and Checkov require both profiles and explicit project scopes")
+    codeql_projects = config.get("codeql_ci_projects", [])
+    if codeql_projects != ["all-private"] and (
+        not isinstance(codeql_projects, list) or len(set(codeql_projects)) != len(codeql_projects)
+        or any(not isinstance(p, str) or str(uuid.UUID(p)) != p for p in codeql_projects)
+    ):
+        raise ValueError("CodeQL scopes must be project UUIDs or all-private alone")
     trivy_projects = config.get("trivy_project_ids", [])
     if not isinstance(trivy_projects, list) or any(
         not isinstance(project, str) or str(uuid.UUID(project)) != project
@@ -194,19 +210,26 @@ def validate(config):
     if trivy_projects:
         service_env["APPSEC_TRIVY_PROJECT_IDS"] = ",".join(trivy_projects)
         service_env["APPSEC_TRIVY_PROFILE"] = str(profiles["trivy"])
+    if source_projects:
+        service_env["APPSEC_SOURCE_CHECK_PROJECT_IDS"] = ",".join(source_projects)
+        for scanner in ("osv", "checkov"):
+            service_env["APPSEC_" + scanner.upper() + "_PROFILE"] = str(profiles[scanner])
+    if codeql_projects:
+        service_env["APPSEC_CODEQL_CI_PROJECTS"] = ",".join(codeql_projects)
     return {
         **service_env,
+        "DJANGO_SETTINGS_MODULE": "config.production",
         "APPSEC_ALLOWED_HOSTS": urlsplit(origin).hostname,
         "APPSEC_FRONTEND_URL": origin + "/",
-        "APPSEC_AUTH_MODE": "oidc",
+        "APPSEC_AUTH_MODE": mode,
         "APPSEC_SECURE_COOKIES": "1",
         "APPSEC_TRUST_PROXY": "1",
         "APPSEC_CSRF_TRUSTED_ORIGINS": origin,
-        "APPSEC_SECRET_KEY": secret(config["secret_key_file"], 32),
-        "APPSEC_SECRETS_HMAC_KEY": secret(config["fingerprint_key_file"], 32),
+        "APPSEC_SECRET_KEY": secret(config["secret_key_file"], 50),
+        "APPSEC_SECRETS_HMAC_KEY": secret(config["fingerprint_key_file"], 50),
         "APPSEC_OIDC_ISSUER": issuer,
-        "APPSEC_OIDC_CLIENT_ID": oidc["client_id"],
-        "APPSEC_OIDC_CLIENT_SECRET": secret(oidc["client_secret_file"]),
+        "APPSEC_OIDC_CLIENT_ID": oidc["client_id"] if oidc else "",
+        "APPSEC_OIDC_CLIENT_SECRET": secret(oidc["client_secret_file"]) if oidc else "",
         "APPSEC_OIDC_CALLBACK_URL": origin + "/api/v1/auth/oidc/callback",
         "APPSEC_OIDC_LOCAL_HTTP": "0",
         "APPSEC_RUNNER_ALLOW_LEGACY_BOOTSTRAP": "0",
@@ -240,8 +263,9 @@ def probe(config):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     checks = [
         stable_https(config["public_origin"], origin=True) + "/health/ready",
-        stable_https(config["oidc"]["issuer"]) + "/.well-known/openid-configuration",
     ]
+    if config.get("oidc"):
+        checks.append(stable_https(config["oidc"]["issuer"]) + "/.well-known/openid-configuration")
     for index, url in enumerate(checks):
         with opener.open(url, timeout=10) as response:
             data = response.read(1024 * 1024 + 1)
@@ -262,6 +286,14 @@ def caddy(config, web_root):
     return f"""# Generated deployment ingress. This file does not publish or start a server.
 {site} {{
   encode gzip
+  header {{
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy same-origin
+    Strict-Transport-Security "max-age=31536000"
+    Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    -Server
+  }}
   handle /api/* {{
     reverse_proxy 127.0.0.1:8000 {{
       header_up X-Forwarded-Proto https
@@ -291,6 +323,8 @@ def main():
     args = parser.parse_args()
     config = private_json(args.config)
     env = validate(config)
+    from infra.ops.runtime_policy import validate_runtime
+    validate_runtime(env)
     if args.probe:
         probe(config)
     if args.write_env:

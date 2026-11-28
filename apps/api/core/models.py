@@ -121,6 +121,29 @@ class SourceSnapshot(Entity):
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
 
 
+class ProjectBuildProfile(Entity):
+    project = models.OneToOneField(Project, on_delete=models.PROTECT)
+    data = models.JSONField(default=dict)
+    revision = models.PositiveIntegerField(default=0)
+    history = models.JSONField(default=list)
+
+
+class RegistryImport(Entity):
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reference = models.CharField(max_length=600)
+    platform = models.CharField(max_length=40, default="linux/arm64")
+    idempotency_key = models.CharField(max_length=128)
+    status = models.CharField(max_length=20, default="queued")
+    deadline = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+    diagnostic_code = models.CharField(max_length=100, blank=True)
+    run = models.ForeignKey("ScanRun", null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["project", "idempotency_key"], name="registry_import_idempotency")]
+
+
 class ScanRun(Entity):
     orchestration = models.CharField(max_length=20, default="legacy")
     project = models.ForeignKey(Project, on_delete=models.PROTECT)
@@ -139,6 +162,14 @@ class ScanRun(Entity):
             models.UniqueConstraint(fields=["project", "idempotency_key"], name="run_idempotency")
         ]
         indexes = [models.Index(fields=["project", "status"])]
+
+
+class DependencyResolution(Entity):
+    run = models.OneToOneField(ScanRun, on_delete=models.PROTECT)
+    documents = models.JSONField(default=dict)
+    diagnostics = models.JSONField(default=list)
+    producer = models.CharField(max_length=100)
+    sha256 = models.CharField(max_length=64)
 
 
 class ScannerJob(Entity):
@@ -347,6 +378,7 @@ class RepositoryConnection(Entity):
 
 
 class SourceImport(Entity):
+    historical = models.BooleanField(default=False)
     review_context = models.JSONField(default=dict)
     project = models.ForeignKey(Project, on_delete=models.PROTECT)
     connection = models.ForeignKey(RepositoryConnection, on_delete=models.PROTECT)
@@ -485,12 +517,13 @@ from .finding_lifecycle_models import (  # noqa: E402,F401
     FindingReconciliation,
 )
 from .release_models import ReleasePublication  # noqa: E402,F401
-from .runner_models import RunnerAttemptBinding, RunnerIdentity  # noqa: E402,F401
+from .runner_models import RunnerAttemptBinding, RunnerIdentity, RunnerEnrollment  # noqa: E402,F401
 from .tracker_models import FindingIssue, IssueAttempt, IssueTracker, JiraIssueLink, SonarSubmission  # noqa: E402,F401
 from .waiver_models import RiskWaiver  # noqa: E402,F401
 
 
 class PersonalCodeQLJob(Entity):
+    profile = models.JSONField(default=dict)
     snapshot = models.ForeignKey(SourceSnapshot, on_delete=models.PROTECT)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     status = models.CharField(max_length=16, default="queued")
@@ -541,3 +574,73 @@ class FindingAssessmentChange(Entity):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["assessment", "revision"], name="finding_assessment_revision")]
+
+
+class FindingTriagePolicy(Entity):
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
+    project = models.OneToOneField(Project, null=True, blank=True, on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField(default=1)
+    data = models.JSONField()
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reason = models.TextField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['organization'], condition=models.Q(project__isnull=True), name='organization_triage_policy')]
+
+
+class FindingTriagePolicyChange(Entity):
+    policy = models.ForeignKey(FindingTriagePolicy, on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    data = models.JSONField()
+    reason = models.TextField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['policy', 'revision'], name='triage_policy_revision')]
+
+
+class FindingNotification(Entity):
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    assessment = models.ForeignKey(FindingAssessment, on_delete=models.PROTECT)
+    assessment_revision = models.PositiveIntegerField()
+    escalation_days = models.PositiveIntegerField(default=0)
+    due_at = models.DateTimeField()
+    read_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['recipient', 'assessment', 'due_at', 'escalation_days'], name='finding_notification_delivery')]
+
+from .environment_models import Environment, EnvironmentOperation, EnvironmentSettings, EnvironmentTemplate  # noqa: E402,F401
+from .environment_models import EnvironmentOIDCChallenge  # noqa: E402,F401
+
+from .environment_models import EnvironmentDeploymentAttestation  # noqa: E402,F401
+
+
+class UserProfile(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE)
+    display_name = models.CharField(max_length=100, blank=True)
+    avatar = models.BinaryField(default=bytes, blank=True)
+    avatar_revision = models.UUIDField(default=uuid.uuid4)
+
+
+class SystemAuditEvent(Entity):
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="system_actions")
+    action = models.CharField(max_length=100)
+    resource = models.CharField(max_length=200)
+    reason = models.TextField()
+    changes = models.JSONField(default=dict)
+from .environment_models import EnvironmentRequest  # noqa: E402,F401
+
+
+class FindingComment(Entity):
+    finding = models.ForeignKey(Finding, on_delete=models.PROTECT, related_name="comments")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    body = models.TextField()
+
+
+class PasswordLoginWindow(models.Model):
+    key = models.CharField(primary_key=True, max_length=64)
+    started_at = models.DateTimeField(db_index=True)
+    failures = models.PositiveIntegerField(default=0)
+
+from .runner_models import RunnerPool  # noqa: E402,F401

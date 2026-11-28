@@ -92,7 +92,7 @@ def test_independent_decision_lifecycle_scope_and_audit(context):
         and history.data["can_approve"] is False
     )
     assert history.data["snapshots"][0]["id"] == snapshot.id
-    outsider = get_user_model().objects.create_user(username="unrelated-admin", is_superuser=True)
+    outsider = get_user_model().objects.create_user(username="unrelated-admin", is_staff=True)
     assert invoke(waivers.FindingWaivers, outsider, f.id).status_code == 404
     assert invoke(waivers.Decision, outsider, row.id, decision).status_code == 404
 

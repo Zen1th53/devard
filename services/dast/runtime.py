@@ -45,41 +45,110 @@ class QuiescentWindow:
             time.sleep(min(0.1, remaining))
 
 
+def engine_args(args):
+    engine = os.environ.get("ASOC_CONTAINER_ENGINE", "podman")
+    if engine not in {"podman", "docker"}:
+        raise BoundaryError("runtime_unavailable")
+    if engine == "docker":
+        args = [
+            arg
+            for arg in args
+            if arg not in {"--http-proxy=false", "--userns=keep-id"}
+            and not arg.startswith("--timeout=")
+        ]
+    return [engine, *args]
+
+
 def command(args, timeout=15):
     try:
-        result = subprocess.run(["podman", *args], capture_output=True, timeout=timeout, check=True)
+        result = subprocess.run(engine_args(args), capture_output=True, timeout=timeout, check=True)
         if len(result.stdout) > MAX_REPORT:
             raise BoundaryError("runtime_output_limit")
-        return result.stdout
+        output = result.stdout
+        if os.environ.get("ASOC_CONTAINER_ENGINE") == "docker":
+            if args[:2] == ["network", "inspect"]:
+                data = json.loads(output)
+                for item in data:
+                    item["internal"] = item.get("Internal")
+                output = json.dumps(data).encode()
+            elif args[0] == "ps" and "json" in args:
+                output = json.dumps(
+                    [json.loads(line) for line in output.splitlines() if line]
+                ).encode()
+        return output
     except (subprocess.SubprocessError, OSError):
         raise BoundaryError("runtime_unavailable") from None
 
 
+def controlled_baseline(lease):
+    return (
+        lease.get("scanner") == "nuclei"
+        and lease.get("profile", {}).get("controlled_baseline") is True
+        and lease["profile"].get("mode", "baseline") in {"baseline", "healthcheck"}
+    )
+
+
 def preflight(lease, allowed_names=()):
-    if lease.get("scanner") not in {"nuclei", "zap"} or not re.fullmatch(
+    if lease.get("scanner") not in {"nuclei", "zap", "nikto"} or not re.fullmatch(
         r"appsec-dast-[a-zA-Z0-9_-]{1,80}", lease.get("network", "")
     ):
         raise BoundaryError("network_not_approved")
+    connection = lease.get("connection")
     parsed = urlsplit(lease.get("origin", ""))
-    if (
-        not (
-            (parsed.scheme, parsed.port) == ("http", 8080)
-            or (
-                (parsed.scheme, parsed.port) == ("https", 8443)
-                and lease["scanner"] == "zap"
-                and lease["profile"].get("mode") in {"baseline", "healthcheck", "scenario"}
-                and isinstance(lease.get("tls_ca_pem"), str)
-                and 1 <= len(lease["tls_ca_pem"]) <= 16384
+    if connection:
+        from services.dast.network_gateway import origin_parts
+
+        try:
+            origin_parts(lease["origin"])
+            if connection.get("mode") not in {"local_docker", "existing"}:
+                raise ValueError()
+            if connection["mode"] == "existing":
+                if (
+                    connection.get("gateway_host") != "appsec-target"
+                    or connection.get("gateway_port") != 8080
+                    or not re.fullmatch(
+                        r"appsec-env-egress-[a-f0-9]{32}", lease.get("gateway_egress_network", "")
+                    )
+                ):
+                    raise ValueError()
+                if (
+                    lease["scanner"] != "zap"
+                    and lease["profile"].get("mode") != "active"
+                    and not controlled_baseline(lease)
+                ):
+                    raise ValueError()
+            elif parsed.hostname != "appsec-target":
+                raise ValueError()
+            if (
+                parsed.scheme == "https"
+                and lease["scanner"] != "zap"
+                and lease["profile"].get("mode") != "active"
+                and not controlled_baseline(lease)
+            ):
+                raise ValueError()
+        except (ValueError, KeyError, TypeError):
+            raise BoundaryError("unsupported_origin") from None
+    else:
+        if (
+            not (
+                (parsed.scheme, parsed.port) == ("http", 8080)
+                or (
+                    (parsed.scheme, parsed.port) == ("https", 8443)
+                    and (lease["scanner"] == "zap" or lease["profile"].get("mode") == "active")
+                    and lease["profile"].get("mode")
+                    in {"baseline", "healthcheck", "scenario", "active", "workflow"}
+                    and isinstance(lease.get("tls_ca_pem"), str)
+                    and 1 <= len(lease["tls_ca_pem"]) <= 16384
+                )
             )
-        )
-        or parsed.hostname != "appsec-target"
-        or parsed.path not in {"", "/"}
-        or parsed.username
-        or parsed.password
-        or parsed.query
-        or parsed.fragment
-    ):
-        raise BoundaryError("unsupported_origin")
+            or parsed.hostname != "appsec-target"
+            or parsed.path not in {"", "/"}
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise BoundaryError("unsupported_origin")
     network = json.loads(command(["network", "inspect", lease["network"]]))[0]
     if network.get("internal") is not True:
         raise BoundaryError("network_not_internal")
@@ -88,8 +157,42 @@ def preflight(lease, allowed_names=()):
         "PortBindings"
     ):
         raise BoundaryError("target_boundary_changed")
-    if set(target.get("NetworkSettings", {}).get("Networks", {})) != {lease["network"]}:
+    expected_networks = {lease["network"]}
+    if connection and connection.get("mode") == "existing":
+        expected_networks.add(lease["gateway_egress_network"])
+        egress = json.loads(command(["network", "inspect", lease["gateway_egress_network"]]))[0]
+        if egress.get("internal") is not False:
+            raise BoundaryError("target_boundary_changed")
+    if set(target.get("NetworkSettings", {}).get("Networks", {})) != expected_networks:
         raise BoundaryError("target_boundary_changed")
+    if connection:
+        target_id = lease["network"].removeprefix("appsec-dast-env-")
+        labels = target.get("Config", {}).get("Labels") or {}
+        expected_image = (
+            lease.get("runtime_image")
+            if connection["mode"] == "existing"
+            else lease.get("application_image")
+        )
+        if (
+            not re.fullmatch(r"[a-f0-9]{32}", target_id)
+            or labels.get("appsec.environment", "").replace("-", "") != target_id
+            or labels.get("appsec.revision") != str(lease.get("environment_revision"))
+            or not isinstance(expected_image, str)
+        ):
+            raise BoundaryError("target_boundary_changed")
+        deployed = json.loads(command(["image", "inspect", expected_image]))[0]
+        if target.get("Image", "").removeprefix("sha256:") != deployed.get("Id", "").removeprefix(
+            "sha256:"
+        ):
+            raise BoundaryError("target_boundary_changed")
+        expected_policy = hashlib.sha256(
+            json.dumps(
+                {"origin": lease["origin"], "allowed_cidrs": connection.get("allowed_cidrs", [])},
+                sort_keys=True,
+            ).encode()
+        ).hexdigest()
+        if labels.get("appsec.policy") != expected_policy:
+            raise BoundaryError("target_boundary_changed")
     peers = json.loads(
         command(["ps", "--filter", "network=" + lease["network"], "--format", "json"])
     )
@@ -104,14 +207,14 @@ def preflight(lease, allowed_names=()):
     image = profile.get("image", "")
     if (
         not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}", image)
-        or profile.get("platform") != "linux/arm64"
+        or profile.get("platform") not in {"linux/arm64", "linux/amd64"}
         or profile.get("license_reviewed") is not True
     ):
         raise BoundaryError("scanner_profile_invalid")
     actual = json.loads(command(["image", "inspect", image]))[0]
     if (
         actual.get("Os") != "linux"
-        or actual.get("Architecture") != "arm64"
+        or actual.get("Architecture") != profile["platform"].split("/")[1]
         or image.split("@")[1]
         not in {actual.get("Digest"), *(v.split("@")[-1] for v in actual.get("RepoDigests", []))}
     ):
@@ -120,14 +223,60 @@ def preflight(lease, allowed_names=()):
         ROOT
         / "scanners/adapters"
         / lease["scanner"]
-        / ("headers.json" if lease["scanner"] == "nuclei" else "baseline.json")
+        / (
+            "active.json"
+            if lease["profile"].get("mode") == "active"
+            else "headers.json"
+            if lease["scanner"] == "nuclei"
+            else "baseline.json"
+        )
     )
     if hashlib.sha256(rules.read_bytes()).hexdigest() != profile.get("rules_sha256"):
         raise BoundaryError("scanner_rules_changed")
+    if (
+        profile.get("mode") == "active" and lease["scanner"] in {"nikto", "nuclei"}
+    ) or controlled_baseline(lease):
+        engine = Path(profile.get("engine_path", ""))
+        try:
+            manifest = json.loads((engine / "manifest.json").read_bytes())
+            if len(manifest["files"]) > 25000:
+                raise ValueError()
+            observed = {}
+            for filename, digest in manifest["files"].items():
+                path = Path(filename)
+                if path.is_absolute() or ".." in path.parts:
+                    raise ValueError()
+                file = engine / "engine" / path
+                if file.is_symlink():
+                    raise ValueError()
+                with file.open("rb") as stream:
+                    actual = hashlib.file_digest(stream, "sha256").hexdigest()
+                if actual != digest:
+                    raise ValueError()
+                observed[filename] = actual
+            if hashlib.sha256(
+                json.dumps(observed, sort_keys=True).encode()
+            ).hexdigest() != profile.get("engine_sha256"):
+                raise ValueError()
+        except (ValueError, KeyError, OSError, TypeError):
+            raise BoundaryError("scanner_engine_changed") from None
     if not 1 <= profile.get("max_rps", 0) <= 25:
         raise BoundaryError("invalid_rate_limit")
     auth = lease.get("auth")
-    if auth:
+    if isinstance(auth, dict) and auth.get("type") == "workflow":
+        from services.dast.auth_workflow import validate_runtime_profile
+
+        if parsed.scheme != "https" or (
+            lease["scanner"] != "zap"
+            and profile.get("mode") != "active"
+            and not controlled_baseline(lease)
+        ):
+            raise BoundaryError("auth_profile_invalid")
+        try:
+            validate_runtime_profile(auth)
+        except (ValueError, TypeError, KeyError):
+            raise BoundaryError("auth_profile_invalid") from None
+    elif auth:
         if (
             not isinstance(auth, dict)
             or auth.get("type") not in {"bearer", "cookie", "form"}
@@ -203,9 +352,10 @@ def argv(lease, workspace, name):
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--pids-limit=256",
-        "--memory=" + ("2048m" if scanner == "zap" else "512m"),
+        "--memory="
+        + ("2048m" if scanner == "zap" or lease["profile"].get("mode") == "active" else "512m"),
         "--cpus=1",
-        "--timeout=280",
+        "--timeout=" + str(int(lease["profile"].get("timeout_seconds", 270)) + 30),
         "--tmpfs",
         "/tmp:rw,nosuid,noexec,size=384m",
         "--userns=keep-id",
@@ -218,7 +368,15 @@ def argv(lease, workspace, name):
         "--volume",
         str(workspace) + ":/work:rw,Z",
     ]
-    if scanner == "zap":
+    if (
+        lease["profile"].get("mode") == "active" and scanner in {"nikto", "nuclei"}
+    ) or controlled_baseline(lease):
+        result += ["--volume", lease["profile"]["engine_path"] + "/engine:/engine:ro,Z"]
+    if (
+        scanner == "zap"
+        or lease["profile"].get("mode") in {"active", "workflow"}
+        or controlled_baseline(lease)
+    ):
         return result + [
             "--entrypoint",
             "python3",
@@ -228,9 +386,7 @@ def argv(lease, workspace, name):
     return result + [lease["profile"]["image"], *nuclei_args(lease)]
 
 
-def nuclei_args(
-    lease, template="/work/checks", output="/work/report.jsonl", urls="/work/urls.txt"
-):
+def nuclei_args(lease, template="/work/checks", output="/work/report.jsonl", urls="/work/urls.txt"):
     return [
         "-l",
         urls,
@@ -318,9 +474,9 @@ def run_container(lease, workspace, name, check, probe=False, window=None):
     out = workspace / ("probe-output" if probe else "engine-output")
     with out.open("wb") as output:
         process = subprocess.Popen(
-            ["podman", *argv(lease, workspace, name)], stdout=output, stderr=subprocess.STDOUT
+            engine_args(argv(lease, workspace, name)), stdout=output, stderr=subprocess.STDOUT
         )
-        deadline = time.monotonic() + 270
+        deadline = time.monotonic() + int(lease["profile"].get("timeout_seconds", 270)) + 20
         last_auth = time.monotonic()
         try:
             while process.poll() is None:
@@ -332,6 +488,7 @@ def run_container(lease, workspace, name, check, probe=False, window=None):
                 if (
                     not probe
                     and lease["scanner"] == "nuclei"
+                    and lease["profile"].get("mode") != "active"
                     and lease.get("auth")
                     and time.monotonic() - last_auth > 10
                 ):
@@ -372,7 +529,7 @@ def run_container(lease, workspace, name, check, probe=False, window=None):
             return process.returncode
         finally:
             subprocess.run(
-                ["podman", "rm", "--force", name],
+                engine_args(["rm", "--force", name]),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=15,
@@ -383,9 +540,9 @@ def run_container(lease, workspace, name, check, probe=False, window=None):
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 process.kill()
-                process.wait()
+                process.wait(timeout=5)
             subprocess.run(
-                ["podman", "rm", "--force", name],
+                engine_args(["rm", "--force", name]),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=15,
@@ -412,7 +569,7 @@ def nuclei_probe(lease, workspace, name, check, window=None):
     base[base.index("/work/urls.txt")] = "/work/probe-urls.txt"
     out = workspace / "probe-stdout"
     with out.open("wb") as output:
-        process = subprocess.Popen(["podman", *base], stdout=output, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(engine_args(base), stdout=output, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 30
             while process.poll() is None:
@@ -424,7 +581,7 @@ def nuclei_probe(lease, workspace, name, check, window=None):
                 raise BoundaryError("healthcheck_failed")
         finally:
             subprocess.run(
-                ["podman", "rm", "--force", name],
+                engine_args(["rm", "--force", name]),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=15,
@@ -433,7 +590,7 @@ def nuclei_probe(lease, workspace, name, check, window=None):
                 process.terminate()
                 process.wait(timeout=5)
             subprocess.run(
-                ["podman", "rm", "--force", name],
+                engine_args(["rm", "--force", name]),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=15,
@@ -464,7 +621,11 @@ def normalize(lease, raw):
     parsed = urlsplit(lease["origin"])
     result = []
     for row in raw:
-        if lease["scanner"] == "nuclei":
+        if (
+            lease["scanner"] == "nuclei"
+            and lease["profile"].get("mode") != "active"
+            and not controlled_baseline(lease)
+        ):
             info = row.get("info", {})
             url = row.get("matched-at", "")
             cwe = info.get("classification", {}).get("cwe-id", [])
@@ -483,19 +644,33 @@ def normalize(lease, raw):
             }
         else:
             item = {
-                "template_id": "zap-" + str(row.get("pluginId", "")),
+                "template_id": str(row.get("pluginId", ""))
+                if controlled_baseline(lease)
+                else lease["scanner"] + "-" + str(row.get("pluginId", "")),
                 "title": row.get("name", ""),
                 "severity": {"informational": "info"}.get(
                     str(row.get("risk", "info")).lower(), str(row.get("risk", "info")).lower()
                 ),
                 "endpoint": row.get("url", ""),
-                "method": row.get("method", "GET"),
+                "method": str(
+                    row.get("method")
+                    or ("UNKNOWN" if lease["profile"].get("mode") == "active" else "GET")
+                )
+                .strip()
+                .upper(),
                 "cwe": "CWE-" + str(row.get("cweid", "")),
                 "description": row.get("description", ""),
                 "remediation": row.get("solution", ""),
-                "matcher": "passive-alert",
+                "matcher": "http-header-check"
+                if controlled_baseline(lease)
+                else "active-alert"
+                if lease["profile"].get("mode") == "active"
+                else "passive-alert",
             }
         endpoint = urlsplit(item["endpoint"])
+        for field in ("http_request", "http_response"):
+            if field in row:
+                item[field] = str(row[field])[:3500]
         if (
             (endpoint.scheme, endpoint.netloc) != (parsed.scheme, parsed.netloc)
             or endpoint.username
@@ -509,7 +684,11 @@ def normalize(lease, raw):
             value = str(item[field])[:1000]
             secret = (lease.get("auth") or {}).get("value")
             item[field] = value.replace(secret, "[REDACTED]") if secret else value
-        if item["severity"] not in {"info", "low", "medium", "high", "critical"}:
+        if item["severity"] not in (
+            {"info", "low", "medium", "high", "critical", "unknown"}
+            if lease["profile"].get("mode") == "active"
+            else {"info", "low", "medium", "high", "critical"}
+        ):
             raise BoundaryError("unknown_severity")
         result.append(item)
     if len(result) > 1000:
@@ -521,8 +700,22 @@ def normalize(lease, raw):
 
 
 def scan(lease, check=lambda: None):
+    if "pool_provision" in lease:
+        from .environments import provision
+        check()
+        # A pool worker may be a different host from the connection-check worker.
+        # Recreate the same approved single-origin gateway locally before preflight.
+        provision(lease["pool_provision"], check)
     rules = preflight(lease)
     deployment = observe_deployment(lease)
+    external = None
+    if lease.get("deployment_attestation"):
+        from .deployment_probe import failure, observe, verify_observation
+
+        try:
+            external = verify_observation(observe(lease, check), lease["deployment_attestation"])
+        except (ValueError, KeyError, OSError, BoundaryError) as error:
+            return failure(lease["deployment_attestation"], error)
     window = QuiescentWindow()
     urls, partial = paths(lease)
     if lease["profile"].get("mode") == "scenario":
@@ -536,6 +729,17 @@ def scan(lease, check=lambda: None):
             or not lease["origin"].startswith("https://")
         ):
             raise BoundaryError("invalid_scenario")
+    operations = []
+    if lease["profile"].get("mode") in {"active", "workflow"}:
+        from services.dast.operations import compile_operations
+
+        operation_spec = lease.get("openapi", {})
+        if lease["profile"].get("mode") == "active":
+            operation_spec = {k: v for k, v in operation_spec.items() if k != "x-asoc-workflow"}
+        operations, omitted = compile_operations(operation_spec)
+        partial = bool(omitted)
+        if lease["profile"].get("mode") == "workflow" and not operations:
+            raise BoundaryError("empty_workflow")
     name = "appsec-dast-scan-" + str(lease["run_id"]).replace("-", "")
     with tempfile.TemporaryDirectory(prefix="appsec-dast-") as directory:
         workspace = Path(directory)
@@ -546,35 +750,95 @@ def scan(lease, check=lambda: None):
         (workspace / "probe-urls.txt").write_text(lease["origin"].rstrip("/") + "\n")
         auth = lease.get("auth")
         headers = []
-        if auth and lease["scanner"] == "nuclei":
+        if (
+            auth
+            and lease["scanner"] == "nuclei"
+            and lease["profile"].get("mode") != "active"
+            and not controlled_baseline(lease)
+        ):
             headers = [
                 ("Authorization: Bearer " if auth["type"] == "bearer" else "Cookie: ")
                 + auth["value"]
             ]
         (workspace / "nuclei.yaml").write_text(json.dumps({"header": headers}))
         (workspace / "nuclei.yaml").chmod(0o600)
-        if lease["scanner"] == "zap":
+        if (
+            lease["scanner"] == "zap"
+            or lease["profile"].get("mode") in {"active", "workflow"}
+            or controlled_baseline(lease)
+        ):
             shutil.copyfile(ROOT / "services/dast/zap_wrapper.py", workspace / "zap_wrapper.py")
+            shutil.copyfile(ROOT / "services/dast/active.py", workspace / "active.py")
+            shutil.copyfile(ROOT / "services/dast/operations.py", workspace / "operations.py")
+            shutil.copyfile(ROOT / "services/dast/workflow.py", workspace / "workflow.py")
+            shutil.copyfile(
+                ROOT / "services/dast/postman_scripts.py", workspace / "postman_scripts.py"
+            )
+            from services.dast.script_runtime import stage
+
+            stage(workspace)
+            shutil.copyfile(
+                ROOT / "services/dast/request_bodies.py", workspace / "request_bodies.py"
+            )
+            shutil.copyfile(ROOT / "services/dast/auth_workflow.py", workspace / "auth_workflow.py")
+            shutil.copyfile(
+                ROOT / "services/dast/network_gateway.py", workspace / "network_gateway.py"
+            )
             (workspace / "config.json").write_text(
                 json.dumps(
                     {
+                        "controlled_baseline": controlled_baseline(lease),
                         "origin": lease["origin"],
+                        "connection": lease.get("connection"),
                         "paths": urls,
                         "tls_ca_pem": lease.get("tls_ca_pem"),
                         "max_rps": lease["profile"]["max_rps"],
                         "auth": auth,
                         "mode": lease["profile"].get("mode", "baseline"),
+                        "scanner": lease["scanner"],
+                        "operations": operations,
+                        "variables": lease.get("openapi", {})
+                        .get("x-asoc-workflow", {})
+                        .get("variables", {}),
+                        "timeout_seconds": lease["profile"].get("timeout_seconds", 1800),
+                        "excluded_paths": lease.get("openapi", {}).get("x-asoc-excluded-paths", []),
+                        "template_groups": lease["profile"].get("template_groups", []),
+                        "rule_count": lease["profile"].get("rule_count", 0),
                     }
                 )
             )
             (workspace / "config.json").chmod(0o600)
+            if controlled_baseline(lease):
+                checks = workspace / "checks"
+                checks.mkdir()
+                for index, template in enumerate(json.loads(rules.read_bytes())):
+                    (checks / f"{index}.yaml").write_text(json.dumps(template))
             run_container(lease, workspace, name, check)
             report = workspace / "report.json"
             if not report.exists() or report.stat().st_size > MAX_REPORT:
                 raise BoundaryError("report_missing")
             payload = json.loads(report.read_text())
             health = payload["health"]
+            if payload.get("status") == "failed":
+                if payload.get("diagnostic_code") not in {
+                    "auth_workflow_failed",
+                    "auth_identity_mismatch",
+                    "auth_token_missing",
+                    "auth_refresh_exhausted",
+                }:
+                    raise BoundaryError("report_invalid")
+                check()
+                return {
+                    "status": "failed",
+                    "diagnostic_code": payload["diagnostic_code"],
+                    "results": [],
+                    "health": health,
+                }
             raw = payload["alerts"]
+            if "active" in health:
+                partial |= not health["active"]["completed"] or health["active"]["blocked"] > 0
+            if "workflow" in health:
+                partial |= any(step.get("outcome") != "passed" for step in health["workflow"])
             if "scenario" in health:
                 partial |= any(not 200 <= step["status"] < 300 for step in health["scenario"])
         else:
@@ -594,6 +858,16 @@ def scan(lease, check=lambda: None):
             if observe_deployment(lease) != deployment:
                 raise BoundaryError("deployment_changed")
             health["deployment"] = deployment[0]
+        if external is not None:
+            try:
+                verify_observation(observe(lease, check), lease["deployment_attestation"])
+            except (ValueError, KeyError, OSError, BoundaryError) as error:
+                return failure(lease["deployment_attestation"], error, before_verified=True)
+            health["deployment_attestation"] = {
+                **external,
+                "before_verified": True,
+                "after_verified": True,
+            }
         results = normalize(lease, raw)
         healthcheck = lease["profile"].get("mode") == "healthcheck"
         return {
@@ -602,6 +876,10 @@ def scan(lease, check=lambda: None):
             if healthcheck
             else "scenario_partial"
             if partial and lease["profile"].get("mode") == "scenario"
+            else "active_partial"
+            if partial and lease["profile"].get("mode") == "active"
+            else "workflow_partial"
+            if partial and lease["profile"].get("mode") == "workflow"
             else "baseline_get_only"
             if partial
             else "",

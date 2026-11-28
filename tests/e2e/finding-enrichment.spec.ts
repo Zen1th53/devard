@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { login } from "./auth";
 const root = path.resolve(process.cwd(), "../..");
-const finding = "5f821d48-e37b-44ee-8572-f21d4d953259";
+const finding = JSON.parse(fs.readFileSync(path.join(root, ".local/evidence/browser-fixtures.json"), "utf8")).codeql_finding;
 test("enriched CodeQL finding presents guidance, ownership, SLA and coverage", async ({
   page,
 }) => {
@@ -124,7 +124,7 @@ test("OSV findings expose fixed versions from the real expanded scanner report",
   );
   const proof = JSON.parse(
     fs.readFileSync(
-      path.join(root, ".local/evidence/source-checks.json"),
+      path.join(root, ".local/evidence/browser-fixtures.json"),
       "utf8",
     ),
   );
@@ -134,7 +134,7 @@ test("OSV findings expose fixed versions from the real expanded scanner report",
       "/api/v1/projects/" +
         proof.project_id +
         "/findings?run_id=" +
-        proof.run_id +
+        proof.osv_run_id +
         "&scanner=osv",
     )
   ).json();

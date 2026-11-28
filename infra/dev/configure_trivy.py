@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import tarfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -60,23 +61,41 @@ def main():
         != layer["digest"].split(":")[1]
     ):
         temporary = archive.with_suffix(".part")
-        digest = hashlib.sha256()
-        size = 0
-        with requests.get(
-            "https://ghcr.io/v2/" + repo + "/blobs/" + layer["digest"],
-            headers=headers,
-            stream=True,
-            timeout=(10, 60),
-        ) as download:
-            download.raise_for_status()
-            with temporary.open("wb") as out:
-                for chunk in download.iter_content(1024 * 1024):
-                    size += len(chunk)
-                    if size > layer["size"]:
-                        raise SystemExit("Database size mismatch")
-                    digest.update(chunk)
-                    out.write(chunk)
-        if size != layer["size"] or digest.hexdigest() != layer["digest"].split(":")[1]:
+        identity = temporary.with_suffix(".digest")
+        if not identity.exists() or identity.read_text() != layer["digest"]:
+            temporary.unlink(missing_ok=True)
+            identity.write_text(layer["digest"])
+        for attempt in range(30):
+            offset = temporary.stat().st_size if temporary.exists() else 0
+            if offset == layer["size"]:
+                break
+            try:
+                with requests.get(
+                    "https://ghcr.io/v2/" + repo + "/blobs/" + layer["digest"],
+                    headers={**headers, **({"Range": f"bytes={offset}-"} if offset else {})},
+                    stream=True,
+                    timeout=(15, 60),
+                ) as download:
+                    download.raise_for_status()
+                    append = offset > 0 and download.status_code == 206
+                    if append and not download.headers.get("Content-Range", "").startswith(
+                        f"bytes {offset}-"
+                    ):
+                        raise SystemExit("Invalid resumed database range")
+                    with temporary.open("ab" if append else "wb") as out:
+                        for chunk in download.iter_content(256 * 1024):
+                            out.write(chunk)
+                            if out.tell() > layer["size"]:
+                                raise SystemExit("Database size mismatch")
+            except requests.RequestException:
+                if attempt == 29:
+                    raise
+                time.sleep(1)
+        if (
+            temporary.stat().st_size != layer["size"]
+            or hashlib.file_digest(temporary.open("rb"), "sha256").hexdigest()
+            != layer["digest"].split(":")[1]
+        ):
             raise SystemExit("Database hash mismatch")
         temporary.replace(archive)
     db = cache / "cache/db"

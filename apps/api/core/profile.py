@@ -108,6 +108,32 @@ def inventory_profile(scanner):
             key: profile[key]
             for key in ("image", "scanner_version", "rules_sha256", "platform", "license_reviewed")
         }
+        if scanner == "osv" and "go_resolution" in profile:
+            resolver = profile["go_resolution"]
+            if (not isinstance(resolver, dict) or set(resolver) != {"image", "go_version"}
+                or not isinstance(resolver["image"], str)
+                or not re.fullmatch(r"[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}", resolver["image"])
+                or not isinstance(resolver["go_version"], str)
+                or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", resolver["go_version"])):
+                raise ValueError()
+            selected["go_resolution"] = resolver
+            selected["analysis_scope"] = "resolved-dependency-inventory"
+        if scanner == "checkov" and "severity_policy" in profile:
+            from scanners.adapters.source_full import builtin_checks
+
+            policy = profile["severity_policy"]
+            if (
+                not isinstance(policy, dict)
+                or set(policy) != {"version", "rules"}
+                or not isinstance(policy["version"], str)
+                or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", policy["version"])
+                or not isinstance(policy["rules"], dict)
+                or not policy["rules"]
+                or any(key not in builtin_checks() or value not in {"low", "medium", "high", "critical"}
+                       for key, value in policy["rules"].items())
+            ):
+                raise ValueError()
+            selected["severity_policy"] = policy
         if scanner in {"grype", "trivy", "osv"}:
             for field in (
                 "database_sha256",
@@ -117,11 +143,29 @@ def inventory_profile(scanner):
             ):
                 selected[field] = profile[field]
             built = datetime.fromisoformat(profile["database_built_at"].replace("Z", "+00:00"))
+            fresh_at = built
+            if scanner == "osv" and "database_verification" in profile:
+                from scanners.adapters.source_full import LOCKFILES, bundle_digest
+                verification = profile["database_verification"]
+                if set(verification) != set(LOCKFILES):
+                    raise ValueError("Incomplete OSV verification")
+                if bundle_digest({k: v["sha256"] for k, v in verification.items()}) != profile["database_sha256"]:
+                    raise ValueError("OSV verification hash mismatch")
+                dates = []
+                for row in verification.values():
+                    checked = datetime.fromisoformat(row["verified_at"])
+                    modified = datetime.fromisoformat(row["last_modified"])
+                    if checked.tzinfo is None or modified.tzinfo is None or modified > checked or checked > datetime.now(timezone.utc) + timedelta(minutes=5):
+                        raise ValueError("Invalid OSV verification date")
+                    dates.append(checked)
+                fresh_at = min(dates)
+                selected["database_verified_at"] = fresh_at.isoformat()
+                selected["database_verification"] = verification
             if not re.fullmatch(
                 r"[a-f0-9]{64}", profile["database_sha256"]
             ) or built > datetime.now(timezone.utc) + timedelta(minutes=5):
                 raise ValueError()
-            if datetime.now(timezone.utc) - built > timedelta(hours=72):
+            if datetime.now(timezone.utc) - fresh_at > timedelta(hours=72):
                 raise ProfileUnavailable(
                     f"База уязвимостей {scanner} старше 72 часов. Обновите подготовленный снимок базы."
                 )

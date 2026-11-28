@@ -1,0 +1,13 @@
+ARG NODE_IMAGE
+ARG CADDY_IMAGE
+FROM ${NODE_IMAGE} AS build
+WORKDIR /build
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/web/package.json apps/web/package.json
+RUN npm install --global pnpm@10.22.0 && pnpm install --frozen-lockfile
+COPY apps/web apps/web
+COPY packages packages
+COPY integrations integrations
+RUN pnpm --dir apps/web build
+FROM ${CADDY_IMAGE}
+COPY --from=build /build/apps/web/dist /srv/devard

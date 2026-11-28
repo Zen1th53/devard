@@ -4,6 +4,7 @@ Requires migrations, approved internal fixture config and the existing API tunne
 Never prints a registry token, capability or application authorization credential.
 """
 
+import argparse
 import hashlib
 import json
 import os
@@ -15,6 +16,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--active", action="store_true", help="Enroll a separate active DAST worker including Nikto"
+    )
+    args = parser.parse_args()
+    suffix = "-active" if args.active else ""
+    worker_name = "local-dast" + suffix + "-worker"
+    unit_name = "appsec-dast" + suffix + ".service"
+    identity_name = "dast" + suffix + "-identity.json"
     os.environ.update(json.loads((ROOT / ".local/dev-env.json").read_text()))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
     sys.path.insert(0, str(ROOT / "apps/api"))
@@ -29,10 +39,11 @@ def main():
 
     state = json.loads((ROOT / ".local/dast-state.json").read_text())
     project_id = state["project_id"]
-    path = ROOT / ".local/dast-runner-identity.json"
+    path = ROOT / (".local/dast" + suffix + "-runner-identity.json")
+    scanners = ["nuclei", "zap", "nikto"] if args.active else state["scanners"]
     saved = json.loads(path.read_text()) if path.exists() else {}
     row = RunnerIdentity.objects.filter(
-        project_id=project_id, name="local-dast-worker", revoked_at__isnull=True
+        project_id=project_id, name=worker_name, revoked_at__isnull=True
     ).first()
     if (
         not row
@@ -41,7 +52,7 @@ def main():
     ):
         request = APIRequestFactory().post(
             "/",
-            {} if row else {"name": "local-dast-worker", "scanners": state["scanners"]},
+            {} if row else {"name": worker_name, "scanners": scanners},
             format="json",
         )
         force_authenticate(request, user=get_user_model().objects.get(username="owner"))
@@ -60,11 +71,17 @@ def main():
         private_json(path, saved)
     home = guest("sh", "-c", 'printf %s "$HOME"').stdout.decode()
     guest("mkdir", "-p", home + "/.config/appsec", home + "/.config/systemd/user")
+    unit_source = ROOT / ".local" / unit_name
+    unit_source.write_text(
+        (ROOT / "infra/dev/appsec-dast.service")
+        .read_text()
+        .replace("dast-identity.json", identity_name)
+    )
     for source, destination in [
-        (path, home + "/.config/appsec/dast-identity.json"),
+        (path, home + "/.config/appsec/" + identity_name),
         (
-            ROOT / "infra/dev/appsec-dast.service",
-            home + "/.config/systemd/user/appsec-dast.service",
+            unit_source,
+            home + "/.config/systemd/user/" + unit_name,
         ),
     ]:
         subprocess.run(
@@ -73,13 +90,11 @@ def main():
             check=True,
             stdout=subprocess.DEVNULL,
         )
-    guest("chmod", "600", home + "/.config/appsec/dast-identity.json")
+    guest("chmod", "600", home + "/.config/appsec/" + identity_name)
     guest("systemctl", "--user", "daemon-reload")
-    guest("systemctl", "--user", "enable", "appsec-dast.service")
-    guest("systemctl", "--user", "restart", "appsec-dast.service")
-    assert (
-        guest("systemctl", "--user", "is-active", "appsec-dast.service").stdout.strip() == b"active"
-    )
+    guest("systemctl", "--user", "enable", unit_name)
+    guest("systemctl", "--user", "restart", unit_name)
+    assert guest("systemctl", "--user", "is-active", unit_name).stdout.strip() == b"active"
     print("Project-scoped DAST identity installed privately; Linux worker active")
 
 

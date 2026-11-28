@@ -1,0 +1,27 @@
+[Unit]
+Description=Devard production API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=appsec
+Group=appsec
+WorkingDirectory=/opt/appsec
+ExecStart=/opt/appsec/.venv/bin/python -m infra.ops.serve --env-file /etc/appsec/runtime.json
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+LimitNOFILE=65536
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

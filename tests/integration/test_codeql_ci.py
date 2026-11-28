@@ -168,16 +168,22 @@ def test_mixed_build_dependent_languages_block_full_coverage(job, settings, monk
         {"path": "App.kt"},
     ]
     codeql = codeql_ci.enqueue(run, temporal=False)
-    assert codeql.profile["uncovered_languages"] == ["Kotlin", "Rust", "Swift"]
+    assert codeql.profile["uncovered_languages"] == ["Rust"]
     execution.store_report(lease["attempt_id"], semgrep_report([]))
     execution.finalize(lease["attempt_id"], {"outcome": "completed", "exit_code": 0})
     snapshot.save(update_fields=["manifest"])
-    monkeypatch.setattr(codeql_ci, "scan", lambda *args: sarif())
+    import copy
+    document = sarif()
+    original_run = document["runs"][0]
+    document["runs"] = [copy.deepcopy(original_run) for _ in range(3)]
+    for language, row in zip(["java", "python", "swift"], document["runs"]):
+        row["automationDetails"] = {"id": language + "/"}
+    monkeypatch.setattr(codeql_ci, "scan", lambda *args: document)
     assert codeql_ci.process_next(None, None)
     codeql.refresh_from_db()
     run.refresh_from_db()
     assert codeql.status == "succeeded" and codeql.coverage == "partial"
-    assert codeql.attempts.get().diagnostic_code == "codeql_uncovered:Kotlin,Rust,Swift"
+    assert codeql.attempts.get().diagnostic_code == "codeql_uncovered:Rust"
     state, reasons, _ = verdict(
         capture(run, timezone.now()), {**BASELINE, "required_scanners": ["codeql"]}
     )

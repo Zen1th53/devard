@@ -157,7 +157,7 @@ def test_cancel_and_interrupted_import_do_not_create_run(source):
 
 def test_binding_scope_config_permissions_and_role_matrix(source, settings):
     first, user, viewer, c, server, path = source
-    outsider = get_user_model().objects.create_user(username="foreign", is_superuser=True)
+    outsider = get_user_model().objects.create_user(username="foreign", is_staff=True)
     endpoint = f"/api/v1/projects/{first.project_id}/repository"
     assert api(outsider).get(endpoint).status_code == 404
     assert api(viewer).post(endpoint, {"secret_ref": "scoped"}, format="json").status_code == 403

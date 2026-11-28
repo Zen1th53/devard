@@ -11,6 +11,8 @@ from pathlib import Path
 from .languages import TOOLS
 
 BASE = {
+    "kotlin": "https://github.com/JetBrains/kotlin/releases/download/v2.3.21/",
+    "rust": "https://static.rust-lang.org/dist/2026-11-12/",
     "javascript": "https://nodejs.org/dist/v22.23.3/",
     "go": "https://go.dev/dl/",
     "csharp": "https://dotnetcli.blob.core.windows.net/dotnet/Sdk/8.0.428/",

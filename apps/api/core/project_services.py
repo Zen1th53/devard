@@ -7,7 +7,7 @@ from django.db.models import Q
 from django.http import Http404
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from .authorization import authorize, can_create_project
+from .authorization import authorize, can_create_project, is_system_admin
 from .models import (
     AuditEvent,
     Group,
@@ -20,6 +20,8 @@ from .models import (
 
 
 def visible_organizations(user):
+    if is_system_admin(user):
+        return Organization.objects.all()
     return Organization.objects.filter(
         Q(organizationmembership__user=user)
         | Q(project__membership__user=user)
@@ -77,7 +79,9 @@ def create_group(user, organization_id, name, parent_id=None):
     return group
 
 
-def eligible_users(organization_id):
+def eligible_users(organization_id, actor=None):
+    if actor is not None and is_system_admin(actor):
+        return get_user_model().objects.filter(is_active=True)
     return (
         get_user_model()
         .objects.filter(is_active=True)
@@ -105,7 +109,7 @@ def grant_group_role(actor, group_id, user_id, role):
         raise ValidationError("Unknown role")
     if role == "security_approver" and actor.id == user_id:
         raise PermissionDenied("Cannot grant yourself independent approval authority")
-    user = eligible_users(group.organization_id).filter(id=user_id).first()
+    user = eligible_users(group.organization_id, actor).filter(id=user_id).first()
     if user is None:
         raise Http404
     membership, created = GroupMembership.objects.get_or_create(group=group, user=user, role=role)
@@ -154,7 +158,7 @@ def grant_role(actor, project_id, user_id, role):
         raise PermissionDenied("Only Owner can assign this role")
     if role == "security_approver" and user_id == actor.id:
         raise PermissionDenied("Cannot grant yourself independent approval authority")
-    user = eligible_users(project.organization_id).filter(id=user_id).first()
+    user = eligible_users(project.organization_id, actor).filter(id=user_id).first()
     if user is None:
         raise Http404
     membership, created = Membership.objects.get_or_create(project=project, user=user, role=role)

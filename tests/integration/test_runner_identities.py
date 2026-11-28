@@ -76,7 +76,7 @@ def test_enrollment_scope_permissions_csrf_and_private_metadata(enrolled):
         .status_code
         == 403
     )
-    stranger = get_user_model().objects.create_user(username="unrelated", is_superuser=True)
+    stranger = get_user_model().objects.create_user(username="unrelated", is_staff=True)
     assert human(stranger).get(endpoint).status_code == 404
     public = human(viewer).get(endpoint)
     assert public.status_code == 200 and public.data["can_manage"] is False
@@ -85,7 +85,7 @@ def test_enrollment_scope_permissions_csrf_and_private_metadata(enrolled):
     )
     assert "token" not in public.data["results"][0]
     assert (
-        c.post(endpoint, {"name": "bad", "scanners": ["nikto"]}, format="json").status_code == 400
+        c.post(endpoint, {"name": "bad", "scanners": ["unknown-scanner"]}, format="json").status_code == 400
     )
     assert lease(raw, project_id="other").status_code == 400
     assert lease(raw, scanners=["gitleaks"]).status_code == 400

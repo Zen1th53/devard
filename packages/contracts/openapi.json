@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "AppSec stage 0 \u2014 draft",
+    "title": "AppSec stage 0 — draft",
     "version": "0.1.0"
   },
   "servers": [
@@ -6457,7 +6457,1376 @@
         "x-permission": "project:read"
       }
     },
-    "/api/v1/findings/{id}/enrichment": {
+    "/projects/{id}/triage-policy": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Versioned triage policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingPolicy"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "operationId": "projectTriagePolicy",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingPolicyInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingPolicy"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "operationId": "projectTriagePolicyUpdate",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/organizations/{id}/triage-policy": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Versioned triage policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingPolicy"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "operationId": "organizationTriagePolicy",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingPolicyInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingPolicy"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "operationId": "organizationTriagePolicyUpdate",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/findings/{id}/line-history": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "line",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Commit attribution for the exact saved source line; defect introduction is not inferred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingLineHistory"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "findingLineHistory",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/dast/targets/{target_id}/workflow": {
+      "get": {
+        "operationId": "dastWorkflowGet",
+        "x-permission": "target:edit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastWorkflowDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        }
+      },
+      "put": {
+        "operationId": "dastWorkflowUpdate",
+        "x-permission": "target:edit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DastWorkflowDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unavailable approved profile"
+          },
+          "403": {
+            "description": "Permission, CSRF or revoked service identity denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Conflict; refresh current state"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DastWorkflowUpdate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments": {
+      "get": {
+        "operationId": "environmentsList",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environments"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        }
+      },
+      "post": {
+        "operationId": "environmentCreate",
+        "x-permission": "target:edit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/catalog": {
+      "get": {
+        "operationId": "environmentCatalog",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentCatalog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/templates": {
+      "post": {
+        "operationId": "environmentTemplateCreate",
+        "x-permission": "organization:owner or superuser",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentTemplateInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/settings": {
+      "get": {
+        "operationId": "environmentSettings",
+        "x-permission": "organization:owner or superuser",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        }
+      },
+      "put": {
+        "operationId": "environmentSettingsUpdate",
+        "x-permission": "organization:owner or superuser",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentSettingsInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/{target_id}": {
+      "get": {
+        "operationId": "environmentGet",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        }
+      },
+      "put": {
+        "operationId": "environmentUpdate",
+        "x-permission": "target:edit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentUpdate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/{target_id}/operations": {
+      "post": {
+        "operationId": "environmentOperationCreate",
+        "x-permission": "target:edit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentOperation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentOperationInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/{target_id}/operations/{operation_id}/cancel": {
+      "post": {
+        "operationId": "environmentOperationCancel",
+        "x-permission": "target:edit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentOperation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/{target_id}/submit": {
+      "post": {
+        "operationId": "environmentSubmit",
+        "x-permission": "target:edit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentSubmitInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/{target_id}/approve": {
+      "post": {
+        "operationId": "environmentApprove",
+        "x-permission": "target:approve",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentApprovalInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/environments/lease": {
+      "post": {
+        "operationId": "environmentLease",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "dastRunnerIdentity": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentLease"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          },
+          "204": {
+            "description": "No eligible operation"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentLeaseInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/environments/operations/{operation_id}/state": {
+      "get": {
+        "operationId": "environmentOperationState",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "dastCapability": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentOperationState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        }
+      },
+      "post": {
+        "operationId": "environmentOperationStatePost",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "dastCapability": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentOperationState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        }
+      }
+    },
+    "/internal/environments/operations/{operation_id}/complete": {
+      "post": {
+        "operationId": "environmentOperationComplete",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "dastCapability": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentOperation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentCompletion"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/{target_id}/oidc-session": {
+      "get": {
+        "operationId": "environmentOIDCSession",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentOIDCSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/{target_id}/oidc/begin": {
+      "post": {
+        "operationId": "environmentOIDCBegin",
+        "x-permission": "authprofile:use",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentOIDCBegin"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentOIDCBeginInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/environments/oidc/callback": {
+      "get": {
+        "operationId": "environmentOIDCCallback",
+        "x-permission": "authprofile:use",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authenticated browser and expected provider identity confirmed. No tokens in HTML.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Expired, consumed, changed or untrusted sign-in"
+          }
+        }
+      }
+    },
+    "/findings/{id}/enrichment": {
       "get": {
         "operationId": "findingEnrichment",
         "parameters": [
@@ -6482,10 +7851,15 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
       }
     },
-    "/api/v1/findings/{id}/assessment": {
+    "/findings/{id}/assessment": {
       "get": {
         "operationId": "findingAssessment",
         "parameters": [
@@ -6510,7 +7884,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
       },
       "post": {
         "operationId": "updateFindingAssessment",
@@ -6552,10 +7931,15 @@
           "409": {
             "description": "Assessment revision changed"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
       }
     },
-    "/api/v1/findings/{id}/source": {
+    "/findings/{id}/source": {
       "get": {
         "operationId": "findingSourceStep",
         "parameters": [
@@ -6651,7 +8035,1503 @@
           "404": {
             "description": "Finding snapshot unavailable"
           }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/environments/{target_id}/deployment-attestations": {
+      "get": {
+        "operationId": "environmentDeploymentAttestations",
+        "x-permission": "project:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentAttestations"
+                }
+              }
+            }
+          }
         }
+      },
+      "post": {
+        "operationId": "environmentDeploymentAttestationCreate",
+        "x-permission": "target:edit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentOperation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentSubmitInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/environments/operations/{operation_id}/source": {
+      "get": {
+        "operationId": "environmentSourceDownload",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "dastCapability": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        }
+      },
+      "post": {
+        "operationId": "environmentSourceDownloadPost",
+        "x-permission": "internal:runner",
+        "security": [
+          {
+            "dastCapability": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/{target_id}/reject": {
+      "post": {
+        "operationId": "rejectEnvironment",
+        "x-permission": "target:approve",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentApprovalInput"
+              }
+            }
+          }
+        },
+        "summary": "Reject the current environment revision with a reason"
+      }
+    },
+    "/environment-review-requests": {
+      "get": {
+        "operationId": "environmentReviewRequests",
+        "summary": "Pending environment requests visible to an independent project approver",
+        "responses": {
+          "200": {
+            "description": "Current requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "results",
+                    "count"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EnvironmentReviewRequest"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": []
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "getMyProfile",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful self-service operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid profile or image"
+          },
+          "403": {
+            "description": "Authentication or CSRF required"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateMyProfile",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful self-service operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid profile or image"
+          },
+          "403": {
+            "description": "Authentication or CSRF required"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "display_name",
+                  "email"
+                ],
+                "properties": {
+                  "display_name": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/access": {
+      "get": {
+        "operationId": "getMyAccess",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful self-service operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid profile or image"
+          },
+          "403": {
+            "description": "Authentication or CSRF required"
+          }
+        }
+      }
+    },
+    "/me/avatar": {
+      "get": {
+        "operationId": "getMyAvatar",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful self-service operation",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid profile or image"
+          },
+          "403": {
+            "description": "Authentication or CSRF required"
+          }
+        }
+      },
+      "post": {
+        "operationId": "uploadMyAvatar",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful self-service operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid profile or image"
+          },
+          "403": {
+            "description": "Authentication or CSRF required"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "avatar"
+                ],
+                "properties": {
+                  "avatar": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMyAvatar",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful self-service operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid profile or image"
+          },
+          "403": {
+            "description": "Authentication or CSRF required"
+          }
+        }
+      }
+    },
+    "/projects/{id}/environments/{target_id}/administrative-approve": {
+      "post": {
+        "operationId": "administrativelyApproveEnvironment",
+        "x-permission": "target:approve",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or check evidence"
+          },
+          "403": {
+            "description": "Permission or stale runner capability denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Revision conflict or operation already active"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentApprovalInput"
+              }
+            }
+          }
+        },
+        "summary": "Explicit audited system-admin exception to independent environment approval"
+      }
+    },
+    "/admin/users": {
+      "get": {
+        "operationId": "adminListUsers",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Administrator operation succeeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SystemUser"
+                      }
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "auth_mode": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action or protected last administrator"
+          },
+          "403": {
+            "description": "ASOC Administrator required"
+          }
+        }
+      },
+      "post": {
+        "operationId": "adminCreateUser",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "400": {
+            "description": "Invalid action or protected last administrator"
+          },
+          "403": {
+            "description": "ASOC Administrator required"
+          },
+          "201": {
+            "description": "Administrator operation succeeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemUser"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000
+                  },
+                  "username": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "sso_subject": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{user_id}": {
+      "patch": {
+        "operationId": "adminUpdateUser",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Administrator operation succeeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action or protected last administrator"
+          },
+          "403": {
+            "description": "ASOC Administrator required"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000
+                  },
+                  "is_active": {
+                    "type": "boolean"
+                  },
+                  "system_role": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "administrator"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/organizations": {
+      "get": {
+        "operationId": "adminListOrganizations",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Administrator operation succeeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action or protected last administrator"
+          },
+          "403": {
+            "description": "ASOC Administrator required"
+          }
+        }
+      },
+      "post": {
+        "operationId": "adminCreateOrganization",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "400": {
+            "description": "Invalid action or protected last administrator"
+          },
+          "403": {
+            "description": "ASOC Administrator required"
+          },
+          "201": {
+            "description": "Administrator operation succeeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/organizations/{organization_id}": {
+      "patch": {
+        "operationId": "adminRenameOrganization",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Administrator operation succeeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action or protected last administrator"
+          },
+          "403": {
+            "description": "ASOC Administrator required"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "adminChangeOrganizationMember",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Administrator operation succeeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action or protected last administrator"
+          },
+          "403": {
+            "description": "ASOC Administrator required"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000
+                  },
+                  "user_id": {
+                    "type": "integer"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "owner",
+                      "member",
+                      "remove"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/audit": {
+      "get": {
+        "operationId": "adminAudit",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Administrator operation succeeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action or protected last administrator"
+          },
+          "403": {
+            "description": "ASOC Administrator required"
+          }
+        }
+      }
+    },
+    "/projects/{id}/environment-requests": {
+      "get": {
+        "operationId": "listEnvironmentRequests",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-permission": "project:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Request state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createEnvironmentRequest",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-permission": "target:edit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Request state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/environment-requests/{request_id}/decision": {
+      "post": {
+        "operationId": "decideEnvironmentRequest",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-permission": "target:approve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Request state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/findings/{id}/comments": {
+      "get": {
+        "operationId": "getFindingComments",
+        "x-permission": "findings:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; project-scoped safe metadata unless source:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingComments"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Idempotency/fencing conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createFindingComment",
+        "x-permission": "finding:comment",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Permission or CSRF denied"
+          },
+          "404": {
+            "description": "Not accessible"
+          },
+          "409": {
+            "description": "Idempotency/fencing conflict"
+          },
+          "201": {
+            "description": "Success; project-scoped safe metadata unless source:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingComment"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000
+                  }
+                },
+                "required": [
+                  "body"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/password": {
+      "post": {
+        "operationId": "changeOwnPassword",
+        "summary": "Change the current local password; keep this session and invalidate other password sessions.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "current_password",
+                  "new_password"
+                ],
+                "properties": {
+                  "current_password": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "maxLength": 256
+                  },
+                  "new_password": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "minLength": 16,
+                    "maxLength": 256
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password changed"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Incorrect password or unavailable"
+          },
+          "429": {
+            "description": "Retry budget exceeded"
+          }
+        }
+      }
+    },
+    "/admin/runner-pools": {
+      "get": {
+        "operationId": "adminRunnerPools",
+        "x-permission": "system:admin",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createRunnerPool",
+        "x-permission": "system:admin",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerPool"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerPoolInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/runner-pools/{pool_id}/pause": {
+      "post": {
+        "operationId": "pauseRunnerPool",
+        "x-permission": "system:admin",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerPool"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerPoolPause"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/runners/{runner_id}/settings": {
+      "post": {
+        "operationId": "configureRunner",
+        "x-permission": "system:admin",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerIdentity"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "runner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerWorkerSettings"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/runner-pools": {
+      "get": {
+        "operationId": "projectRunnerPools",
+        "x-permission": "run:read",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "results"
+                  ],
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RunnerPool"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     }
   },
@@ -7102,6 +9982,12 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "severity_source": {
+                "type": "string"
+              },
+              "severity_original": {
+                "type": "string"
               }
             },
             "required": [
@@ -10550,7 +13436,15 @@
           },
           "evidence": {
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "properties": {
+              "http_request": {
+                "type": "string"
+              },
+              "http_response": {
+                "type": "string"
+              }
+            }
           },
           "deployment_provenance": {
             "enum": [
@@ -10632,6 +13526,21 @@
           },
           "usable": {
             "type": "boolean"
+          },
+          "pool_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "max_concurrent": {
+            "type": "integer"
+          },
+          "active_jobs": {
+            "type": "integer"
           }
         },
         "required": [
@@ -10834,6 +13743,105 @@
           "scenario_steps": {
             "type": "integer",
             "minimum": 0
+          },
+          "allowed_modes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "healthcheck",
+                "baseline",
+                "scenario",
+                "active",
+                "workflow"
+              ]
+            }
+          },
+          "workflow_steps": {
+            "type": "integer"
+          },
+          "nuclei_template_groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "workflow_skipped": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "approved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approval_reason": {
+            "type": "string"
+          },
+          "workflow_preview": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "extracts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "assertions": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "method",
+                "path",
+                "extracts",
+                "assertions"
+              ]
+            }
+          },
+          "auth_method": {
+            "type": "string"
+          },
+          "auth_workflow_steps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "environment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environment_state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "verified",
+              "pending",
+              "ready",
+              "rejected"
+            ]
+          },
+          "available_scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -10873,7 +13881,8 @@
             "items": {
               "enum": [
                 "nuclei",
-                "zap"
+                "zap",
+                "nikto"
               ]
             }
           },
@@ -10881,6 +13890,16 @@
             "type": "object",
             "additionalProperties": {
               "type": "string"
+            }
+          },
+          "allowed_modes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "active",
+                "workflow"
+              ]
             }
           }
         },
@@ -11035,6 +14054,172 @@
                 }
               }
             }
+          },
+          "active": {
+            "type": "object",
+            "properties": {
+              "rules": {
+                "type": "integer"
+              },
+              "forwarded": {
+                "type": "integer"
+              },
+              "blocked": {
+                "type": "integer"
+              },
+              "completed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "rules",
+              "forwarded",
+              "blocked",
+              "completed"
+            ]
+          },
+          "workflow": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "passed",
+                    "failed",
+                    "skipped"
+                  ]
+                },
+                "diagnostic": {
+                  "type": "string"
+                },
+                "assertions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "index": {
+                        "type": "integer"
+                      },
+                      "passed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "index",
+                      "passed"
+                    ]
+                  }
+                },
+                "extracted": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "path",
+                "method",
+                "status"
+              ]
+            }
+          },
+          "auth_workflow": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "steps": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "passed",
+                        "failed",
+                        "skipped"
+                      ]
+                    },
+                    "diagnostic": {
+                      "type": "string"
+                    },
+                    "assertions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "index": {
+                            "type": "integer"
+                          },
+                          "passed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "passed"
+                        ]
+                      }
+                    },
+                    "extracted": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "method",
+                    "status"
+                  ]
+                }
+              },
+              "refreshes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "steps",
+              "refreshes",
+              "verified"
+            ]
+          },
+          "deployment_attestation": {
+            "$ref": "#/components/schemas/DeploymentScanEvidence"
           }
         },
         "required": []
@@ -11057,7 +14242,8 @@
           "scanner": {
             "enum": [
               "nuclei",
-              "zap"
+              "zap",
+              "nikto"
             ]
           },
           "status": {
@@ -11104,7 +14290,8 @@
           "deployment_provenance": {
             "enum": [
               "unknown",
-              "image_revision_observed"
+              "image_revision_observed",
+              "external_deployment_observed"
             ]
           },
           "health": {
@@ -11114,7 +14301,9 @@
             "enum": [
               "baseline",
               "healthcheck",
-              "scenario"
+              "scenario",
+              "active",
+              "workflow"
             ]
           }
         },
@@ -11160,15 +14349,32 @@
           "scanner": {
             "enum": [
               "nuclei",
-              "zap"
+              "zap",
+              "nikto"
             ]
           },
           "mode": {
             "enum": [
               "baseline",
               "healthcheck",
-              "scenario"
+              "scenario",
+              "active",
+              "workflow"
             ]
+          },
+          "template_groups": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            }
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 7200
           }
         },
         "required": [
@@ -11183,13 +14389,27 @@
           "scanners": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 2,
+            "maxItems": 3,
             "items": {
               "enum": [
                 "nuclei",
-                "zap"
+                "zap",
+                "nikto"
               ]
             }
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "stateful_workflow_v1",
+                "api_auth_workflow_v1",
+                "environment_gateway_v1",
+                "external_deployment_attestation_v1"
+              ]
+            },
+            "maxItems": 4
           }
         },
         "required": [
@@ -11248,6 +14468,28 @@
           "openapi": {
             "type": "object",
             "additionalProperties": true
+          },
+          "connection": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "gateway_egress_network": {
+            "type": "string"
+          },
+          "environment_revision": {
+            "type": "integer"
+          },
+          "runtime_image": {
+            "type": "string"
+          },
+          "application_image": {
+            "type": "string"
+          },
+          "deployment_probe": {
+            "$ref": "#/components/schemas/EnvironmentDeploymentProbe"
+          },
+          "deployment_attestation": {
+            "$ref": "#/components/schemas/DeploymentAttestationLease"
           }
         },
         "required": [
@@ -12952,6 +16194,30 @@
                 "scanners"
               ]
             }
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "triage_policy": {
+            "type": "object",
+            "required": [
+              "scope",
+              "revision",
+              "data"
+            ],
+            "properties": {
+              "scope": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "data": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
           }
         },
         "required": [
@@ -12970,7 +16236,9 @@
           "suggested_due_at",
           "suggested_sla_days",
           "source_access",
-          "related_evidence"
+          "related_evidence",
+          "project_id",
+          "triage_policy"
         ]
       },
       "FindingAssessmentInput": {
@@ -13041,6 +16309,2442 @@
           "reason"
         ],
         "additionalProperties": false
+      },
+      "FindingPolicyData": {
+        "type": "object",
+        "properties": {
+          "severity": {
+            "type": "object",
+            "properties": {
+              "critical": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "high": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "medium": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "low": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "info": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "unknown": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info",
+              "unknown"
+            ]
+          },
+          "weights": {
+            "type": "object",
+            "properties": {
+              "production": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "external": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "critical_service": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "reachable": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "secret": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "production",
+              "external",
+              "critical_service",
+              "reachable",
+              "secret"
+            ]
+          },
+          "sla_days": {
+            "type": "object",
+            "properties": {
+              "critical": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 3650
+              },
+              "high": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 3650
+              },
+              "medium": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 3650
+              },
+              "low": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 3650
+              },
+              "info": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 3650
+              },
+              "unknown": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 3650
+              }
+            },
+            "required": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info",
+              "unknown"
+            ]
+          },
+          "notifications": {
+            "type": "boolean"
+          },
+          "escalation_days": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3650
+            }
+          }
+        },
+        "required": [
+          "severity",
+          "weights",
+          "sla_days",
+          "notifications",
+          "escalation_days"
+        ]
+      },
+      "FindingPolicyInput": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FindingPolicyData"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "data",
+          "expected_revision",
+          "reason"
+        ]
+      },
+      "FindingPolicy": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FindingPolicyData"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "can_edit": {
+            "type": "boolean"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "effective_scope": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "data",
+          "revision",
+          "can_edit",
+          "history"
+        ]
+      },
+      "FindingLineHistory": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "observed"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "introduction_confirmed": {
+            "type": "boolean"
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sha": {
+                  "type": "string"
+                },
+                "authored_at": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              },
+              "required": [
+                "sha",
+                "authored_at",
+                "url"
+              ]
+            }
+          }
+        },
+        "required": [
+          "status",
+          "introduction_confirmed",
+          "commits"
+        ]
+      },
+      "DastWorkflowDocument": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "openapi": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "suggested_workflow": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer"
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "revision",
+                "actor",
+                "reason",
+                "at"
+              ]
+            }
+          },
+          "auth_ref": {
+            "type": "string"
+          },
+          "auth_profiles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "has_username": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "ref",
+                "type",
+                "has_username"
+              ]
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "openapi",
+          "suggested_workflow",
+          "history",
+          "auth_ref",
+          "auth_profiles"
+        ]
+      },
+      "DastWorkflowUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "openapi": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          },
+          "auth_ref": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "revision",
+          "openapi",
+          "reason"
+        ]
+      },
+      "EnvironmentCheck": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "network",
+              "dns",
+              "application",
+              "tls",
+              "auth",
+              "scanners"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "skipped"
+            ]
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentOperation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "provision",
+              "check",
+              "attest_deployment"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "target_revision": {
+            "type": "integer"
+          },
+          "runner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentCheck"
+            }
+          },
+          "build_evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentBuildEvidence"
+              },
+              {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "target_revision",
+          "runner_id",
+          "created_by",
+          "created_at",
+          "finished_at",
+          "checks"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentApplication": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "health_path": {
+            "type": "string"
+          },
+          "source_snapshot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "build_profile": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "description": "Choose image OR source_snapshot_id plus build_profile. Source profiles require port >=1024. Existing environments use an empty object."
+      },
+      "EnvironmentDeployment": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "image_id": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "repository",
+          "commit_sha",
+          "image_id"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "runner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "auth_ref": {
+            "type": "string"
+          },
+          "max_rps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          },
+          "openapi": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "allowed_modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "application": {
+            "$ref": "#/components/schemas/EnvironmentApplication"
+          },
+          "ci_enabled": {
+            "type": "boolean"
+          },
+          "ci_mode": {
+            "type": "string"
+          },
+          "ci_scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/EnvironmentDeployment"
+          },
+          "openapi_yaml": {
+            "type": "string",
+            "maxLength": 524288
+          },
+          "postman": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "environment": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "pool_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "name",
+          "origin",
+          "template_id"
+        ],
+        "additionalProperties": false,
+        "description": "Supply at most one of openapi, openapi_yaml or postman. Postman environment requires postman."
+      },
+      "EnvironmentUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "runner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "auth_ref": {
+            "type": "string"
+          },
+          "max_rps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          },
+          "openapi": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "allowed_modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "application": {
+            "$ref": "#/components/schemas/EnvironmentApplication"
+          },
+          "ci_enabled": {
+            "type": "boolean"
+          },
+          "ci_mode": {
+            "type": "string"
+          },
+          "ci_scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/EnvironmentDeployment"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "openapi_yaml": {
+            "type": "string",
+            "maxLength": 524288
+          },
+          "postman": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "environment": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "pool_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "revision",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "Supply at most one of openapi, openapi_yaml or postman. Postman environment requires postman."
+      },
+      "Environment": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "runner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "auth_ref": {
+            "type": "string"
+          },
+          "max_rps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          },
+          "openapi": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "allowed_modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "application": {
+            "$ref": "#/components/schemas/EnvironmentApplication"
+          },
+          "ci_enabled": {
+            "type": "boolean"
+          },
+          "ci_mode": {
+            "type": "string"
+          },
+          "ci_scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/EnvironmentDeployment"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local_docker",
+              "existing"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "verified",
+              "pending",
+              "ready",
+              "rejected"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approved_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approval_reason": {
+            "type": "string"
+          },
+          "verified_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified_revision": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentCheck"
+            }
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentOperation"
+            }
+          },
+          "build_evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentBuildEvidence"
+              },
+              {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "deployment_attestation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeploymentAttestation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentReviewEvent"
+            }
+          },
+          "review_requested": {
+            "type": "boolean"
+          },
+          "administrative_approval": {
+            "type": "boolean"
+          },
+          "scope_approved": {
+            "type": "boolean"
+          },
+          "pool_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "pool_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "target_id",
+          "mode",
+          "state",
+          "revision",
+          "name",
+          "origin",
+          "runner_id",
+          "template_id",
+          "auth_ref",
+          "max_rps",
+          "openapi",
+          "allowed_modes",
+          "application",
+          "created_by",
+          "created_at",
+          "approved_by",
+          "approved_at",
+          "approval_reason",
+          "verified_at",
+          "verified_revision",
+          "checks",
+          "operations",
+          "build_evidence",
+          "deployment_attestation"
+        ],
+        "additionalProperties": false
+      },
+      "Environments": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Environment"
+            }
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentAuthProfile": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "has_username": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ref",
+          "type",
+          "has_username"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentTemplateConfiguration": {
+        "type": "object",
+        "properties": {
+          "runtime_image": {
+            "type": "string"
+          },
+          "allowed_cidrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowed_images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scanners": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "auth_binding_ref": {
+            "type": "string"
+          },
+          "tls_ca_pem": {
+            "type": "string"
+          },
+          "allowed_modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "build_profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentBuildProfile"
+            }
+          },
+          "deployment_probe": {
+            "$ref": "#/components/schemas/EnvironmentDeploymentProbe"
+          }
+        },
+        "required": [
+          "runtime_image"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentTemplateInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local_docker",
+              "existing"
+            ]
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/EnvironmentTemplateConfiguration"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "mode",
+          "configuration",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentTemplate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local_docker",
+              "existing"
+            ]
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/EnvironmentTemplateConfiguration"
+          },
+          "scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowed_modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "auth_profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentAuthProfile"
+            }
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mode",
+          "configuration",
+          "scanners",
+          "allowed_modes",
+          "auth_profiles",
+          "created_by",
+          "created_at",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentCatalog": {
+        "type": "object",
+        "properties": {
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentTemplate"
+            }
+          },
+          "runners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "scanners": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "usable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "scanners",
+                "usable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "operator_bindings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string"
+                },
+                "auth_profiles": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EnvironmentAuthProfile"
+                  }
+                },
+                "scanners": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "runtime_image": {
+                  "type": "string"
+                },
+                "tls_ca_pem": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref",
+                "auth_profiles",
+                "scanners",
+                "runtime_image",
+                "tls_ca_pem"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "can_manage": {
+            "type": "boolean"
+          },
+          "can_approve": {
+            "type": "boolean"
+          },
+          "can_manage_catalog": {
+            "type": "boolean"
+          },
+          "can_simplify_local": {
+            "type": "boolean"
+          },
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "archive_sha256": {
+                  "type": "string"
+                },
+                "commit_sha": {
+                  "type": "string"
+                },
+                "repository": {
+                  "type": "string"
+                },
+                "ref": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "archive_sha256",
+                "commit_sha",
+                "repository",
+                "ref",
+                "created_at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "can_admin_approve": {
+            "type": "boolean"
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunnerPool"
+            }
+          }
+        },
+        "required": [
+          "templates",
+          "runners",
+          "operator_bindings",
+          "can_manage",
+          "can_approve",
+          "can_manage_catalog",
+          "can_simplify_local"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentSettings": {
+        "type": "object",
+        "properties": {
+          "simplified_local_approval": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "simplified_local_approval"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentSettingsInput": {
+        "type": "object",
+        "properties": {
+          "simplified_local_approval": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "simplified_local_approval",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentOperationInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "provision",
+              "check"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentSubmitInput": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentApprovalInput": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentLeaseInput": {
+        "type": "object",
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "env_onboarding_v1",
+                "environment_gateway_v1",
+                "source_build_v1",
+                "external_deployment_attestation_v1"
+              ]
+            }
+          }
+        },
+        "required": [
+          "capabilities"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentLease": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "capability": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "max_rps": {
+            "type": "integer"
+          },
+          "openapi": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "auth": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "configuration": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "template": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local_docker",
+              "existing"
+            ]
+          },
+          "binding": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "snapshot_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "archive_sha256": {
+                "type": "string"
+              },
+              "commit_sha": {
+                "type": "string"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "input_path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "snapshot_id",
+              "archive_sha256",
+              "commit_sha",
+              "repository",
+              "input_path"
+            ],
+            "additionalProperties": false
+          },
+          "build_profile": {
+            "$ref": "#/components/schemas/EnvironmentBuildProfile"
+          },
+          "build_evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentBuildEvidence"
+              },
+              {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "attestation_challenge": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "capability",
+          "deadline",
+          "kind",
+          "revision",
+          "target_id",
+          "origin",
+          "max_rps",
+          "openapi",
+          "auth",
+          "configuration",
+          "template",
+          "mode",
+          "binding"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentCompletion": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentCheck"
+            }
+          },
+          "binding": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "build_evidence": {
+            "$ref": "#/components/schemas/EnvironmentBuildEvidence"
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/DeploymentObservation"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentOperationState": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentOIDCSession": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "can_login": {
+            "type": "boolean"
+          },
+          "redirect_uri": {
+            "type": "string"
+          },
+          "session_valid": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "auth_ref": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "can_login",
+          "redirect_uri",
+          "session_valid",
+          "expires_at",
+          "auth_ref",
+          "issuer",
+          "client_id"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentOIDCBeginInput": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentOIDCBegin": {
+        "type": "object",
+        "properties": {
+          "authorization_url": {
+            "type": "string"
+          },
+          "redirect_uri": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "authorization_url",
+          "redirect_uri",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentBuildProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stack": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "python",
+              "node",
+              "go",
+              "dotnet",
+              "static",
+              "custom"
+            ]
+          },
+          "base_image": {
+            "type": "string"
+          },
+          "build_argv": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "start_argv": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "workdir": {
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 900
+          }
+        },
+        "required": [
+          "id",
+          "stack",
+          "base_image"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentBuildEvidence": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "const": "built",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "archive_sha256": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string"
+          },
+          "profile_id": {
+            "type": "string"
+          },
+          "profile_sha256": {
+            "type": "string"
+          },
+          "stack": {
+            "type": "string"
+          },
+          "image_id": {
+            "type": "string"
+          },
+          "dockerfile_sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "snapshot_id",
+          "archive_sha256",
+          "repository",
+          "commit_sha",
+          "profile_id",
+          "profile_sha256",
+          "stack",
+          "image_id",
+          "dockerfile_sha256"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentDeploymentProbe": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "expected_deployment_id": {
+            "type": "string"
+          },
+          "repository_field": {
+            "type": "string"
+          },
+          "commit_field": {
+            "type": "string"
+          },
+          "image_field": {
+            "type": "string"
+          },
+          "deployment_id_field": {
+            "type": "string"
+          },
+          "challenge_field": {
+            "type": "string"
+          },
+          "max_age_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600,
+            "default": 900
+          }
+        },
+        "required": [
+          "path",
+          "repository",
+          "expected_deployment_id"
+        ],
+        "additionalProperties": false
+      },
+      "DeploymentAttestationLease": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string"
+          },
+          "image_id": {
+            "type": "string"
+          },
+          "deployment_id": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "number"
+          },
+          "expires_at": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "repository",
+          "commit_sha",
+          "image_id",
+          "deployment_id",
+          "observed_at",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "DeploymentAttestation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string"
+          },
+          "image_id": {
+            "type": "string"
+          },
+          "deployment_id": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_revision": {
+            "type": "integer"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "repository",
+          "commit_sha",
+          "image_id",
+          "deployment_id",
+          "observed_at",
+          "expires_at",
+          "runner_id",
+          "target_revision",
+          "valid"
+        ],
+        "additionalProperties": false
+      },
+      "DeploymentAttestations": {
+        "type": "object",
+        "properties": {
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeploymentAttestation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeploymentAttestation"
+            }
+          }
+        },
+        "required": [
+          "current",
+          "results"
+        ],
+        "additionalProperties": false
+      },
+      "DeploymentObservation": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string"
+          },
+          "image_id": {
+            "type": "string"
+          },
+          "deployment_id": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "number"
+          },
+          "challenge": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "commit_sha",
+          "image_id",
+          "deployment_id",
+          "observed_at",
+          "challenge"
+        ],
+        "additionalProperties": false
+      },
+      "DeploymentScanEvidence": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string"
+          },
+          "image_id": {
+            "type": "string"
+          },
+          "deployment_id": {
+            "type": "string"
+          },
+          "before_verified": {
+            "type": "boolean"
+          },
+          "after_verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "repository",
+          "commit_sha",
+          "image_id",
+          "deployment_id",
+          "before_verified",
+          "after_verified"
+        ],
+        "additionalProperties": false
+      },
+      "EnvironmentReviewEvent": {
+        "type": "object",
+        "required": [
+          "revision",
+          "decision",
+          "actor",
+          "at",
+          "reason",
+          "origin"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "approved",
+              "rejected",
+              "admin_approved"
+            ]
+          },
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          }
+        }
+      },
+      "EnvironmentReviewRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "project",
+          "name",
+          "origin",
+          "revision",
+          "created_by",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "UserProfile": {
+        "type": "object",
+        "required": [
+          "username",
+          "display_name",
+          "email",
+          "avatar_url",
+          "system_role",
+          "active",
+          "date_joined",
+          "last_login",
+          "identity_providers",
+          "organizations",
+          "groups",
+          "can_change_password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "system_role": {
+            "type": "string",
+            "enum": [
+              "administrator",
+              "user"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "date_joined": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "identity_providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "organizations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "role"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "organization",
+                "role"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "organization": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "can_change_password": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UserAccess": {
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "organization",
+                "permissions",
+                "sources"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "organization": {
+                  "type": "string"
+                },
+                "permissions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "id",
+                      "role"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "role": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "SystemUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "email",
+          "is_active",
+          "system_role",
+          "sso"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "system_role": {
+            "type": "string",
+            "enum": [
+              "administrator",
+              "user"
+            ]
+          },
+          "sso": {
+            "type": "boolean"
+          },
+          "date_joined": {
+            "type": "string"
+          },
+          "last_login": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FindingComment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "author": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "author",
+          "body",
+          "created_at"
+        ]
+      },
+      "FindingComments": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingComment"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "can_comment": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "can_comment"
+        ]
+      },
+      "RunnerPool": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "network_zone": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "projects",
+              "group",
+              "instance"
+            ]
+          },
+          "group_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "project_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "template_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "runner_count": {
+            "type": "integer"
+          },
+          "online_count": {
+            "type": "integer"
+          },
+          "free_slots": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "network_zone",
+          "scope",
+          "group_id",
+          "scanners",
+          "paused",
+          "project_ids",
+          "template_ids",
+          "runner_count",
+          "online_count",
+          "free_slots"
+        ]
+      },
+      "RunnerPoolInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "network_zone",
+          "scope",
+          "scanners",
+          "reason"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "network_zone": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "projects",
+              "group",
+              "instance"
+            ]
+          },
+          "group_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "template_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scanners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        }
+      },
+      "RunnerPoolPause": {
+        "type": "object",
+        "required": [
+          "paused",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        }
+      },
+      "RunnerWorkerSettings": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "pool_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "max_concurrent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        }
       }
     }
   }

@@ -23,6 +23,13 @@ class DastTarget(Entity):
         on_delete=models.PROTECT,
         related_name="approved_dast_targets",
     )
+    workflow_history = models.JSONField(default=list)
+    last_modified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.PROTECT,
+        related_name="modified_dast_targets",
+    )
     approved_at = models.DateTimeField(null=True)
     approval_reason = models.TextField(blank=True)
     openapi = models.JSONField(default=dict)

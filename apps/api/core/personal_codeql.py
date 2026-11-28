@@ -76,7 +76,10 @@ class Jobs(APIView):
         ).first()
         if job:
             return Response(summary(job))
-        job = PersonalCodeQLJob.objects.create(owner=request.user, snapshot=snapshot)
+        from .build_profiles import for_project
+        from .codeql_ci import profile_for
+
+        job = PersonalCodeQLJob.objects.create(owner=request.user, snapshot=snapshot, profile=profile_for(snapshot.manifest, for_project(project.id, "codeql")))
         return Response(summary(job), status=201)
 
 

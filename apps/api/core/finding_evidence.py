@@ -6,6 +6,7 @@ from collections import deque
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
 
+from .dependency_graphs import LOCKFILES, resolved_chain
 from .execution import sources_for
 from .storage import MAX_REPORT, read_bytes
 
@@ -153,15 +154,26 @@ def dependency(snapshot, location):
     candidates = [
         row["path"]
         for row in snapshot.manifest
-        if PurePosixPath(row["path"]).name in {"package-lock.json", "requirements.txt"}
+        if PurePosixPath(row["path"]).name in {"package-lock.json", "requirements.txt"} | LOCKFILES
     ]
-    if location.get("path") in candidates:
-        candidates = [location["path"]]
     try:
         sources = sources_for(snapshot, candidates.__contains__)
+        from .models import DependencyResolution
+        resolution = DependencyResolution.objects.filter(run__snapshot=snapshot).order_by('-created_at').first()
+        if resolution:
+            sources.update({path: raw.encode() for path, raw in resolution.documents.items()})
     except (OSError, ValueError):
         return result
-    for path, content in sources.items():
+    for path, content in sorted(sources.items(), key=lambda item: item[0] != location.get("path")):
+        if PurePosixPath(path).name in LOCKFILES:
+            try:
+                match = resolved_chain(sources, path, name, version)
+            except (ValueError, TypeError, KeyError, AttributeError, UnicodeError, IndexError):
+                continue
+            if match:
+                result.update(match)
+                break
+            continue
         if path.endswith("package-lock.json"):
             try:
                 match = npm_chain(json.loads(content), name, version)

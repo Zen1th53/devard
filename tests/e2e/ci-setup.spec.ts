@@ -5,7 +5,8 @@ import {login,logout} from './auth';
 const root=path.resolve(process.cwd(),'../..');
 test('CI setup download, template, mobile and viewer boundaries',async({page})=>{
  const c=JSON.parse(fs.readFileSync(path.join(root,'.local/dev-env.json'),'utf8'));
- const e=JSON.parse(fs.readFileSync(path.join(root,'.local/evidence/gate.json'),'utf8'));
+ const state=JSON.parse(fs.readFileSync(path.join(root,'.local/acceptance-state.json'),'utf8'));
+ const e={vulnerable:{project_id:state.projects.gitlab}};
  await login(page,'owner',c.APPSEC_DEMO_PASSWORD);
  await page.goto('/projects/'+e.vulnerable.project_id+'/scanning');
  await page.getByRole('button',{name:'GitLab',exact:true}).click();
@@ -18,7 +19,7 @@ test('CI setup download, template, mobile and viewer boundaries',async({page})=>
  expect(client.ok()).toBe(true);
  expect(await client.text()).toBe(fs.readFileSync(path.join(root,'integrations/gitlab/appsec_gate.py'),'utf8'));
  await page.getByText('Пример задания .gitlab-ci.yml',{exact:true}).click();
- await expect(page.locator('details pre')).toContainText('allow_failure: false');
+ await expect(page.locator('details').filter({has:page.getByText('Пример задания .gitlab-ci.yml',{exact:true})}).locator('pre')).toContainText('allow_failure: false');
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.getByRole('heading',{name:'GitLab Security Gate',exact:true}).scrollIntoViewIfNeeded();
@@ -30,5 +31,7 @@ test('CI setup download, template, mobile and viewer boundaries',async({page})=>
  await page.goto('/projects/'+e.vulnerable.project_id+'/scanning');
  await page.getByRole('button',{name:'GitLab',exact:true}).click();
  await expect(page.getByRole('button',{name:'Создать CI-токен',exact:true})).toHaveCount(0);
- await expect(page.getByText('Управление CI-токенами доступно Maintainer/Owner.',{exact:true})).toBeVisible();
+ const viewerSettings=await (await page.request.get(`/api/v1/projects/${e.vulnerable.project_id}/ci-tokens`)).json();
+ expect(viewerSettings.can_manage).toBe(false);
+ await expect(page.getByText(viewerSettings.oidc_required?/OIDC trust настроен/:/Управление CI-токенами доступно Maintainer\/Owner/)).toBeVisible();
 });

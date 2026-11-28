@@ -247,3 +247,32 @@ def test_alternate_ci_refs_route_to_isolated_sonar_projects(setup, context, name
     binding["ci_ref_projects"][ref] = binding["project_key"]
     cfg.write_text(json.dumps(config))
     assert sonar_execution.options(run, ref) is None
+
+
+def test_dotnet_operator_pinned_native_image_selected_for_ui_and_ci(setup):
+    from core import sonar_execution
+
+    run, _, _, _, cfg = setup
+    run.snapshot.manifest = [
+        {"path": "Fixture.csproj", "bytes": 100},
+        {"path": "Program.cs", "bytes": 50},
+    ]
+    run.snapshot.save(update_fields=["manifest"])
+    config = json.loads(cfg.read_text())
+    binding = config["projects"][str(run.project_id)]
+    binding["submission"] = {
+        "server_ref": "pinned",
+        "image": "sonarsource/sonar-scanner-cli@sha256:" + "1" * 64,
+        "dotnet_image": "sha256:" + "2" * 64,
+    }
+    cfg.write_text(json.dumps(config))
+    profile = sonar_execution.options(run)
+    assert profile["profile"] == "dotnet-build-v1"
+    assert profile["image"] == "sha256:" + "2" * 64
+    binding["ci_ref_projects"] = {"refs/heads/dotnet-proof": "dotnet-ci-isolated"}
+    cfg.write_text(json.dumps(config))
+    ci = sonar_execution.options(run, "refs/heads/dotnet-proof")
+    assert ci["profile"] == "dotnet-build-v1" and ci["image"] == profile["image"]
+    binding["submission"]["dotnet_image"] = "asoc/sonar-dotnet:latest"
+    cfg.write_text(json.dumps(config))
+    assert sonar_execution.options(run) is None

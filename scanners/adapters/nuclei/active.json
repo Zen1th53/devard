@@ -1,0 +1,1 @@
+{"engine":"nuclei","templates":"official-signed-http","transport":"approved-origin-reverse-gateway","updates":false,"interactsh":false,"max_response_bytes":2097152}

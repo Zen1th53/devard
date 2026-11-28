@@ -19,8 +19,9 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from services.sonar.languages import PROFILE, supported
+from services.sonar.languages import PROFILE, dotnet_project, supported
 
+from . import runner_pools
 from .authorization import accessible_projects, authorize, has_permission
 from .integration_http import project_binding
 from .models import AuditEvent, Project, ScanRun
@@ -56,6 +57,8 @@ def effective_binding(run, ci_ref=None):
 
 
 def options(run, ci_ref=None):
+    from .build_profiles import for_project
+
     cfg = effective_binding(run, ci_ref)
     source = run.snapshot.origin
     if not cfg or not isinstance(cfg.get("submission"), dict) or not isinstance(source, dict):
@@ -76,15 +79,21 @@ def options(run, ci_ref=None):
         or not re.fullmatch(r"[a-f0-9]{40}", str(source.get("commit_sha", "")))
     ):
         return None
+    build = for_project(run.project_id, "sonar")
+    dotnet = dotnet_project(run.snapshot.manifest)
+    image = build.get("image") or (submit.get("dotnet_image") if dotnet else submit["image"])
+    if not image or not re.fullmatch(r"(?:[a-z0-9./:_-]+@)?sha256:[a-f0-9]{64}", image):
+        return None
     return {
-        "image": submit["image"],
+        "image": image,
         "server_ref": submit["server_ref"],
         "project_key": cfg["project_key"],
         "project_id": str(run.project_id),
         "archive_sha256": run.snapshot.archive_sha256,
         "commit_sha": source["commit_sha"],
         "report_origin": cfg["origin"],
-        "profile": PROFILE,
+        "profile": "dotnet-build-v1" if dotnet else PROFILE,
+        **({"build": build} if build else {}),
     }
 
 
@@ -233,7 +242,7 @@ class Internal(APIView):
             return
         job = (
             SonarSubmission.objects.select_related("run__project", "run__snapshot", "requested_by")
-            .filter(id=kwargs["job_id"], runner=self.runner, run__project=self.runner.project)
+            .filter(id=kwargs["job_id"], runner=self.runner, run__project_id__in=runner_pools.worker_projects(self.runner))
             .first()
         )
         lease = request.headers.get("X-Sonar-Lease", "")
@@ -258,18 +267,25 @@ class Lease(Internal):
     def post(self, request):
         if request.data:
             raise serializers.ValidationError("No fields accepted")
-        reap(self.runner.project)
-        if SonarSubmission.objects.filter(
-            run__project=self.runner.project, status="running"
-        ).exists():
+        runner_pools.touch(self.runner)
+        if not runner_pools.available(self.runner):
             return Response(status=204)
+        for project_id in runner_pools.worker_projects(self.runner):
+            reap(project_id)
+        running_projects = SonarSubmission.objects.filter(status="running").values_list("run__project_id", flat=True)
         job = (
-            SonarSubmission.objects.select_related("run__project", "run__snapshot", "requested_by")
-            .filter(run__project=self.runner.project, status="queued")
+            SonarSubmission.objects.select_for_update(skip_locked=True, of=("self",)).select_related("run__project", "run__snapshot", "requested_by")
+            .filter(run__project_id__in=runner_pools.worker_projects(self.runner), status="queued")
+            .exclude(run__project_id__in=running_projects)
             .order_by("created_at")
             .first()
         )
         if not job:
+            return Response(status=204)
+        from .models import Project
+        if not Project.objects.select_for_update(skip_locked=True, no_key=True).filter(pk=job.run.project_id).exists():
+            return Response(status=204)
+        if SonarSubmission.objects.filter(run__project_id=job.run.project_id, status="running").exists():
             return Response(status=204)
         opts = bound_options(job)
         if not opts or not allowed(job.requested_by, job.run.project):

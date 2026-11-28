@@ -306,8 +306,14 @@ class Runtime:
                     )
                     api.report(report(job["scanner"], job["profile"], [], checked_files=checked))
                     return {"outcome": "completed", "exit_code": 0}
+                go_resolution, go_failures = {}, {}
                 if job["scanner"] == "osv":
                     source_runtime.database(job)
+                    from scanners.adapters.go_resolution import resolve
+
+                    go_resolution, go_failures = resolve(
+                        workspace, job["profile"], lambda: api.call("heartbeat", {})
+                    )
             if is_trivy:
                 from scanners.adapters.trivy.runtime import database as trivy_database
 
@@ -371,6 +377,11 @@ class Runtime:
                     if job["profile"].get("id") == "osv-offline-lockfiles-v2" else b""
                 )
                 safe = source_runtime.collect(job, raw, scanner_exit, diagnostics)
+                if job["scanner"] == "osv" and (go_resolution or go_failures):
+                    data = json.loads(safe)
+                    data["go_resolution"] = go_resolution
+                    data["go_resolution_failures"] = go_failures
+                    safe = json.dumps(data).encode()
                 if job["scanner"] == "osv":
                     source_runtime.database(job)
                 api.report(safe)

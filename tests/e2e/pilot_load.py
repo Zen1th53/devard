@@ -13,6 +13,7 @@ import secrets
 import socket
 import time
 import uuid
+import zipfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -87,7 +88,7 @@ def seed_history(project, user, snapshot):
                 finished_at=now,
             )
             artifact = Artifact.objects.create(
-                attempt=attempt, object_key="metadata-only", sha256="0" * 64, size=0
+                attempt=attempt, object_key="reports/" + "0" * 32 + ".json", sha256="0" * 64, size=0
             )
             with connection.cursor() as cursor:
                 cursor.execute(
@@ -216,6 +217,12 @@ def test_pilot_load(settings, tmp_path):
     users = get_user_model().objects.bulk_create(
         [get_user_model()(username=f"pilot-{n}") for n in range(USERS)]
     )
+    source = b"# Synthetic source for load testing\n" * 30
+    archive = settings.ARTIFACT_ROOT / 'snapshots' / ('0' * 32 + '.zip')
+    archive.parent.mkdir(parents=True)
+    with zipfile.ZipFile(archive, 'w') as bundle:
+        bundle.writestr('sample.py', source)
+    archive_digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     projects = []
     snapshots = []
     for n in range(PROJECTS):
@@ -225,9 +232,9 @@ def test_pilot_load(settings, tmp_path):
         snap = SourceSnapshot.objects.create(
             project=p,
             uploaded_by=users[n],
-            archive_sha256="0" * 64,
-            object_key="metadata-only",
-            manifest=[],
+            archive_sha256=archive_digest,
+            object_key="snapshots/" + "0" * 32 + ".zip",
+            manifest=[{"path": "sample.py", "sha256": hashlib.sha256(source).hexdigest()}],
             origin={"kind": "zip"},
         )
         seed_history(p, users[n], snap)

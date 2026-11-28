@@ -99,7 +99,7 @@ def test_activity_counts_all_accessible_projects_not_foreign(job):
     validate("Activity", response)
     Membership.objects.filter(user=viewer, project=foreign).delete()
     assert c.get("/api/v1/activity").data["running_jobs"] == 1
-    outsider = get_user_model().objects.create_user(username="outsider", is_superuser=True)
+    outsider = get_user_model().objects.create_user(username="outsider", is_staff=True)
     for suffix in ["overview", "scan-capabilities"]:
         assert (
             client(outsider).get(f"/api/v1/projects/{run.project_id}/{suffix}").status_code == 404

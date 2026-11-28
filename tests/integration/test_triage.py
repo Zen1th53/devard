@@ -77,7 +77,7 @@ def test_lifecycle_classification_reason_and_audit_are_atomic(finding):
     ).validate(json.loads(history.content))
 
 
-def test_permissions_no_owner_or_superuser_bypass(finding):
+def test_permissions_no_owner_or_staff_bypass(finding):
     f, analyst, developer, viewer = finding
     endpoint = f"/api/v1/findings/{f.id}/triage"
     for role in ["viewer", "developer", "maintainer", "owner", "security_approver"]:
@@ -99,7 +99,7 @@ def test_permissions_no_owner_or_superuser_bypass(finding):
             ).status_code
             == 403
         )
-    admin = get_user_model().objects.create_user(username="admin", is_superuser=True)
+    admin = get_user_model().objects.create_user(username="admin", is_staff=True)
     assert api(admin).get(endpoint).status_code == 404
     assert (
         api(admin)

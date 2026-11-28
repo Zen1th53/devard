@@ -76,7 +76,7 @@ def main():
                 )
                 force_authenticate(request, owner)
                 configured = trackers.Credential.as_view()(request, id=state["project_id"])
-                assert configured.status_code == 200, configured.status_code
+                assert configured.status_code == 200, configured.data
                 assert token["token"] not in json.dumps(configured.data, default=str)
             key = "real-gitlab-issue-" + uuid.uuid4().hex
             attempt = trackers.create_issue(

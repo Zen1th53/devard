@@ -62,6 +62,13 @@ GITLAB_OIDC_POLICY = {
 }
 
 TERMINAL = {"completed", "partial", "failed", "cancelled", "timed_out"}
+INVENTORY_POLICY = {
+    **BASELINE,
+    "version": "external-inventory-v1",
+    "evaluator_version": "external-inventory-v1",
+    "required_scanners": ["sbom-import", "grype"],
+    "scope": "imported-inventory-only",
+}
 SEVERITIES = {"info", "low", "medium", "high", "critical"}
 
 
@@ -175,7 +182,7 @@ def verdict(inputs, policy):
         elif job["status"] != "succeeded" or job["coverage"] != "complete":
             reasons.append(reason("incomplete_scanner", scanner))
         if scanner in {"grype", "trivy", "osv"} and job is not None:
-            built = parse_datetime(job.get("database_built_at") or "")
+            built = parse_datetime((job.get("database_verified_at") if scanner == "osv" else None) or job.get("database_built_at") or "")
             if built is None or timezone.is_naive(built) or built > now:
                 reasons.append(reason("database_provenance_missing", scanner))
             else:
@@ -258,6 +265,7 @@ def capture(run, evaluated_at):
                 "required": job.required,
                 "profile_sha256": digest(job.profile),
                 "database_built_at": job.profile.get("database_built_at"),
+                "database_verified_at": job.profile.get("database_verified_at"),
                 "database_sha256": job.profile.get("database_sha256"),
             }
         )
@@ -324,6 +332,8 @@ def evaluate(actor, run_id):
     run = ScanRun.objects.select_for_update().select_related("snapshot").get(id=run.id)
     authorize(actor, run.project_id, "gate:evaluate")
     document = GITLAB_POLICY if run.snapshot.origin.get("kind") == "gitlab" else BASELINE
+    if run.snapshot.origin.get("kind") in {"sbom", "registry-image"}:
+        document = INVENTORY_POLICY
     check = CICheck.objects.select_related("policy").filter(source_import__run=run).first()
     policy = check.policy if check else pinned_policy(document)
     if policy.sha256 != digest(policy.document):
