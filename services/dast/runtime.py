@@ -700,6 +700,8 @@ def normalize(lease, raw):
 
 
 def scan(lease, check=lambda: None):
+    if lease.get("openapi", {}).get("x-devard-target-scope") and lease["scanner"] == "nuclei" and lease["profile"].get("mode") not in {"active", "workflow"} and not controlled_baseline(lease):
+        raise BoundaryError("target_scope_requires_controlled_profile")
     if "pool_provision" in lease:
         from .environments import provision
         check()
@@ -767,6 +769,7 @@ def scan(lease, check=lambda: None):
             or lease["profile"].get("mode") in {"active", "workflow"}
             or controlled_baseline(lease)
         ):
+            shutil.copyfile(ROOT / "services/dast/target_scope.py", workspace / "target_scope.py")
             shutil.copyfile(ROOT / "services/dast/zap_wrapper.py", workspace / "zap_wrapper.py")
             shutil.copyfile(ROOT / "services/dast/active.py", workspace / "active.py")
             shutil.copyfile(ROOT / "services/dast/operations.py", workspace / "operations.py")
@@ -787,6 +790,7 @@ def scan(lease, check=lambda: None):
             (workspace / "config.json").write_text(
                 json.dumps(
                     {
+                        "target_scope": lease.get("openapi", {}).get("x-devard-target-scope"),
                         "controlled_baseline": controlled_baseline(lease),
                         "origin": lease["origin"],
                         "connection": lease.get("connection"),

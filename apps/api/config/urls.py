@@ -130,6 +130,7 @@ urlpatterns = [
     path("api/v1/runner-enrollment/exchange", runner_enrollment.Exchange.as_view()),
     path("api/v1/projects/<uuid:id>/runner-enrollments", runner_enrollment.Enrollments.as_view()),
     path("api/v1/projects/<uuid:id>/runner-enrollments/<uuid:enrollment_id>/revoke", runner_enrollment.CancelEnrollment.as_view()),
+    path("api/v1/projects/<uuid:id>/runners/<uuid:runner_id>/admission", runner_identities.Admission.as_view()),
     path("api/v1/projects/<uuid:id>/runners", runner_identities.Runners.as_view()),
     path(
         "api/v1/projects/<uuid:id>/runners/<uuid:runner_id>/rotate",
@@ -238,6 +239,7 @@ urlpatterns += [
     path("api/v1/findings/<uuid:id>", views.FindingDetail.as_view()),
     path("api/v1/artifacts/<uuid:id>/download", views.ArtifactDownload.as_view()),
     path("api/v1/scan-runs/<uuid:id>/cancel", views.RunCancel.as_view()),
+    path("api/v1/internal/runner/connection", runner_identities.Connection.as_view()),
     path("api/v1/internal/runner/lease", runner_views.Lease.as_view()),
     path("api/v1/internal/runner/attempts/<uuid:id>/heartbeat", runner_views.Heartbeat.as_view()),
     path("api/v1/internal/runner/attempts/<uuid:id>/input", runner_views.Input.as_view()),

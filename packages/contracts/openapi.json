@@ -9344,7 +9344,13 @@
           "429": {
             "description": "Retry budget exceeded"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": []
       }
     },
     "/admin/runner-pools": {
@@ -9367,38 +9373,8 @@
               }
             }
           }
-        }
-      },
-      "post": {
-        "operationId": "createRunnerPool",
-        "x-permission": "system:admin",
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RunnerPool"
-                }
-              }
-            }
-          }
         },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RunnerPoolInput"
-              }
-            }
-          }
-        }
+        "parameters": []
       }
     },
     "/admin/runner-pools/{pool_id}/pause": {
@@ -9532,6 +9508,59 @@
             }
           }
         ]
+      }
+    },
+    "/projects/{id}/runners/{runner_id}/admission": {
+      "post": {
+        "operationId": "decideRunnerAdmission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "runner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerAdmissionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Runner admission decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerIdentity"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-permission": "runner:admit"
       }
     }
   },
@@ -13541,6 +13570,30 @@
           },
           "active_jobs": {
             "type": "integer"
+          },
+          "admission": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ]
+          },
+          "admitted_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "admitted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "admission_reason": {
+            "type": "string"
           }
         },
         "required": [
@@ -13567,6 +13620,9 @@
             }
           },
           "can_manage": {
+            "type": "boolean"
+          },
+          "can_register": {
             "type": "boolean"
           }
         },
@@ -16907,6 +16963,9 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "project_runners": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -18738,6 +18797,28 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 32
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        }
+      },
+      "RunnerAdmissionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "reason"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ]
           },
           "reason": {
             "type": "string",

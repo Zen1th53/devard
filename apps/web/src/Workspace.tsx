@@ -4,7 +4,7 @@ import type {Overview as OverviewData} from '../../../packages/contracts/client'
 import {api,type Project} from './api';
 import {Overview,Pipeline} from './Overview';
 import {Scanning} from './Scanning';
-import {Environments} from './Environments';
+import {Environments,EnvironmentInfrastructure} from './Environments';
 import {Findings} from './Findings';
 import {useRunEvents} from './useRunEvents';
 import {IssueTrackerSetup} from './IssueTrackerPanel';
@@ -19,5 +19,5 @@ function WorkspaceContent({id,tab}:{id:string;tab:string}){
  if(project.error)return <main><p role="alert" className="error">{project.error.message}</p></main>;
  if(!project.data)return <main>Загрузка проекта…</main>;
  const p=project.data;
- return <main className="project-workspace"><div className="breadcrumbs"><Link to="/">Проекты</Link><span>/</span><span>{p.name}</span><span>/</span><span>{tab==='environments'?'Окружения':tab==='scanning'?'Scanning':tab==='findings'?'Findings':'Home'}</span></div>{tab==='environments'?<Environments project={p}/>:tab==='findings'?<Findings projectId={id}/>:tab==='scanning'?<><Scanning key={p.id} project={p}/>{overview.data&&<Pipeline data={overview.data} project={p}/>}</>:tab==='home'?<>{overview.isPending&&<p>Загрузка сводки…</p>}{overview.error&&<p role="alert" className="error">{overview.error.message}</p>}{overview.data&&<Overview data={overview.data} project={p}/>}<MergeControl project={p}/><Runners project={p}/><IssueTrackerSetup project={p}/><section className="project-access">{p.permissions.includes('membership:manage')&&<ProjectMembers project={p}/>}</section></>:<h1>Раздел не найден</h1>}</main>;
+ return <main className="project-workspace"><div className="breadcrumbs"><Link to="/">Проекты</Link><span>/</span><span>{p.name}</span><span>/</span><span>{tab==='infrastructure'?<EnvironmentInfrastructure project={p}/>:tab==='runners'?'Исполнители':tab==='environments'?'Окружения':tab==='scanning'?'Scanning':tab==='findings'?'Findings':'Home'}</span></div>{tab==='infrastructure'?<EnvironmentInfrastructure project={p}/>:tab==='runners'?<Runners project={p}/>:tab==='environments'?<Environments project={p}/>:tab==='findings'?<Findings projectId={id}/>:tab==='scanning'?<><Scanning key={p.id} project={p}/>{overview.data&&<Pipeline data={overview.data} project={p}/>}</>:tab==='home'?<>{overview.isPending&&<p>Загрузка сводки…</p>}{overview.error&&<p role="alert" className="error">{overview.error.message}</p>}{overview.data&&<Overview data={overview.data} project={p}/>}<MergeControl project={p}/><IssueTrackerSetup project={p}/><section className="project-access">{p.permissions.includes('membership:manage')&&<ProjectMembers project={p}/>}</section></>:<h1>Раздел не найден</h1>}</main>;
 }

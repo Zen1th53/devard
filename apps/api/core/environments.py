@@ -214,14 +214,14 @@ def runtime_binding(env, *, require_verified=True):
 
 
 def verified(env):
-    if env.pool_id:
+    if env.pool_id or env.configuration.get("project_runners"):
         receipt = env.operations.filter(status="completed", kind__in=["check", "provision"], target_revision=env.target.revision).select_related("runner__created_by", "runner__project").order_by("-finished_at").first()
         if not receipt or not receipt.runner_id or not runner_pools.environment_worker(env, receipt.runner) or receipt.runner_revision != receipt.runner.revision:
             return False
     return bool(
         env.verified_revision == env.target.revision
         and env.runtime_binding
-        and (env.pool_id is not None or usable(env.runner))
+        and (env.pool_id is not None or env.configuration.get("project_runners") or usable(env.runner))
         and env.verified_configuration_sha256 == configuration_digest(env)
     )
 
@@ -703,6 +703,7 @@ def parse_environment(p, data, existing=None):
         "name",
         "origin",
         "runner_id",
+        "project_runners",
         "pool_id",
         "template_id",
         "auth_ref",
@@ -776,7 +777,10 @@ def parse_environment(p, data, existing=None):
         template = EnvironmentTemplate.objects.get(id=data.get("template_id"), project=p)
         runner = None
         pool = None
-        if data.get("pool_id"):
+        if data.get("project_runners") is True:
+            if template.mode != "existing" or data.get("pool_id") or data.get("runner_id"):
+                raise serializers.ValidationError("Automatic project routing requires an existing target and no pinned runner")
+        elif data.get("pool_id"):
             pool = RunnerPool.objects.get(pk=data["pool_id"])
             if template.mode != "existing" or not runner_pools.permits(pool, p.id) or not pool.templates.filter(pk=template.id).exists():
                 raise serializers.ValidationError("Пул не разрешён для этого проекта и сетевой политики")
@@ -798,7 +802,7 @@ def parse_environment(p, data, existing=None):
         raise serializers.ValidationError(
             "Select a project template and registered runner"
         ) from None
-    if not pool and (not usable(runner) or not set(template.configuration["scanners"]) <= set(runner.scanners)):
+    if not pool and not data.get("project_runners") and (not usable(runner) or not set(template.configuration["scanners"]) <= set(runner.scanners)):
         raise serializers.ValidationError("Selected runner must support every selected scanner")
     modes = data.get("allowed_modes", ["baseline", "healthcheck"])
     if (
@@ -865,7 +869,10 @@ def parse_environment(p, data, existing=None):
 
         raw_spec = convert(input_spec["postman"], input_spec.get("environment", {}), origin)
     spec = dast.validate_openapi(raw_spec, origin)
+    if "project_runners" in data and type(data["project_runners"]) is not bool:
+        raise serializers.ValidationError("project_runners must be boolean")
     config = {
+        **({"project_runners": True} if data.get("project_runners") else {}),
         "application": app,
         "allowed_modes": modes,
         "ci_enabled": data.get("ci_enabled", False),
@@ -1083,7 +1090,7 @@ class Operations(APIView):
                 or DastRun.objects.filter(target=env.target, status__in=ACTIVE).exists()
             ):
                 raise Conflict("An operation or scan is already active")
-            if not env.pool_id and not usable(env.runner):
+            if not env.pool_id and not env.configuration.get("project_runners") and not usable(env.runner):
                 raise serializers.ValidationError("Selected runner is not available")
             from .deployment_attestations import revoke
 
@@ -1381,9 +1388,9 @@ class Lease(Internal):
             return Response(status=204)
         EnvironmentOperation.objects.filter(environment__target__project_id__in=runner_pools.worker_projects(self.runner), status="running", deadline__lt=timezone.now()).update(status="timed_out", finished_at=timezone.now())
         from django.db.models import Q
-        assignment = Q(runner=self.runner, environment__pool__isnull=True)
+        assignment = Q(runner=self.runner, environment__pool__isnull=True) | Q(runner__isnull=True, environment__configuration__project_runners=True)
         if self.runner.pool_id:
-            assignment = Q(environment__pool_id=self.runner.pool_id, runner__isnull=True)
+            assignment |= Q(environment__pool_id=self.runner.pool_id, runner__isnull=True)
         rows = EnvironmentOperation.objects.select_for_update(skip_locked=True, of=("self",)).filter(
             assignment, environment__target__project_id__in=runner_pools.worker_projects(self.runner), status="queued"
         ).select_related(
@@ -1396,6 +1403,8 @@ class Lease(Internal):
         if self.runner.pool_id:
             eligible = [t.id for t in self.runner.pool.templates.all() if set(t.configuration["scanners"]) <= set(self.runner.scanners)]
             rows = rows.filter(environment__template_id__in=eligible)
+        supported_templates = [t.id for t in EnvironmentTemplate.objects.filter(project_id=self.runner.project_id) if set(t.configuration["scanners"]) <= set(self.runner.scanners)]
+        rows = rows.filter(environment__template_id__in=supported_templates)
         if "environment_gateway_v1" not in request.data["capabilities"]:
             rows = rows.exclude(environment__template__mode="existing")
         if "source_build_v1" not in request.data["capabilities"]:

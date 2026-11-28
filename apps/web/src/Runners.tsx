@@ -1,30 +1,25 @@
-import {type Pool,PoolStatus} from './RunnerPools';
 import {useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import type {Project} from '../../../packages/contracts/client';
 import {api} from './api';
 import {RunnerEnrollment} from './RunnerEnrollment';
 
-type Runner={pool_id?:string|null;paused?:boolean;id:string;project_id:string;name:string;revision:number;scanners:string[];created_at:string;created_by:string;last_seen_at:string|null;revoked_at:string|null;usable:boolean};
-type Settings={results:Runner[];can_manage:boolean};
-type Issued={runner:Runner;token:string};
-const scanners=['semgrep','gitleaks','syft','grype'];
-const available=[...scanners,'trivy','osv','checkov','nuclei','zap','nikto','sonar','codeql'];
+type Runner={id:string;name:string;scanners:string[];created_by:string;last_seen_at:string|null;revoked_at:string|null;usable:boolean;admission:'pending'|'approved'|'rejected';admitted_by:string|null;admission_reason:string;paused:boolean;active_jobs:number};
+type Settings={results:Runner[];can_manage:boolean;can_register:boolean};
 export function Runners({project}:{project:Project}){
- const cache=useQueryClient();const base='/projects/'+project.id+'/runners';
- const query=useQuery({queryKey:['runners',project.id],queryFn:()=>api<Settings>(base),refetchInterval:15000});
- const pools=useQuery({queryKey:['runner-pools',project.id],queryFn:()=>api<{results:Pool[]}>(`/projects/${project.id}/runner-pools`),refetchInterval:15000});
- const [name,setName]=useState('');const [selected,setSelected]=useState(scanners);const [issued,setIssued]=useState<Issued|null>(null);const [visible,setVisible]=useState(false);const [copied,setCopied]=useState(false);
- const refresh=()=>Promise.all(['runners','overview','activity'].map(key=>cache.invalidateQueries({queryKey:[key]})));
- const accept=(value:Issued)=>{setIssued(value);setVisible(false);setCopied(false);return refresh();};
- const enroll=useMutation({mutationFn:()=>api<Issued>(base,{name,scanners:selected}),onSuccess:value=>{setName('');return accept(value);}});
- const rotate=useMutation({mutationFn:(id:string)=>api<Issued>(base+'/'+id+'/rotate',{}),onSuccess:accept});
- const revoke=useMutation({mutationFn:(id:string)=>api<Runner>(base+'/'+id+'/revoke',{}),onSuccess:()=>refresh()});
- return <section className="card runner-registry"><h2>Исполнители анализа</h2><p className="muted">Проект может использовать собственных исполнителей и доступные ему пулы. Свободный исполнитель с нужным сканером получает задание автоматически. Пулами управляет администратор ASOC.</p>
- {pools.data?.results.map(p=><article className="workflow-step" key={p.id}><strong>{p.name}</strong><p>{p.network_zone} · {p.scanners.join(', ')}</p><PoolStatus pool={p}/></article>)}
- {(query.error||enroll.error||rotate.error||revoke.error)&&<p className="error" role="alert">{(query.error||enroll.error||rotate.error||revoke.error)!.message}</p>}
- {query.isPending?<p>Загрузка runner’ов…</p>:!query.data?.results.length?<p>Отдельных проектных исполнителей пока нет. Если выше доступен подходящий пул, статические задания могут выполнять его участники. Иначе обратитесь к администратору ASOC.</p>:<div className="table"><table><thead><tr><th>Runner</th><th>Разрешённые сканеры</th><th>Состояние</th><th>Последний контакт</th>{query.data.can_manage&&<th>Управление</th>}</tr></thead><tbody>{query.data.results.map(r=><tr key={r.id}><td>{r.name}<small><code>{r.id}</code> · revision {r.revision}</small></td><td>{r.scanners.join(', ')}</td><td>{r.revoked_at?'Отозван':r.paused?'На паузе':r.usable?'Зарегистрирован':'Полномочия владельца изменились'}</td><td>{r.last_seen_at?new Date(r.last_seen_at).toLocaleString('ru-RU'):'Ещё не подключался'}</td>{query.data.can_manage&&<td>{!r.revoked_at&&!r.pool_id&&<><button className="secondary" disabled={rotate.isPending||revoke.isPending} onClick={()=>rotate.mutate(r.id)}>Ротация credential</button> <button className="ghost danger" disabled={rotate.isPending||revoke.isPending} onClick={()=>revoke.mutate(r.id)}>Отозвать runner</button></>}</td>}</tr>)}</tbody></table></div>}
- {query.data?.can_manage&&<><RunnerEnrollment key={project.id} projectId={project.id}/><p className="muted">Ротация и отзыв прерывают текущие задания этого исполнителя. Отозванная запись не восстанавливается — зарегистрируйте новую.</p><details><summary>Зарегистрировать runner для проекта</summary><form onSubmit={e=>{e.preventDefault();enroll.mutate();}}><label>Название runner<input required maxLength={100} value={name} onChange={e=>setName(e.target.value)} placeholder="Например, linux-worker-01"/></label><fieldset><legend>Разрешённые сканеры</legend>{available.map(s=><label key={s}><input type="checkbox" checked={selected.includes(s)} onChange={e=>setSelected(prev=>e.target.checked?[...prev,s]:prev.filter(v=>v!==s))}/> {s}</label>)}</fieldset><button disabled={enroll.isPending||!name.trim()||!selected.length}>Зарегистрировать</button></form></details></>}
- {issued&&<div className="notice" aria-live="polite"><strong>Credential для {issued.runner.name} показан один раз.</strong><p>Передайте его администратору исполнителя через защищённый канал. Сохраните в приватной конфигурации runner; не добавляйте в исходники, CI artifacts или параметры командной строки.</p><label>Новый runner credential<input readOnly autoComplete="off" type={visible?'text':'password'} value={issued.token}/></label><button className="secondary" onClick={()=>setVisible(v=>!v)}>{visible?'Скрыть credential':'Показать credential'}</button> <button className="secondary" onClick={()=>{void navigator.clipboard.writeText(issued.token).then(()=>setCopied(true));}}>{copied?'Скопировано':'Скопировать credential'}</button> <button className="secondary" onClick={()=>setIssued(null)}>Credential сохранён — закрыть</button></div>}
+ const base=`/projects/${project.id}/runners`;
+ const query=useQuery({queryKey:['runners',project.id],queryFn:()=>api<Settings>(base),refetchInterval:5000});
+ return <section className="card runner-registry"><h2>Исполнители проекта</h2><p className="muted">Developer подключает подготовленную машину одноразовым токеном. Maintainer или Owner проверяет её и допускает к заданиям. Допуск предоставляет доступ к исходникам и необходимым для задания секретам.</p>
+ {query.error&&<p className="error" role="alert">{query.error.message}</p>}
+ {query.data?.can_register&&<RunnerEnrollment key={project.id} projectId={project.id}/>}
+ {query.isPending?<p>Загрузка исполнителей…</p>:!query.data?.results.length?<p className="notice">Исполнителей пока нет. Подключите машину, затем дождитесь допуска. Регистрация не устанавливает Docker и сканеры на машине.</p>:query.data.results.map(r=><RunnerCard key={r.id} runner={r} base={base} canManage={query.data.can_manage}/>)}
  </section>;
+}
+function RunnerCard({runner:r,base,canManage}:{runner:Runner;base:string;canManage:boolean}){
+ const cache=useQueryClient();const [reason,setReason]=useState('');
+ const action=useMutation({mutationFn:(a:string)=>api(`${base}/${r.id}/${a==='revoke'?'revoke':'admission'}`,a==='revoke'?{}:{action:a,reason}),onSuccess:()=>cache.invalidateQueries({queryKey:['runners']})});
+ const online=!!r.last_seen_at&&Date.now()-new Date(r.last_seen_at).getTime()<120000;
+ const state=r.revoked_at?'Отозван':r.admission==='pending'?'Ожидает допуска':r.admission==='rejected'?'Допуск отклонён':!r.usable?'Требует проверки полномочий':r.paused?'На паузе':r.active_jobs?'Выполняет задания':online?'Готов':'Нет связи';
+ return <article className="workflow-step"><div className="section-title"><h3>{r.name}</h3><strong>{state}</strong></div><p>{r.scanners.join(' · ')}</p><p className="muted">Подключил: {r.created_by} · Последний контакт: {r.last_seen_at?new Date(r.last_seen_at).toLocaleString('ru-RU'):'ещё не подключался'}</p>{r.admitted_by&&<p>Решение: {r.admitted_by} · {r.admission_reason}</p>}
+ {canManage&&!r.revoked_at&&<>{r.admission==='pending'&&<><p>Проверьте владельца машины, установленное ПО и её сетевой доступ до допуска.</p><label>Основание решения<textarea minLength={3} maxLength={2000} value={reason} onChange={e=>setReason(e.target.value)}/></label><button disabled={action.isPending||reason.trim().length<3} onClick={()=>action.mutate('approve')}>Допустить к заданиям</button>{' '}<button className="secondary" disabled={action.isPending||reason.trim().length<3} onClick={()=>action.mutate('reject')}>Отклонить подключение</button></>}{r.admission==='approved'&&<><p className="muted">Отзыв немедленно прерывает задания этой машины. Для повторного подключения понадобится новый токен.</p><button className="ghost danger" disabled={action.isPending} onClick={()=>action.mutate('revoke')}>Отозвать исполнителя</button></>}</>}{action.error&&<p className="error" role="alert">{action.error.message}</p>}</article>;
 }

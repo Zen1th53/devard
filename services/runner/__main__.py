@@ -135,6 +135,8 @@ def main():
                 identity = identities[index]
                 api = API(args.api, identity["token"])
                 try:
+                    if identity["id"] != "legacy-bootstrap" and not api.call("connection", {}).get("ready"):
+                        continue
                     job = api.call(
                         "lease", {"runner_id": args.runner_id, "scanners": identity["scanners"]}
                     )

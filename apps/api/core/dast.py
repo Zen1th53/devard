@@ -980,9 +980,9 @@ class Lease(Internal):
         )
         from django.db.models import Q
 
-        assignment = Q(target__environment__isnull=True) | Q(target__environment__runner=self.runner, target__environment__pool__isnull=True)
+        assignment = Q(target__environment__isnull=True) | Q(target__environment__runner=self.runner, target__environment__pool__isnull=True) | Q(target__environment__configuration__project_runners=True)
         if self.runner.pool_id:
-            assignment = Q(target__environment__pool_id=self.runner.pool_id)
+            assignment |= Q(target__environment__pool_id=self.runner.pool_id)
         candidates = DastRun.objects.filter(assignment)
         if "environment_gateway_v1" not in request.data.get("capabilities", []):
             candidates = candidates.filter(target__environment__isnull=True)
@@ -1060,7 +1060,7 @@ class Lease(Internal):
                     "target_id": str(r.target_id), "revision": r.target_revision,
                     "origin": r.target.origin, "configuration": r.target.environment.configuration,
                     "template": {k:v for k,v in __import__("core.environments", fromlist=["resolved_template"]).resolved_template(r.target.environment).items() if k != "auth"},
-                }} if self.runner.pool_id else {}),
+                }} if hasattr(r.target, "environment") and (self.runner.pool_id or r.target.environment.configuration.get("project_runners")) else {}),
                 "capability": token,
                 "deadline": r.deadline.isoformat(),
                 "origin": r.target.origin,

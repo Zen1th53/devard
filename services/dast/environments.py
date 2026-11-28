@@ -319,6 +319,7 @@ def execute(lease, check=lambda: None, download=None):
         for filename in [
             "environment_probe.py",
             "zap_wrapper.py",
+            "target_scope.py",
             "workflow.py",
             "request_bodies.py",
             "postman_scripts.py",
@@ -335,6 +336,7 @@ def execute(lease, check=lambda: None, download=None):
             {
                 "origin": lease["origin"],
                 "connection": binding["connection"],
+                "target_scope": lease.get("openapi", {}).get("x-devard-target-scope"),
                 "mode": "healthcheck",
                 "paths": ["/"],
                 "max_rps": lease["max_rps"],

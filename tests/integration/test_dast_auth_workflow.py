@@ -105,6 +105,7 @@ def enroll_worker(auth_target):
     RunnerIdentity.objects.create(
         project=run.project,
         created_by=user,
+        admission="approved", admitted_by=user,
         name="auth-workflow-worker",
         scanners=["zap"],
         token_sha256=digest(token),

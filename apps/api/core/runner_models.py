@@ -24,9 +24,20 @@ class RunnerIdentity(Entity):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     name = models.CharField(max_length=100)
     token_sha256 = models.CharField(max_length=64, unique=True)
-    pool = models.ForeignKey(RunnerPool, null=True, on_delete=models.PROTECT, related_name="runners")
+    pool = models.ForeignKey(
+        RunnerPool, null=True, on_delete=models.PROTECT, related_name="runners"
+    )
     paused = models.BooleanField(default=False)
     max_concurrent = models.PositiveIntegerField(default=1)
+    admission = models.CharField(max_length=20, default="pending")
+    admitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        on_delete=models.PROTECT,
+        related_name="admitted_runners",
+    )
+    admitted_at = models.DateTimeField(null=True)
+    admission_reason = models.TextField(blank=True)
     revision = models.PositiveIntegerField(default=1)
     scanners = models.JSONField()
     revoked_at = models.DateTimeField(null=True)

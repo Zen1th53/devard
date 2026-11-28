@@ -42,9 +42,22 @@ def manager(user, project):
     return p
 
 
+def identity_current(row):
+    return (
+        row is not None
+        and row.revoked_at is None
+        and has_permission(row.created_by, row.project, "runner:register")
+    )
+
+
 def usable(row):
-    return row is not None and row.revoked_at is None and (not row.pool_id or (row.created_by.is_active and row.created_by.is_superuser)) and all(
-        has_permission(row.created_by, row.project, action) for action in ACTIONS
+    return (
+        identity_current(row)
+        and row.admission == "approved"
+        and (
+            row.admitted_by_id is not None
+            and has_permission(row.admitted_by, row.project, "runner:admit")
+        )
     )
 
 
@@ -52,7 +65,7 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def authenticate(token, *, lock=False):
+def authenticate(token, *, lock=False, pending=False):
     if not isinstance(token, str) or not TOKEN.fullmatch(token):
         raise AuthenticationFailed("Invalid runner identity")
     query = RunnerIdentity.objects.select_related("project", "created_by")
@@ -67,7 +80,7 @@ def authenticate(token, *, lock=False):
             .select_related("project", "created_by")
             .get(id=row.id)
         )
-    if row.token_sha256 != digest(token) or not usable(row):
+    if row.token_sha256 != digest(token) or not (identity_current(row) if pending else usable(row)):
         raise AuthenticationFailed("Runner identity revoked or authority changed")
     return row
 
@@ -88,7 +101,10 @@ def invalidate_attempts(runner, diagnostic):
     )
 
     from .environment_models import EnvironmentOperation
-    EnvironmentOperation.objects.filter(runner=runner, status="running").update(status="failed", finished_at=timezone.now())
+
+    EnvironmentOperation.objects.filter(runner=runner, status="running").update(
+        status="failed", finished_at=timezone.now()
+    )
     from .dast_models import DastRun
 
     DastRun.objects.filter(runner=runner, status="running").update(
@@ -139,6 +155,10 @@ def metadata(row):
         "last_seen_at": row.last_seen_at,
         "revoked_at": row.revoked_at,
         "usable": usable(row),
+        "admission": row.admission,
+        "admitted_by": row.admitted_by.username if row.admitted_by_id else None,
+        "admitted_at": row.admitted_at,
+        "admission_reason": row.admission_reason,
         "pool_id": str(row.pool_id) if row.pool_id else None,
         "paused": row.paused,
         "max_concurrent": row.max_concurrent,
@@ -171,6 +191,7 @@ class Runners(APIView):
                     .select_related("project", "created_by")
                     .order_by("-created_at")
                 ],
+                "can_register": has_permission(request.user, p, "runner:register"),
                 "can_manage": all(has_permission(request.user, p, a) for a in ACTIONS),
             }
         )
@@ -196,6 +217,10 @@ class Runners(APIView):
                 project_id=id,
                 created_by=request.user,
                 token_sha256=digest(raw),
+                admission="approved",
+                admitted_by=request.user,
+                admitted_at=timezone.now(),
+                admission_reason="Direct registration by project credential manager",
                 **data.validated_data,
             )
             AuditEvent.objects.create(
@@ -224,6 +249,7 @@ class Rotate(APIView):
                 raise Http404
             if row.pool_id:
                 from .system_admin import require_admin
+
                 require_admin(request.user)
             if row.revoked_at is not None:
                 raise serializers.ValidationError("Revoked runners cannot be reactivated")
@@ -257,6 +283,7 @@ class Revoke(APIView):
                 raise Http404
             if row.pool_id:
                 from .system_admin import require_admin
+
                 require_admin(request.user)
             if row.revoked_at is None:
                 invalidate_attempts(row, "runner_identity_revoked")
@@ -267,3 +294,70 @@ class Revoke(APIView):
                     project_id=id, actor=request.user, action="runner.revoked", resource_id=row.id
                 )
         return Response(metadata(row))
+
+
+class Admission(APIView):
+    def post(self, request, id, runner_id):
+        authorize(request.user, id, "runner:admit")
+        action = request.data.get("action")
+        reason = request.data.get("reason", "")
+        if (
+            set(request.data) != {"action", "reason"}
+            or action not in {"approve", "reject"}
+            or not isinstance(reason, str)
+            or not 3 <= len(reason.strip()) <= 2000
+        ):
+            raise serializers.ValidationError(
+                "Choose approve or reject and provide a reason (3–2000 characters)"
+            )
+        with transaction.atomic():
+            Project.objects.select_for_update(no_key=True).get(id=id)
+            authorize(request.user, id, "runner:admit")
+            row = (
+                RunnerIdentity.objects.select_for_update()
+                .filter(id=runner_id, project_id=id)
+                .first()
+            )
+            if row is None:
+                raise Http404
+            if row.revoked_at or row.admission != "pending":
+                raise serializers.ValidationError("Runner already decided or revoked")
+            if not identity_current(row):
+                raise serializers.ValidationError("Registration authority changed")
+            row.admission = "approved" if action == "approve" else "rejected"
+            row.admitted_by = request.user
+            row.admitted_at = timezone.now()
+            row.admission_reason = reason.strip()
+            row.save(update_fields=["admission", "admitted_by", "admitted_at", "admission_reason"])
+            AuditEvent.objects.create(
+                project_id=id,
+                actor=request.user,
+                action="runner." + row.admission,
+                resource_id=row.id,
+            )
+        return Response(metadata(row))
+
+
+class Connection(APIView):
+    """Pending identities may announce presence, but receive no work or project data."""
+
+    authentication_classes = []
+    permission_classes = [__import__("rest_framework.permissions", fromlist=["AllowAny"]).AllowAny]
+
+    def post(self, request):
+        if request.data:
+            raise serializers.ValidationError("No fields accepted")
+        with transaction.atomic():
+            row = authenticate(
+                request.headers.get("Authorization", "").removeprefix("Bearer "),
+                lock=True,
+                pending=True,
+            )
+            from .runner_pools import touch
+
+            touch(row)
+            response = Response(
+                {"admission": row.admission, "ready": usable(row) and not row.paused}
+            )
+            response["Cache-Control"] = "no-store"
+            return response

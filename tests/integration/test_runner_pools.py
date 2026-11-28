@@ -44,6 +44,7 @@ def worker(pool, admin, project, name="pool-worker"):
         pool=pool,
         project=project,
         created_by=admin,
+        admission="approved", admitted_by=admin,
         name=name,
         scanners=pool.scanners,
         token_sha256=digest(raw),
@@ -78,28 +79,10 @@ def request(s):
     return base + "/" + response.data["id"] + "/decision"
 
 
-def test_admin_pool_create_scope_and_no_owner_escalation(setup, admin):
-    s = setup
-    policy = existing(s)
-    payload = {
-        "name": "QA",
-        "network_zone": "Internal staging",
-        "scope": "projects",
-        "project_ids": [str(s["run"].project_id)],
-        "template_ids": [policy],
-        "scanners": ["zap"],
-        "reason": "Prepared QA execution network",
-    }
-    assert s["owner"].post("/api/v1/admin/runner-pools", payload, format="json").status_code == 403
-    result = client(admin).post("/api/v1/admin/runner-pools", payload, format="json")
-    assert result.status_code == 201, result.data
-    assert result.data["runner_count"] == 0
+def test_shared_pool_creation_removed(setup, admin):
+    for actor in (setup["owner"], client(admin)):
+        assert actor.post("/api/v1/admin/runner-pools", {}, format="json").status_code == 405
     assert client(admin).get("/api/v1/admin/runner-pools").status_code == 200
-    other = Project.objects.create(organization=s["run"].project.organization, name="Other")
-    payload["project_ids"] = [str(other.id)]
-    assert (
-        client(admin).post("/api/v1/admin/runner-pools", payload, format="json").status_code == 400
-    )
 
 
 def test_approval_with_empty_pool_and_later_worker_connection(setup, admin):
@@ -177,6 +160,10 @@ def test_approval_with_empty_pool_and_later_worker_connection(setup, admin):
         {"scanners": ["zap"], "capabilities": ["environment_gateway_v1"]},
         format="json",
     )
+    assert leased.status_code == 204  # Even historical shared pools cannot cross project scope.
+    r2.project = s["run"].project
+    r2.save(update_fields=["project"])
+    leased = w2.post("/api/v1/internal/dast/lease", {"scanners":["zap"], "capabilities":["environment_gateway_v1"]}, format="json")
     assert leased.status_code == 200, leased.data
     assert leased.data["run_id"] == str(scan.id)
     assert leased.data["pool_provision"]["target_id"] == eid
@@ -238,27 +225,12 @@ def test_group_and_instance_include_future_projects(setup, admin):
     assert s["run"].project_id in project_ids(pool)
 
 
-def test_enrollment_pool_admin_only_and_single_use(setup, admin):
-    s = setup
-    pool = pool_for(s, admin)
-    ep = f"/api/v1/projects/{s['run'].project_id}/runner-enrollments"
-    data = {"name": "New worker", "scanners": ["zap"], "pool_id": str(pool.id)}
-    assert s["owner"].post(ep, data, format="json").status_code == 403
-    issued = client(admin).post(ep, data, format="json")
-    assert issued.status_code == 201, issued.data
-    w = APIClient()
-    w.credentials(HTTP_AUTHORIZATION="Bearer " + issued.data["token"])
-    result = w.post("/api/v1/runner-enrollment/exchange", {}, format="json")
-    assert result.status_code == 201, result.data
-    assert result.data["runner"]["pool_id"] == str(pool.id)
-    assert w.post("/api/v1/runner-enrollment/exchange", {}, format="json").status_code == 403
-    rid = result.data["runner"]["id"]
-    assert (
-        s["owner"]
-        .post(f"/api/v1/projects/{s['run'].project_id}/runners/{rid}/revoke", {}, format="json")
-        .status_code
-        == 403
-    )
+def test_shared_pool_registration_removed(setup, admin):
+    pool = pool_for(setup, admin)
+    ep = f"/api/v1/projects/{setup['run'].project_id}/runner-enrollments"
+    data = {"name":"worker", "scanners":["zap"], "pool_id":str(pool.id)}
+    for actor in (setup["owner"], client(admin)):
+        assert actor.post(ep, data, format="json").status_code == 400
 
 
 def test_static_cross_project_scope_and_capacity(setup, admin):
@@ -281,13 +253,17 @@ def test_static_cross_project_scope_and_capacity(setup, admin):
     assert w.post("/api/v1/internal/runner/lease", body, format="json").status_code == 204
     pool.projects.add(s["run"].project)
     leased = w.post("/api/v1/internal/runner/lease", body, format="json")
+    assert leased.status_code == 204
+    r.project = s["run"].project
+    r.save(update_fields=["project"])
+    leased = w.post("/api/v1/internal/runner/lease", body, format="json")
     assert leased.status_code == 200, leased.data
     assert leased.data["run_id"] == str(s["run"].id)
     assert not available(r)
     assert w.post("/api/v1/internal/runner/lease", body, format="json").status_code == 204
     callback = APIClient()
     callback.credentials(HTTP_AUTHORIZATION="Bearer " + leased.data["capability"])
-    # Correct pool identity can read the scoped artifact despite a different anchor project.
+    # An admitted identity can read artifacts only after registration in the matching project.
     assert (
         callback.get(
             "/api/v1/internal/runner/attempts/" + leased.data["attempt_id"] + "/input"
@@ -313,6 +289,7 @@ def test_codeql_pool_honors_pause_and_prevents_legacy_bypass(setup, admin, setti
         project=s["run"].project,
         pool=pool,
         created_by=admin,
+        admission="approved", admitted_by=admin,
         name="CodeQL worker",
         scanners=["codeql"],
         token_sha256=digest(raw),

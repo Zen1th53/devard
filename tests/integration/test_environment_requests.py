@@ -111,3 +111,67 @@ def test_request_rejection_and_scope_isolation(setup):
     assert result.status_code == 200
     assert result.data["status"] == "rejected" and result.data["environment_id"] is None
     assert result.data["history"][-1]["reason"] == "Ownership not established"
+
+
+def test_approver_boundaries_preserve_scenario_and_auto_route_project_runner(setup):
+    s = setup
+    url = f"/api/v1/projects/{s['run'].project_id}/environment-requests"
+    spec = {
+        "openapi": "3.1.0",
+        "paths": {"/api/orders": {"post": {}}},
+        "x-asoc-workflow": {
+            "version": 1,
+            "variables": {},
+            "steps": [
+                {
+                    "name": "Create order",
+                    "method": "POST",
+                    "path": "/api/orders",
+                    "body": {"test": True},
+                }
+            ],
+        },
+    }
+    request = {
+        "name": "Orders",
+        "origin": "http://staging.corp.internal:8080",
+        "ownership": "Our QA service",
+        "allowed_modes": ["workflow", "healthcheck"],
+        "scanners": ["zap"],
+        "openapi": spec,
+    }
+    created = s["owner"].post(url, request, format="json")
+    assert created.status_code == 201, created.data
+    template = copy.deepcopy(s["template"])
+    template["mode"] = "existing"
+    template["configuration"].update(allowed_cidrs=["10.42.0.0/16"], allowed_images=[])
+    policy = s["owner"].post(s["ep"] + "/templates", template, format="json").data["id"]
+    ep = url + "/" + created.data["id"] + "/decision"
+    reviewer = client(s["approver"])
+    decision = {
+        "action": "assign",
+        "revision": 1,
+        "reason": "QA ownership verified",
+        "template_id": policy,
+        "allowed_cidrs": ["10.42.2.0/24"],
+        "target_scope": {"methods": ["GET"], "allow_paths": ["/*"], "deny_paths": ["/api/admin/*"]},
+    }
+    assert reviewer.post(ep, decision, format="json").status_code == 400
+    assert EnvironmentRequest.objects.get(id=created.data["id"]).status == "pending"
+    decision["target_scope"]["methods"].append("POST")
+    assert reviewer.post(ep, {**decision, "openapi": {}}, format="json").status_code == 400
+    assert (
+        reviewer.post(
+            ep, {**decision, "allowed_cidrs": ["10.99.0.0/16"]}, format="json"
+        ).status_code
+        == 400
+    )
+    result = reviewer.post(ep, decision, format="json")
+    assert result.status_code == 200, result.data
+    env = Environment.objects.get(pk=result.data["environment_id"])
+    assert env.runner_id is None and env.pool_id is None and env.configuration["project_runners"]
+    assert env.template.configuration["allowed_cidrs"] == ["10.42.2.0/24"]
+    assert env.target.openapi["x-asoc-workflow"] == spec["x-asoc-workflow"]
+    assert EnvironmentRequest.objects.get(id=created.data["id"]).configuration["openapi"] == spec
+    callback, operation, lease = queue_and_lease({**s, "id": str(env.pk)})
+    assert lease["target_id"] == str(env.pk)

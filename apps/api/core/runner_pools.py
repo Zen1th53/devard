@@ -39,7 +39,7 @@ def permits(pool, project_id):
 
 
 def worker_projects(runner):
-    return list(project_ids(runner.pool)) if runner.pool_id else [runner.project_id]
+    return [runner.project_id]
 
 
 def worker_permits(runner, project_id):
@@ -88,6 +88,8 @@ def environment_worker(env, runner):
 
     if not usable(runner) or not worker_permits(runner, env.target.project_id):
         return False
+    if env.configuration.get("project_runners") and env.template.mode == "existing":
+        return set(env.template.configuration["scanners"]) <= set(runner.scanners)
     if env.pool_id:
         return (
             runner.pool_id == env.pool_id and env.pool.templates.filter(pk=env.template_id).exists()
@@ -156,6 +158,7 @@ class PoolInput(ReasonInput):
 
 
 class Pools(APIView):
+    http_method_names = ["get", "head", "options"]
     def get(self, request):
         require_admin(request.user)
         from .runner_identities import metadata

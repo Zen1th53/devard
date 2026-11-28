@@ -16,6 +16,7 @@ DEVELOPER = VIEWER | {
     "finding:comment",
     "finding:assign",
     "waiver:request",
+    "runner:register",
 }
 ANALYST = DEVELOPER | {
     "finding:triage",
@@ -33,6 +34,7 @@ MAINTAINER = DEVELOPER | {
     "profile:edit",
     "target:edit",
     "credential:write",
+    "runner:admit",
     "scan:run:dast",
 }
 ROLES = {

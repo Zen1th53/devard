@@ -39,6 +39,7 @@ def complete(target, settings):
     runner = RunnerIdentity.objects.create(
         project=run.project,
         created_by=user,
+        admission="approved", admitted_by=user,
         name="DAST fixture",
         scanners=["nuclei", "zap"],
         token_sha256="f" * 64,

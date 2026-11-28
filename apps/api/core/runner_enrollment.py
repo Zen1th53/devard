@@ -12,10 +12,10 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .authorization import has_permission
+from .authorization import authorize, has_permission
 from .models import AuditEvent, Project
 from .project_views import StrictInput
-from .runner_identities import ACTIONS, RunnerInput, Runners, digest, manager, metadata
+from .runner_identities import RunnerInput, digest, metadata
 from .runner_models import RunnerEnrollment, RunnerIdentity
 
 PATTERN = re.compile(r"^devard_enroll_[A-Za-z0-9_-]{43}$")
@@ -27,8 +27,12 @@ class EnrollmentInput(RunnerInput):
 
 class Enrollments(APIView):
     def get(self, request, id):
-        manager(request.user, id)
+        project = authorize(request.user, id, "runner:register")
         rows = RunnerEnrollment.objects.filter(project_id=id).order_by("-created_at")[:100]
+        if not has_permission(request.user, project, "runner:admit"):
+            rows = RunnerEnrollment.objects.filter(project_id=id, created_by=request.user).order_by(
+                "-created_at"
+            )[:100]
         return Response(
             {
                 "results": [
@@ -46,22 +50,17 @@ class Enrollments(APIView):
         )
 
     def post(self, request, id):
-        manager(request.user, id)
+        authorize(request.user, id, "runner:register")
         data = EnrollmentInput(data=request.data)
         data.is_valid(raise_exception=True)
-        pool = None
-        if form_pool := data.validated_data.get("pool_id"):
-            from .runner_models import RunnerPool
-            from .runner_pools import permits
-            from .system_admin import require_admin
-            require_admin(request.user)
-            pool = RunnerPool.objects.filter(pk=form_pool).first()
-            if not pool or not permits(pool, id) or not set(data.validated_data["scanners"]) <= set(pool.scanners):
-                raise serializers.ValidationError("Проект и сканеры должны входить в область пула")
+        if data.validated_data.get("pool_id"):
+            raise serializers.ValidationError(
+                "Register an executor within its project; shared pools are no longer supported"
+            )
         raw = "devard_enroll_" + secrets.token_urlsafe(32)
         with transaction.atomic():
             Project.objects.select_for_update(no_key=True).get(id=id)
-            manager(request.user, id)
+            authorize(request.user, id, "runner:register")
             row = RunnerEnrollment.objects.create(
                 project_id=id,
                 created_by=request.user,
@@ -82,14 +81,14 @@ class Enrollments(APIView):
 
 class CancelEnrollment(APIView):
     def post(self, request, id, enrollment_id):
-        manager(request.user, id)
+        project = authorize(request.user, id, "runner:register")
         if request.data:
             raise serializers.ValidationError("No fields accepted")
         from django.http import Http404
 
         with transaction.atomic():
             Project.objects.select_for_update(no_key=True).get(id=id)
-            manager(request.user, id)
+            authorize(request.user, id, "runner:register")
             row = (
                 RunnerEnrollment.objects.select_for_update()
                 .filter(id=enrollment_id, project_id=id)
@@ -97,8 +96,15 @@ class CancelEnrollment(APIView):
             )
             if row is None:
                 raise Http404
+            if row.created_by_id != request.user.id and not has_permission(
+                request.user, project, "runner:admit"
+            ):
+                from rest_framework.exceptions import PermissionDenied
+
+                raise PermissionDenied("Only your own registration tokens may be revoked")
             if row.pool_id:
                 from .system_admin import require_admin
+
                 require_admin(request.user)
             if row.revoked_at is None:
                 row.revoked_at = timezone.now()
@@ -142,27 +148,23 @@ class Exchange(APIView):
                 row.consumed_at
                 or row.revoked_at
                 or row.expires_at <= timezone.now()
-                or not all(has_permission(row.created_by, row.project, a) for a in ACTIONS)
+                or not has_permission(row.created_by, row.project, "runner:register")
             ):
                 raise AuthenticationFailed("Invalid or expired enrollment")
-            # Reuse the existing authorization/enrollment path, including invalidation
-            # of legacy leases when the first scoped identity is issued.
-            from types import SimpleNamespace
-
-            issued = Runners().post(
-                SimpleNamespace(
-                    user=row.created_by,
-                    data={
-                        "name": row.name,
-                        "scanners": row.scanners,
-                    },
-                ),
-                id=row.project_id,
+            raw_identity = "asoc_runner_" + secrets.token_urlsafe(32)
+            runner = RunnerIdentity.objects.create(
+                project=row.project,
+                created_by=row.created_by,
+                name=row.name,
+                scanners=row.scanners,
+                token_sha256=digest(raw_identity),
+                admission="pending",
+                last_seen_at=timezone.now(),
             )
-            runner = RunnerIdentity.objects.get(id=issued.data["runner"]["id"])
             if row.pool_id:
                 from .runner_pools import permits
                 from .system_admin import require_admin
+
                 require_admin(row.created_by)
                 if not permits(row.pool, row.project_id):
                     raise AuthenticationFailed("Pool scope changed")
@@ -176,6 +178,6 @@ class Exchange(APIView):
                 action="runner.enrollment_consumed",
                 resource_id=row.id,
             )
-        response = Response({"runner": metadata(runner), "token": issued.data["token"]}, status=201)
+        response = Response({"runner": metadata(runner), "token": raw_identity}, status=201)
         response["Cache-Control"] = "no-store"
         return response

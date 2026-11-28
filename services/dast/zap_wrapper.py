@@ -37,6 +37,7 @@ except ImportError:
 
 class Boundary:
     def __init__(self, config):
+        self.target_scope = config.get("target_scope")
         self.origin = config["origin"]
         self.parsed = urllib.parse.urlsplit(self.origin)
         self.connection_policy = config.get("connection")
@@ -119,6 +120,13 @@ class Boundary:
             return self._fetch(path, method, headers, body)
 
     def _fetch(self, path, method="GET", headers=None, body=None):
+        if getattr(self, "target_scope", None):
+            try:
+                from target_scope import permits
+            except ImportError:
+                from services.dast.target_scope import permits
+            if not permits(self.target_scope, method, path):
+                raise ValueError("request_scope")
         with self.lock:
             time.sleep(max(0, self.last + self.delay - time.monotonic()))
             self.last = time.monotonic()
