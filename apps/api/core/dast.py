@@ -1269,7 +1269,7 @@ class Complete(Internal):
             if (
                 r.profile.get("mode") != "active"
                 or not isinstance(evidence, dict)
-                or set(evidence) != {"rules", "forwarded", "blocked", "completed"}
+                or set(evidence) - {"blocked_reasons"} != {"rules", "forwarded", "blocked", "completed"}
                 or any(
                     type(evidence.get(k)) is not int or not 0 <= evidence[k] <= 100000000
                     for k in ["rules", "forwarded", "blocked"]
@@ -1277,6 +1277,19 @@ class Complete(Internal):
                 or type(evidence.get("completed")) is not bool
             ):
                 raise serializers.ValidationError("Invalid active coverage evidence")
+            if "blocked_reasons" in evidence:
+                reasons = evidence["blocked_reasons"]
+                if (
+                    not isinstance(reasons, dict)
+                    or set(reasons) - {
+                        "request_scope", "request_body_limit", "excluded_path", "baseline_scope",
+                        "connection_closed", "upstream_unavailable", "invalid_request",
+                        "gateway_failure", "connect_forbidden",
+                    }
+                    or any(type(v) is not int or v <= 0 for v in reasons.values())
+                    or sum(reasons.values()) != evidence["blocked"]
+                ):
+                    raise serializers.ValidationError("Invalid active boundary diagnostics")
         if "workflow" in health:
             from services.dast.workflow import valid_evidence
 

@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "AppSec stage 0 — draft",
+    "title": "AppSec stage 0 \u2014 draft",
     "version": "0.1.0"
   },
   "servers": [
@@ -14265,6 +14265,13 @@
               },
               "completed": {
                 "type": "boolean"
+              },
+              "blocked_reasons": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 1
+                }
               }
             },
             "required": [

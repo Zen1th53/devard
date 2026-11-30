@@ -22,6 +22,18 @@ def gateway_handler(boundary, config):
         def log_message(self, *args):
             pass
 
+        def deny(self, reason):
+            # Fixed codes only: request paths, credentials and exception messages never enter reports.
+            lock = config.setdefault("diagnostic_lock", threading.Lock())
+            with lock:
+                config["blocked_requests"] = config.get("blocked_requests", 0) + 1
+                counts = config.setdefault("blocked_reasons", {})
+                counts[reason] = counts.get(reason, 0) + 1
+            try:
+                self.send_error(403)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
         def forward(self):
             try:
                 parsed = urllib.parse.urlsplit(self.path)
@@ -83,9 +95,17 @@ def gateway_handler(boundary, config):
                 self.end_headers()
                 if self.command != "HEAD":
                     self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                self.deny("connection_closed")
+            except (TimeoutError, OSError):
+                self.deny("upstream_unavailable")
+            except ValueError as error:
+                code = str(error)
+                self.deny(code if code in {
+                    "request_scope", "request_body_limit", "excluded_path", "baseline_scope",
+                } else "invalid_request")
             except Exception:
-                config["blocked_requests"] = config.get("blocked_requests", 0) + 1
-                self.send_error(403)
+                self.deny("gateway_failure")
 
         do_GET = forward
         do_POST = forward
@@ -107,7 +127,7 @@ def gateway_handler(boundary, config):
         do_DEBUG = forward
 
         def do_CONNECT(self):
-            self.send_error(403)
+            self.deny("connect_forbidden")
 
     return Handler
 
@@ -251,6 +271,7 @@ def active_zap(config, boundary):
             "rules": len(rules),
             "forwarded": boundary.forwarded,
             "blocked": config.get("blocked_requests", 0),
+            "blocked_reasons": dict(config.get("blocked_reasons", {})),
             "completed": complete and crawled,
         }
         alerts = api("core/view/alerts", {"baseurl": LOCAL, "start": 0, "count": 1001})["alerts"]
@@ -328,6 +349,7 @@ def nikto(config, boundary):
         "rules": config.get("rule_count", 0),
         "forwarded": boundary.forwarded,
         "blocked": config.get("blocked_requests", 0),
+        "blocked_reasons": dict(config.get("blocked_reasons", {})),
         "completed": time.monotonic() - start < timeout - 2,
     }
     return alerts
@@ -408,6 +430,7 @@ def nuclei(config, boundary):
         "rules": config.get("rule_count", 0),
         "forwarded": boundary.forwarded,
         "blocked": config.get("blocked_requests", 0),
+        "blocked_reasons": dict(config.get("blocked_reasons", {})),
         "completed": completed,
     }
     return alerts

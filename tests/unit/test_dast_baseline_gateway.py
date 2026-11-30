@@ -84,3 +84,33 @@ def test_nuclei_gateway_keeps_rule_identity_stable():
     assert normalize(lease, [old]) == normalize(
         {**lease, "profile": {"mode": "baseline", "controlled_baseline": True}}, [new]
     )
+
+
+@pytest.mark.parametrize('error,code', [
+    (ValueError('request_scope'), 'request_scope'),
+    (ValueError('private-token-and-path'), 'invalid_request'),
+    (TimeoutError('private-address'), 'upstream_unavailable'),
+    (BrokenPipeError(), 'connection_closed'),
+    (RuntimeError('private-token'), 'gateway_failure'),
+])
+def test_active_gateway_records_bounded_failure_codes(monkeypatch, error, code):
+    monkeypatch.syspath_prepend(str(Path('services/dast').resolve()))
+    from services.dast.active import gateway_handler
+
+    def fail(*args):
+        raise error
+
+    boundary = SimpleNamespace(identity=lambda: None, forwarded=0, fetch=fail)
+    config = {}
+    handler = object.__new__(gateway_handler(boundary, config))
+    handler.path, handler.command, handler.headers = '/owned', 'GET', {}
+    handler.rfile = io.BytesIO()
+    errors = []
+    handler.send_error = errors.append
+    handler.forward()
+    assert config['blocked_requests'] == 1
+    assert config['blocked_reasons'] == {code: 1}
+    assert errors == [403]
+    handler.do_CONNECT()
+    assert config['blocked_requests'] == 2
+    assert config['blocked_reasons']['connect_forbidden'] == 1

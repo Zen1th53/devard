@@ -90,6 +90,11 @@ def test_active_requires_binding_authorization_and_persists_unknown_rating(targe
     payload["results"][0]["endpoint"] = "http://outside.invalid/hidden"
     assert worker.post(endpoint, payload, format="json").status_code == 400
     payload["results"][0]["endpoint"] = "http://appsec-target:8080/hidden"
+    payload["health"]["active"]["blocked_reasons"] = {"private-token": 1}
+    assert worker.post(endpoint, payload, format="json").status_code == 400
+    payload["health"]["active"]["blocked_reasons"] = {"request_scope": 1}
+    assert worker.post(endpoint, payload, format="json").status_code == 400
+    payload["health"]["active"]["blocked_reasons"] = {}
     response = worker.post(endpoint, payload, format="json")
     assert response.status_code == 200, response.data
     assert run.project.finding_set.get(rule_id="nikto-1").severity == "unknown"
