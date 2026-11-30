@@ -86,6 +86,7 @@ def remote(b, path, method="GET", payload=None, global_path=False):
     url = b["url"] + "/api/v4" + ("" if global_path else "/projects/" + str(b["project_id"])) + path
     with requests.Session() as session:
         session.trust_env = False
+        session.verify = os.environ.get("REQUESTS_CA_BUNDLE") or True
         with session.request(
             method,
             url,

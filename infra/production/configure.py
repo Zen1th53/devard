@@ -257,7 +257,7 @@ def configure(state, config):
             0,
         )
     for name, value in [
-        ("gitlab.json", {"instances": {}, "projects": {}}),
+        ("gitlab.json", {"instances": {}, "credentials": {}}),
         ("gitlab-merge.json", {}),
         ("dast.json", {"networks": {}}),
     ]:

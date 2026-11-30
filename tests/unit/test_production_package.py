@@ -144,3 +144,13 @@ def test_release_verification_checks_content_and_paths(tmp_path, damage):
     else:
         with pytest.raises(ValueError):
             verify(tmp_path)
+
+
+def test_fresh_install_gitlab_configuration_is_readable(tmp_path, settings):
+    from core.gitlab import config as read_gitlab
+
+    from infra.production.configure import configure
+
+    configure(tmp_path, {"domain": "devard.company.test", "admin_username": "admin"})
+    settings.GITLAB_CONFIG_PATH = tmp_path / "integrations/gitlab.json"
+    assert read_gitlab() == {"instances": {}, "credentials": {}}

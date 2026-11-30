@@ -105,3 +105,32 @@ def test_provisioning_keeps_token_out_of_arguments_output_and_private_file(tmp_p
     assert json.loads(config.read_text())["credentials"]["repo"]["allowed_refs"] == ["main"]
     repeated = subprocess.run(argv, capture_output=True, text=True)
     assert repeated.returncode != 0 and token not in repeated.stderr
+
+
+def test_fetch_preserves_private_ca_without_unsafe_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", "/runtime/corporate-ca.pem")
+    monkeypatch.delenv("GIT_SSL_CAINFO", raising=False)
+    monkeypatch.setenv("GIT_SSL_NO_VERIFY", "1")
+    monkeypatch.setenv("HTTPS_PROXY", "http://untrusted.invalid")
+    env = git_env(tmp_path, {"url": "https://gitlab.internal", "token": "test-token"})
+    assert env["GIT_SSL_CAINFO"] == "/runtime/corporate-ca.pem"
+    assert "GIT_SSL_NO_VERIFY" not in env and "HTTPS_PROXY" not in env
+    monkeypatch.setenv("GIT_SSL_CAINFO", "/runtime/git-ca.pem")
+    assert git_env(tmp_path, {"url": "https://gitlab.internal", "token": "test-token"})["GIT_SSL_CAINFO"] == "/runtime/git-ca.pem"
+
+
+@pytest.mark.parametrize('ca', ['', '/runtime/corporate-ca.pem'])
+def test_gitlab_api_uses_ca_without_environment_proxy(monkeypatch, ca):
+    from unittest.mock import MagicMock
+
+    from core import gitlab
+    monkeypatch.setenv('REQUESTS_CA_BUNDLE', ca)
+    session = MagicMock()
+    session.__enter__.return_value = session
+    response = session.get.return_value.__enter__.return_value
+    response.status_code = 200
+    response.iter_content.return_value = [b'{"id": 1}']
+    monkeypatch.setattr(gitlab.requests, 'Session', lambda: session)
+    assert gitlab.get({'url': 'https://gitlab.internal', 'project_id': 1, 'token': 'secret'}, '') == {'id': 1}
+    assert session.trust_env is False
+    assert session.verify == (ca or True)

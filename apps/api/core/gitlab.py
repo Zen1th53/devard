@@ -121,6 +121,7 @@ def get(b, path, *, not_found_code="remote_access_denied"):
     try:
         with requests.Session() as session:
             session.trust_env = False
+            session.verify = os.environ.get("REQUESTS_CA_BUNDLE") or True
             with session.get(
                 b["url"] + "/api/v4/projects/" + str(b["project_id"]) + path,
                 headers={"PRIVATE-TOKEN": b["token"]},

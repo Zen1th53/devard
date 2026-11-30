@@ -109,6 +109,7 @@ def remote(b, path, method="GET", payload=None, params=None, global_path=False):
     try:
         with requests.Session() as session:
             session.trust_env = False
+            session.verify = os.environ.get("REQUESTS_CA_BUNDLE") or True
             prefix = "" if global_path else "/projects/" + str(b["project_id"])
             with session.request(
                 method,

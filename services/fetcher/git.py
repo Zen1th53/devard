@@ -30,6 +30,10 @@ def git_env(root, b):
         "GIT_LFS_SKIP_SMUDGE": "1",
         "LC_ALL": "C",
     }
+    # Preserve the operator-provided CA, but never inherit TLS-disable or proxy settings.
+    ca = os.environ.get("GIT_SSL_CAINFO") or os.environ.get("REQUESTS_CA_BUNDLE")
+    if ca:
+        env["GIT_SSL_CAINFO"] = ca
     return env
 
 
