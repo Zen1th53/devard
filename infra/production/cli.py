@@ -79,7 +79,7 @@ def main():
         run("build", "--pull")
         run("up", "-d", "--wait", "--wait-timeout", "300")
         print(
-            "Control plane healthy. Initial credentials (password mode): state/initial-access.txt, readable only by root. Configure project integrations and enroll isolated scanner runners before scanning."
+            f"Control plane healthy. Initial credentials (password mode): {args.state / 'initial-access.txt'}, readable only by root. Configure project integrations and enroll isolated scanner runners before scanning."
         )
     elif args.action == "status":
         run("ps", "--all")

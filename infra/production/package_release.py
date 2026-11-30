@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import subprocess
 import tarfile
 import tempfile
 from datetime import datetime, timezone
@@ -21,6 +22,7 @@ TREES = [
 ]
 FILES = [
     "devard",
+    "DEPLOYMENT.txt",
     ".dockerignore",
     "pyproject.toml",
     "uv.lock",
@@ -68,6 +70,13 @@ def sources(root=ROOT):
 
 def build(output):
     paths = sources()
+    tracked = set(subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines())
+    relative = [str(p.relative_to(ROOT)) for p in paths]
+    if any(name not in tracked for name in relative):
+        raise ValueError("Commit all release sources before packaging")
+    subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", *relative], cwd=ROOT,
+                   check=True, stdout=subprocess.DEVNULL)
+    git_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
     fingerprint = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
     now = datetime.now(timezone.utc)
@@ -80,6 +89,7 @@ def build(output):
         staging = Path(temp)
         metadata = {
             "id": release,
+            "git_commit": git_commit,
             "created_at": now.isoformat(),
             "source_sha256": fingerprint,
             "status": "production-deployment-candidate",
@@ -121,7 +131,7 @@ def build(output):
         + archive.name
         + "\nRead: "
         + release
-        + "/infra/production/README.md\nNo credentials or local database included. Configure once, then: sudo ./devard deploy\n"
+        + "/DEPLOYMENT.txt\nDocumentation: " + release + "/infra/production/README.md\nNo credentials or local database included. Configure once, then: sudo ./devard deploy\n"
     )
     print(
         json.dumps(

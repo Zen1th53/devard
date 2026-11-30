@@ -107,3 +107,36 @@ def test_temporal_config_path_is_resolved_from_root(tmp_path):
     command = manifest(tmp_path)["services"]["temporal"]["command"]
     assert command[command.index("--root") + 1] == "/"
     assert command[command.index("--config") + 1] == "etc/temporal/config"
+
+
+@pytest.mark.parametrize('damage', ['none', 'content', 'missing', 'manifest', 'traversal', 'symlink'])
+def test_release_verification_checks_content_and_paths(tmp_path, damage):
+    import hashlib
+
+    from infra.production.verify_release import verify
+
+    source = tmp_path / 'devard'
+    source.write_text('release source')
+    manifest = {'devard': hashlib.sha256(source.read_bytes()).hexdigest()}
+    if damage == 'traversal':
+        manifest['../outside'] = 'a' * 64
+    fingerprint = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+    (tmp_path / 'SOURCE_MANIFEST.json').write_text(json.dumps(manifest))
+    (tmp_path / 'RELEASE.json').write_text(json.dumps({
+        'id': 'release-test', 'source_sha256': fingerprint, 'git_commit': 'a' * 40,
+    }))
+    if damage == 'content':
+        source.write_text('changed')
+    elif damage == 'missing':
+        source.unlink()
+    elif damage == 'manifest':
+        (tmp_path / 'SOURCE_MANIFEST.json').write_text('{"devard": "wrong"}')
+    elif damage == 'symlink':
+        original = tmp_path / 'other'
+        source.rename(original)
+        source.symlink_to(original)
+    if damage == 'none':
+        assert verify(tmp_path)['verified_files'] == 1
+    else:
+        with pytest.raises(ValueError):
+            verify(tmp_path)

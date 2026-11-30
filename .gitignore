@@ -15,3 +15,4 @@ apps/web/.vite/
 /.srl
 /production-release/*.tar.gz
 /production-release/*.tar.gz.sha256
+/production-release/20*/

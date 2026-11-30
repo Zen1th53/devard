@@ -1,6 +1,15 @@
-Devard production deployment candidate
+Devard — пакеты развёртывания
 
-Verify: shasum -a 256 -c devard-20261127-3768d32e8e3a.tar.gz.sha256
-Extract: tar -xzf devard-20261127-3768d32e8e3a.tar.gz
-Read: devard-20261127-3768d32e8e3a/infra/production/README.md
-No credentials or local database included. Configure once, then: sudo ./devard deploy
+Новый выпуск от 30 ноября 2026: каталог 2026-11-30/.
+В нём находятся архив .tar.gz, контрольная сумма .sha256 и README.txt
+с точным именем выпуска. Старые архивы сохранены и не перезаписаны.
+
+Краткая инструкция: ../DEPLOYMENT.txt
+Полная документация: ../infra/production/README.md
+Руководство оператора: ../infra/production/OPERATOR.md
+Фактические проверки: ../infra/production/VERIFICATION.md
+
+Вход по логину/паролю по умолчанию; SSO опционален. GitLab не устанавливается.
+Архив содержит source deployment bundle: Docker-образы собираются на сервере.
+Сканеры требуют подготовленных проектных исполнителей. Локальные секреты и БД
+не включены. Статус: production deployment candidate.
