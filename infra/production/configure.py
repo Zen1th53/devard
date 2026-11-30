@@ -44,6 +44,9 @@ def validate(config):
         or "example" in config["domain"]
     ):
         raise ValueError("Set a real DNS domain without scheme, port or path")
+    from infra.ops.preflight import stable_https
+
+    stable_https("https://" + config["domain"], origin=True)
     if sso:
         issuer = urlsplit(config["oidc_issuer"])
         if (

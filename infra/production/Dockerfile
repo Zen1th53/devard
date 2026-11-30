@@ -3,6 +3,9 @@ ARG POSTGRES_IMAGE
 FROM ${POSTGRES_IMAGE} AS pgtools
 FROM ${PYTHON_IMAGE} AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+# Source archives are validated locally before upload to S3. The container root
+# is read-only; /tmp is the bounded, non-executable tmpfs supplied by Compose.
+ENV APPSEC_ARTIFACT_ROOT=/tmp/devard-artifacts
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git openssl postgresql-client \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 devard && useradd -u 10001 -g 10001 -m devard
