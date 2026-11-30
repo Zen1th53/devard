@@ -160,10 +160,11 @@ def test_ci_checkov_requires_checked_files_and_no_suppressed_checks():
     assert coverage() == "partial"
 
 
-def test_nested_osv_lockfiles_checked_against_own_ecosystem_and_scope():
+@pytest.mark.parametrize("parser_version", ["osv-ci-v2", "osv-source-v2"])
+def test_nested_osv_lockfiles_checked_against_own_ecosystem_and_scope(parser_version):
     from scanners.adapters.source_full import PROFILE_IDS
 
-    profile = {"id": PROFILE_IDS["osv"], "scanner_version": "2.3.3", "parser_version": "osv-ci-v2"}
+    profile = {"id": PROFILE_IDS["osv"], "scanner_version": "2.3.3", "parser_version": parser_version}
     path = "frontend/package-lock.json"
     native = {
         "results": [
@@ -198,8 +199,9 @@ def test_nested_osv_lockfiles_checked_against_own_ecosystem_and_scope():
 
 def test_osv_advisory_metadata_is_bound_to_exact_package_and_old_reports_still_parse():
     import json
-    from scanners.adapters.source_full import advisory_details, collect, parse
+
     from scanners.adapters.source_checks import report
+    from scanners.adapters.source_full import advisory_details, collect, parse
 
     profile = {
         "scanner_version": "2.3.3",

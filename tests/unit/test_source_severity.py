@@ -43,3 +43,12 @@ def test_checkov_policy_is_explicit_and_preserves_upstream():
     raw['rows'][0][-1] = 'unknown'
     with pytest.raises(ValueError):
         parse(raw, 'checkov', sources, profile)
+
+
+@pytest.mark.parametrize("parser_version", ["checkov-ci-v2", "checkov-source-v2"])
+def test_checkov_coverage_reflects_checked_files_not_launch_channel(parser_version):
+    profile = {"id": PROFILE_IDS["checkov"], "scanner_version": "3.2.531",
+               "parser_version": parser_version}
+    raw = json.loads(report("checkov", profile, [], checked_files=["Dockerfile"]))
+    assert parse(raw, "checkov", {"Dockerfile": b"FROM scratch\n"}, profile)[1] == "complete"
+    assert parse(raw, "checkov", {"Dockerfile": b"FROM scratch\n", "infra.tf": b""}, profile)[1] == "partial"

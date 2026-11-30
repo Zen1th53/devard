@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,8 +21,12 @@ def main():
     parser.add_argument(
         "--active", action="store_true", help="Enroll a separate active DAST worker including Nikto"
     )
+    parser.add_argument("--actor", default="owner", help="Authorized account registering the worker")
+    parser.add_argument("--worker-suffix", default="", help="Separate worker/service name suffix")
     args = parser.parse_args()
-    suffix = "-active" if args.active else ""
+    if args.worker_suffix and not re.fullmatch(r"[a-z0-9-]{1,40}", args.worker_suffix):
+        parser.error("worker-suffix must contain lowercase letters, digits or hyphens")
+    suffix = "-" + args.worker_suffix if args.worker_suffix else ("-active" if args.active else "")
     worker_name = "local-dast" + suffix + "-worker"
     unit_name = "appsec-dast" + suffix + ".service"
     identity_name = "dast" + suffix + "-identity.json"
@@ -55,7 +60,7 @@ def main():
             {} if row else {"name": worker_name, "scanners": scanners},
             format="json",
         )
-        force_authenticate(request, user=get_user_model().objects.get(username="owner"))
+        force_authenticate(request, user=get_user_model().objects.get(username=args.actor))
         response = (
             Rotate.as_view()(request, id=project_id, runner_id=row.id)
             if row

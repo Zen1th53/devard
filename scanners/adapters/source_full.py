@@ -392,9 +392,9 @@ def parse(data, scanner, sources, profile):
             complete &= all(PIN.fullmatch(line) for line in lines if line)
         if scanner == "osv" and PurePosixPath(path).name in {"go.mod", "pom.xml"} and path not in go_packages:
             complete = False  # Offline resolution cannot guarantee the full transitive graph.
-    return observed, "complete" if complete and "-ci-" in profile.get(
-        "parser_version", ""
-    ) else "partial"
+    # Coverage describes inspected inputs. Delivery authority is evaluated separately
+    # from the run's preliminary/full scope by the Security Gate.
+    return observed, "complete" if complete else "partial"
 
 
 def advisory_details(output):

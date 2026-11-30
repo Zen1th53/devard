@@ -232,11 +232,17 @@ class Capabilities(APIView):
                 ),
             ),
         ]:
+            unavailable_reason = None
+            if scanner in {"osv", "checkov"} and str(id) not in settings.SOURCE_CHECK_PROJECT_IDS:
+                unavailable_reason = "Сканер не включён для этого проекта. Администратор должен подключить его и исполнителя."
+            elif scanner == "trivy" and str(id) not in settings.TRIVY_PROJECT_IDS:
+                unavailable_reason = "Trivy не включён для этого проекта. Администратор должен подключить его и исполнителя."
             try:
                 dependency = "syft" if scanner == "grype" else "semgrep"
                 profile = load() if scanner in {"semgrep", "osv", "checkov"} or ready.get(dependency) else None
-            except ProfileUnavailable:
+            except ProfileUnavailable as error:
                 profile = None
+                unavailable_reason = str(error.detail)
             if scanner == "semgrep" and profile:
                 from scanners.adapters.semgrep.parser import RULES
 
@@ -246,6 +252,7 @@ class Capabilities(APIView):
                 {
                     "scanner": scanner,
                     "ready": bool(profile),
+                    "unavailable_reason": None if profile else (unavailable_reason or "Не настроен проверенный профиль сканера или его зависимость."),
                     "profile": scanner_profile_metadata(profile) if profile else None,
                 }
             )

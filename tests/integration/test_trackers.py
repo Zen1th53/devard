@@ -101,15 +101,17 @@ def tracker(finding, settings, tmp_path, monkeypatch):
     return f, analyst, developer, viewer, row, secret, state
 
 
-def test_issue_create_is_explicit_minimal_confidential_and_idempotent(tracker):
+@pytest.mark.parametrize("role", ["analyst", "developer"])
+def test_issue_create_is_explicit_minimal_confidential_and_idempotent(tracker, role):
     f, analyst, developer, viewer, row, secret, state = tracker
+    actor = analyst if role == "analyst" else developer
     with pytest.raises(PermissionDenied):
-        trackers.create_issue(developer, f.id, "developer", "Cannot publish")
+        trackers.create_issue(viewer, f.id, "viewer", "Cannot publish")
     response = invoke(trackers.FindingIssues, viewer, f.id)
     assert response.status_code == 200 and response.data["can_manage"] is False
-    created = trackers.create_issue(analyst, f.id, "one", "Follow up risk in tracker")
+    created = trackers.create_issue(actor, f.id, "one", "Follow up risk in tracker")
     assert created.status == "created" and FindingIssue.objects.get().remote_iid == 123
-    assert trackers.create_issue(analyst, f.id, "one", "Follow up risk in tracker").id == created.id
+    assert trackers.create_issue(actor, f.id, "one", "Follow up risk in tracker").id == created.id
     assert len(state["posts"]) == 1
     payload = state["posts"][0]
     assert payload["confidential"] is True and str(f.id) in payload["description"]

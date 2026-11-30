@@ -1419,28 +1419,37 @@ class Lease(Internal):
             )
         if "external_deployment_attestation_v1" not in request.data["capabilities"]:
             rows = rows.exclude(kind="attest_deployment")
-        op = rows.order_by("created_at").first()
+        op = next((row for row in rows.order_by("created_at")
+                   if runner_pools.environment_worker(row.environment, self.runner)
+                   and (not dast.uses_auth(row.environment.target)
+                        or has_permission(self.runner.created_by, row.environment.target.project,
+                                          "authprofile:use"))), None)
         if op is None:
             return Response(status=204)
         env = op.environment
-        if (
-            not runner_pools.environment_worker(env, self.runner)
-            or env.target.revision != op.target_revision
-            or (env.template.mode == "existing" and not scope_approved(env))
-            or not has_permission(op.created_by, env.target.project, "target:edit")
-            or (
-                dast.uses_auth(env.target)
-                and (
-                    not has_permission(op.created_by, env.target.project, "authprofile:use")
-                    or not has_permission(
-                        self.runner.created_by, env.target.project, "authprofile:use"
-                    )
-                )
+        scope_changed = env.target.revision != op.target_revision or (
+            env.template.mode == "existing" and not scope_approved(env)
+        )
+        authorization_changed = not has_permission(op.created_by, env.target.project, "target:edit") or (
+            dast.uses_auth(env.target) and (
+                not has_permission(op.created_by, env.target.project, "authprofile:use")
+                or not has_permission(self.runner.created_by, env.target.project, "authprofile:use")
             )
-        ):
+        )
+        if scope_changed or authorization_changed:
+            failed_kind = "network" if scope_changed else "auth"
             op.status = "failed"
             op.finished_at = timezone.now()
-            op.save()
+            op.checks = [
+                {"kind": kind, "status": "failed" if kind == failed_kind else "skipped",
+                 "code": ("scope_approval_changed" if scope_changed else "authorization_changed")
+                 if kind == failed_kind else "not_run"}
+                for kind in sorted(CHECK_KINDS)
+            ]
+            op.save(update_fields=["status", "finished_at", "checks"])
+            env.checks = op.checks
+            env.save(update_fields=["checks"])
+            audit(env.target.project, op.created_by, "environment.operation_failed", op.id)
             return Response(status=204)
         try:
             b = runtime_binding(env, require_verified=False)

@@ -1017,13 +1017,18 @@ class Lease(Internal):
             candidates = candidates.exclude(target__openapi__has_key="x-asoc-auth-workflow")
         if "external_deployment_attestation_v1" not in request.data.get("capabilities", []):
             candidates = candidates.exclude(profile__has_key="deployment_attestation")
-        r = (
+        rows = (
             candidates.select_for_update(skip_locked=True, of=("self",))
             .filter(target__project_id__in=runner_pools.worker_projects(self.runner), status="queued", scanner__in=scanners)
             .select_related("target")
             .order_by("created_at")
-            .first()
         )
+        # An incompatible worker must leave the job queued for an eligible worker.
+        r = next((row for row in rows
+                  if (not hasattr(row.target, "environment")
+                      or runner_pools.environment_worker(row.target.environment, self.runner))
+                  and (not uses_auth(row.target)
+                       or has_permission(self.runner.created_by, row.target.project, "authprofile:use"))), None)
         if r is None:
             return Response(status=204)
         from .dast_gates import binding_fingerprint
@@ -1031,7 +1036,6 @@ class Lease(Internal):
         if (
             not ready(r.target)
             or not runner_pools.worker_permits(self.runner, r.target.project_id)
-            or (hasattr(r.target, "environment") and not runner_pools.environment_worker(r.target.environment, self.runner))
             or r.target.revision != r.target_revision
             or r.profile.get("binding_sha256") != binding_fingerprint(r.target)
         ):

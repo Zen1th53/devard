@@ -113,6 +113,18 @@ def expected_profile(target, scanner, binding_sha, b=None, *, mode="baseline"):
     }
 
 
+def target_policy(target):
+    """Target-only gate covers baseline engines included in the approved scope.
+
+    This does not change mandatory static/CI delivery policies.
+    """
+    if not hasattr(target, "environment"):
+        return POLICY
+    scanners = target.environment.template.configuration.get("scanners", {})
+    return {**POLICY, "version": "dast-target-v2",
+            "required_scanners": sorted(set(POLICY["required_scanners"]) & set(scanners))}
+
+
 def latest_runs(target):
     return {
         scanner: DastRun.objects.filter(target=target, scanner=scanner)
@@ -120,7 +132,7 @@ def latest_runs(target):
         .select_related("runner__created_by", "runner__project")
         .order_by("-created_at", "-id")
         .first()
-        for scanner in POLICY["required_scanners"]
+        for scanner in target_policy(target)["required_scanners"]
     }
 
 
@@ -268,6 +280,8 @@ def verdict(inputs, policy):
         errors.append(reason("target_scope_invalid"))
     if inputs.get("security_holds"):
         blockers.append(reason("security_hold"))
+    if not policy["required_scanners"]:
+        errors.append(reason("baseline_scanners_not_approved"))
     runs = {row.get("scanner"): row for row in inputs.get("runs", [])}
     for scanner in policy["required_scanners"]:
         row = runs.get(scanner)
@@ -353,7 +367,7 @@ def evaluate(actor, project_id, target_id):
     )
     if target is None:
         raise Http404
-    policy = pinned_policy(POLICY)
+    policy = pinned_policy(target_policy(target))
     at = timezone.now()
     inputs = capture(target, at)
     status, reasons, expires = verdict(inputs, policy.document)
@@ -391,7 +405,7 @@ def metadata(row):
         elif row.inputs.get("security_revision") != target.project.security_revision:
             status = "expired"
             invalidation = "security_context_changed"
-        elif row.policy.document != POLICY or row.policy.sha256 != digest(POLICY):
+        elif row.policy.document != target_policy(target) or row.policy.sha256 != digest(target_policy(target)):
             status = "expired"
             invalidation = "policy_changed"
         else:

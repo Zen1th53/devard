@@ -291,12 +291,12 @@ def reconcile(row):
 
 
 def create_issue(actor, finding_id, key, reason):
-    finding = get_finding(actor, finding_id, "finding:triage")
+    finding = get_finding(actor, finding_id, "finding:issue")
     if not key or len(key) > 128:
         raise serializers.ValidationError("Idempotency-Key required (max 128)")
     with transaction.atomic():
         Project.objects.select_for_update(no_key=True).get(id=finding.project_id)
-        authorize(actor, finding.project_id, "finding:triage")
+        authorize(actor, finding.project_id, "finding:issue")
         tracker = tracker_for(finding)
         previous = IssueAttempt.objects.filter(tracker=tracker, idempotency_key=key).first()
         if previous:
@@ -333,7 +333,7 @@ def create_issue(actor, finding_id, key, reason):
     try:
         with transaction.atomic():
             Project.objects.select_for_update(no_key=True).get(id=finding.project_id)
-            authorize(actor, finding.project_id, "finding:triage")
+            authorize(actor, finding.project_id, "finding:issue")
             row.refresh_from_db()
             tracker.refresh_from_db()
             if row.status != "pending" or tracker.revision != row.tracker_revision:
@@ -486,7 +486,7 @@ class FindingIssues(APIView):
                 "issue": issue_metadata(issue) if issue else None,
                 "attempts": [attempt_metadata(r) for r in rows],
                 "configured": bool(tracker and tracker.enabled),
-                "can_manage": has_permission(request.user, finding.project, "finding:triage"),
+                "can_manage": has_permission(request.user, finding.project, "finding:issue"),
             }
         )
 
@@ -516,12 +516,12 @@ class Reconcile(APIView):
         ).first()
         if row is None:
             raise Http404
-        authorize(request.user, row.finding.project_id, "finding:triage")
+        authorize(request.user, row.finding.project_id, "finding:issue")
         if request.data:
             raise serializers.ValidationError("No fields accepted")
         with transaction.atomic():
             Project.objects.select_for_update(no_key=True).get(id=row.finding.project_id)
-            authorize(request.user, row.finding.project_id, "finding:triage")
+            authorize(request.user, row.finding.project_id, "finding:issue")
             row.refresh_from_db()
             if row.status in {"unknown", "pending"}:
                 reconcile(row)
@@ -539,12 +539,12 @@ class Sync(APIView):
         )
         if issue is None:
             raise Http404
-        authorize(request.user, issue.finding.project_id, "finding:triage")
+        authorize(request.user, issue.finding.project_id, "finding:issue")
         if request.data:
             raise serializers.ValidationError("No fields accepted")
         with transaction.atomic():
             Project.objects.select_for_update(no_key=True).get(id=issue.finding.project_id)
-            authorize(request.user, issue.finding.project_id, "finding:triage")
+            authorize(request.user, issue.finding.project_id, "finding:issue")
             b = verify(issue.tracker)
             if not same_remote_scope(b, issue.attempt.binding):
                 raise Conflict("Tracker binding changed")

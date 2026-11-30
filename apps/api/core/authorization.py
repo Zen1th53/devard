@@ -14,6 +14,7 @@ DEVELOPER = VIEWER | {
     "scan:run:static",
     "logs:read",
     "finding:comment",
+    "finding:issue",
     "finding:assign",
     "waiver:request",
     "runner:register",

@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "AppSec stage 0 \u2014 draft",
+    "title": "AppSec stage 0 — draft",
     "version": "0.1.0"
   },
   "servers": [
@@ -4380,7 +4380,7 @@
       },
       "post": {
         "operationId": "findingIssueCreate",
-        "x-permission": "finding:triage",
+        "x-permission": "finding:issue",
         "security": [
           {
             "sessionCookie": []
@@ -4458,7 +4458,7 @@
     "/issue-attempts/{id}/reconcile": {
       "post": {
         "operationId": "findingIssueReconcile",
-        "x-permission": "finding:triage",
+        "x-permission": "finding:issue",
         "security": [
           {
             "sessionCookie": []
@@ -4507,7 +4507,7 @@
     "/finding-issues/{id}/sync": {
       "post": {
         "operationId": "findingIssueSync",
-        "x-permission": "finding:triage",
+        "x-permission": "finding:issue",
         "security": [
           {
             "sessionCookie": []
@@ -11207,6 +11207,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "unavailable_reason": {
+            "type": [
+              "string",
+              "null"
             ]
           }
         },

@@ -726,3 +726,68 @@ def test_scanner_user_can_save_multiple_templates_without_inheriting_approval(se
     viewer = get_user_model().objects.create_user(username="scan-template-viewer")
     Membership.objects.create(project=s["run"].project, user=viewer, role="viewer")
     assert client(viewer).post(s["ep"], s["payload"], format="json").status_code == 403
+
+
+@pytest.mark.parametrize("ineligible", ["environment", "auth"])
+def test_ineligible_worker_leaves_scan_queued_for_eligible_worker(setup, monkeypatch, ineligible):
+    from core import runner_pools
+    from core.dast_models import DastRun
+
+    s = setup
+    approve(s)
+    response = s["owner"].post(
+        f"/api/v1/projects/{s['run'].project_id}/dast/runs",
+        {"target_id": s["id"], "scanner": "zap", "mode": "baseline"},
+        format="json", HTTP_IDEMPOTENCY_KEY="worker-routing-regression",
+    )
+    assert response.status_code == 201, response.data
+    caps = {"scanners": ["zap"], "capabilities": ["environment_gateway_v1"]}
+    with monkeypatch.context() as patch:
+        if ineligible == "environment":
+            patch.setattr(runner_pools, "environment_worker", lambda env, runner: False)
+        else:
+            patch.setattr(dast, "uses_auth", lambda target: True)
+            patch.setattr(dast, "has_permission", lambda *args: False)
+        assert s["worker"].post("/api/v1/internal/dast/lease", caps, format="json").status_code == 204
+    run = DastRun.objects.get(target_id=s["id"])
+    assert run.status == "queued" and not run.diagnostic_code
+    leased = s["worker"].post("/api/v1/internal/dast/lease", caps, format="json")
+    assert leased.status_code == 200, leased.data
+
+
+def test_revision_changed_before_environment_lease_has_diagnostics(setup):
+    s = setup
+    queued = s["owner"].post(
+        s["ep"] + "/" + s["id"] + "/operations", {"kind": "provision"}, format="json"
+    )
+    assert queued.status_code == 201, queued.data
+    env = Environment.objects.get(target_id=s["id"])
+    env.target.revision += 1
+    env.target.save(update_fields=["revision"])
+    response = s["worker"].post(
+        "/api/v1/internal/environments/lease",
+        {"capabilities": ["env_onboarding_v1", "environment_gateway_v1"]}, format="json"
+    )
+    assert response.status_code == 204
+    op = EnvironmentOperation.objects.get(environment=env)
+    assert op.status == "failed"
+    assert {c["code"] for c in op.checks} == {"scope_approval_changed", "not_run"}
+    env.refresh_from_db()
+    assert env.checks == op.checks
+
+
+def test_target_gate_uses_approved_baseline_scanners_without_empty_pass(setup):
+    from core import dast_gates
+
+    s = setup
+    approve(s)
+    env = Environment.objects.get(target_id=s["id"])
+    policy = dast_gates.target_policy(env.target)
+    assert policy["required_scanners"] == ["zap"]
+    row = dast_gates.evaluate(s["user"], s["run"].project_id, env.target_id)
+    assert row.policy.document["required_scanners"] == ["zap"]
+    assert any(r["code"] == "missing_scanner" for r in row.reasons)
+    empty = {**policy, "required_scanners": []}
+    status, reasons, _ = dast_gates.verdict(row.inputs, empty)
+    assert status == "error"
+    assert any(r["code"] == "baseline_scanners_not_approved" for r in reasons)
