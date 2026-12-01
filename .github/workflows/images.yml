@@ -1,0 +1,71 @@
+name: Publish deployment images
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Immutable release tag (for example 0.2.0-rc.1)
+        required: true
+        default: 0.2.0-rc.1
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: control
+            file: infra/production/Dockerfile
+          - name: web
+            file: infra/production/Dockerfile.web
+          - name: deployer
+            file: deploy/docker/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate version
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os,re
+          assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?',os.environ['RELEASE_VERSION'])
+          PY
+      - name: Read pinned image references
+        id: bases
+        run: |
+          python3 - <<'PY'
+          import json,os
+          values=json.load(open('infra/production/images.lock.json'))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              for k in ['python','postgres','node','caddy']:
+                  f.write(f'{k}={values[k]["image"]}\n')
+          PY
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/devard-asoc/devard-${{ matrix.name }}:${{ inputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/devard-asoc/devard
+            org.opencontainers.image.revision=${{ github.sha }}
+          build-args: |
+            PYTHON_IMAGE=${{ steps.bases.outputs.python }}
+            POSTGRES_IMAGE=${{ steps.bases.outputs.postgres }}
+            NODE_IMAGE=${{ steps.bases.outputs.node }}
+            CADDY_IMAGE=${{ steps.bases.outputs.caddy }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

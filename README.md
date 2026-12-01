@@ -38,6 +38,12 @@ SonarScanner requires SonarQube. GitLab features depend on the server edition an
 Connecting GitLab does not automatically block direct merges or releases.
 GitLab-side enforcement must be configured and verified separately.
 
+## Deployment options
+
+Choose the [native, Docker-only, or Kubernetes/Helm guide](docs/deployment/README.md).
+All install the control plane; isolated scanner runners remain a separate requirement.
+The Helm chart currently targets one node and does not provide HA or a native scanner Job executor.
+
 ## Quick start
 
 Requirements: Linux, Docker Engine, Compose v2, Buildx, Python 3.12+, OpenSSL,

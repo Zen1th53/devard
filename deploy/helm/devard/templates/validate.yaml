@@ -1,0 +1,3 @@
+{{- if not .Values.nodeName }}{{ fail "Set nodeName to the dedicated node hostname label; this chart is not multi-node/HA" }}{{ end -}}
+{{- if not .Values.domain }}{{ fail "Set domain to the public HTTPS hostname" }}{{ end -}}
+{{- if not .Values.ingress.tlsSecret }}{{ fail "An existing ingress TLS secret is required" }}{{ end -}}

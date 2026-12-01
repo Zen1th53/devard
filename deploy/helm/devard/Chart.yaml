@@ -1,0 +1,6 @@
+apiVersion: v2
+name: devard
+version: 0.2.0-rc.1
+appVersion: "0.2.0-rc.1"
+description: Devard single-node control plane with persistent stores and isolated external runners
+type: application

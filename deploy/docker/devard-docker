@@ -1,0 +1,27 @@
+#!/bin/sh
+# Native Linux Docker host only: bind paths must refer to the same host filesystem.
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+case "$ROOT" in *:*) echo 'Repository path must not contain colons' >&2; exit 2;; esac
+if [ "$(uname -s)" != Linux ]; then
+  echo 'Run this launcher on the native Linux Docker host (or inside its Linux VM).' >&2
+  exit 2
+fi
+SOCKET=${DEVARD_DOCKER_SOCKET:-/var/run/docker.sock}
+STATE=${DEVARD_STATE:-/var/lib/devard}
+case "$STATE" in /*) ;; *) echo 'DEVARD_STATE must be absolute' >&2; exit 2;; esac
+case "$STATE" in *:*|/|/etc|/usr|/var|/home|/root) echo 'Use a dedicated state directory' >&2; exit 2;; esac
+[ -S "$SOCKET" ] || { echo "Docker socket unavailable: $SOCKET" >&2; exit 2; }
+IMAGE=${DEVARD_INSTALLER_IMAGE:-devard-deployer:local}
+if [ -z "${DEVARD_INSTALLER_IMAGE:-}" ]; then
+  docker build --pull -t "$IMAGE" -f "$ROOT/deploy/docker/Dockerfile" "$ROOT/deploy/docker"
+fi
+# This short-lived trusted installer has Docker-administrator authority.
+# The application services never receive this socket.
+[ "$#" -gt 0 ] || set -- deploy
+exec docker run --rm --init \
+  --mount "type=bind,src=$SOCKET,dst=/var/run/docker.sock" \
+  --mount "type=bind,src=$ROOT,dst=$ROOT,readonly" \
+  --volume "$STATE:$STATE" --workdir "$ROOT" \
+  --env PYTHONDONTWRITEBYTECODE=1 \
+  "$IMAGE" "$@" --state "$STATE"

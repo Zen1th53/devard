@@ -1,0 +1,18 @@
+# One release per dedicated namespace. Current state layout is single-node, not HA.
+nodeName: ""
+domain: ""
+bootstrapSecret: devard-bootstrap
+images:
+  control: ghcr.io/devard-asoc/devard-control:0.2.0-rc.1
+  web: ghcr.io/devard-asoc/devard-web:0.2.0-rc.1
+imagePullPolicy: IfNotPresent
+storage:
+  className: standard
+  state: 1Gi
+  postgres: 20Gi
+  seaweed: 50Gi
+  metrics: 1Gi
+ingress:
+  className: nginx
+  tlsSecret: devard-tls
+  namespace: ingress-nginx

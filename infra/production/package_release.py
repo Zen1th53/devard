@@ -19,10 +19,16 @@ TREES = [
     "packages",
     "infra/ops",
     "infra/production",
+    "deploy",
+    "docs/deployment",
 ]
 FILES = [
     "devard",
     "DEPLOYMENT.txt",
+    "README.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "THIRD_PARTY.md",
     ".dockerignore",
     "pyproject.toml",
     "uv.lock",
@@ -105,7 +111,7 @@ def build(output):
                 info.uid = info.gid = 0
                 info.uname = info.gname = ""
                 info.mtime = int(now.timestamp())
-                info.mode = 0o755 if name == "devard" else 0o644
+                info.mode = 0o755 if name in {"devard", "deploy/docker/devard-docker"} else 0o644
                 with path.open("rb") as stream:
                     tar.addfile(info, stream)
         with tarfile.open(archive) as tar:
