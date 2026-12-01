@@ -1,65 +1,63 @@
-DEVARD — РАЗВЁРТЫВАНИЕ НА LINUX-СЕРВЕРЕ
-Выпуск: 30 ноября 2026. Точный commit и идентификатор — RELEASE.json.
+DEVARD — DEPLOYING ON A LINUX SERVER
+Release identity and exact source commit: RELEASE.json inside the bundle.
 
-1. Что входит
-Архив содержит исходники, lock-файлы и Docker deployment: API, web/HTTPS,
-PostgreSQL, Temporal, S3, orchestrator, source fetcher и метрики.
-Локальные пользователи, пароли, проекты и результаты тестирования НЕ переносятся.
-GitLab не устанавливается. Вход по логину/паролю; SSO можно подключить отдельно.
-Исполнители сканеров и SonarQube требуют отдельной подготовки — см. RUNNERS.md.
-Это online-сборка контейнеров на сервере, не offline-набор образов.
+1. CONTENTS
+The source bundle includes lock files and Docker deployment for API, web/HTTPS,
+PostgreSQL, Temporal, S3 storage, orchestration, source fetching, and metrics.
+Local users, passwords, projects, and test results are NOT transferred.
+GitLab is not installed. Username/password login is the default; SSO is optional.
+Scanner runners and SonarQube require separate preparation; see RUNNERS.md.
+This is an online container build, not an offline image distribution.
 
-2. До установки
-Выделенный Linux-сервер: Docker Engine, Compose v2 с --wait, Buildx,
-Python 3.12+, OpenSSL. Практическая стартовая конфигурация control plane:
-4 CPU, 8–16 ГБ RAM, SSD от 100 ГБ. Ресурсы runner рассчитываются отдельно.
-DNS-имя должно указывать на сервер, 80/443 доступны для HTTPS/ACME.
-Доступ наружу нужен для загрузки образов и зависимостей.
+2. PREREQUISITES
+A dedicated Linux server with Docker Engine, Compose v2 supporting --wait,
+Buildx, Python 3.12+, and OpenSSL. Suggested control-plane starting capacity:
+4 CPU, 8–16 GB RAM, and 100 GB SSD. Size runner resources separately.
+Point a DNS name to the server and allow ports 80/443 for HTTPS/ACME.
+Outbound registry and dependency access is required.
 
-3. Проверка и установка
-Рядом с архивом выполните (подставьте полное имя архива):
-  sha256sum -c devard-ДАТА-ИДЕНТИФИКАТОР.tar.gz.sha256
-  tar -xzf devard-ДАТА-ИДЕНТИФИКАТОР.tar.gz
-  cd devard-ДАТА-ИДЕНТИФИКАТОР
+3. VERIFY AND INSTALL
+Beside the archive, substitute its full release name:
+  sha256sum -c devard-DATE-ID.tar.gz.sha256
+  tar -xzf devard-DATE-ID.tar.gz
+  cd devard-DATE-ID
   python3 -m infra.production.verify_release
   cp infra/production/config.example.json config.json
   chmod 600 config.json
 
-В config.json замените domain на свой реальный домен БЕЗ https:// и пути.
-Задайте admin_username; auth_mode оставьте local. Пароль сгенерируется.
-После подготовки конфигурации запуск одной командой:
+In config.json, set domain to your real hostname WITHOUT https:// or a path.
+Set admin_username and retain auth_mode: local. A password will be generated.
+After configuring the installation:
   sudo ./devard deploy
 
-Вход: https://ВАШ-ДОМЕН
-Начальный логин и пароль, только на сервере:
+Open https://YOUR-DOMAIN. Read the initial credentials only on the server:
   sudo cat /var/lib/devard/initial-access.txt
-После входа смените пароль в «Мой профиль». Общего встроенного пароля нет.
+Change the password in your profile after signing in. There is no shared default password.
 
-4. После установки
+4. INITIAL SETUP
   sudo ./devard status
   sudo ./devard check
   sudo ./devard logs
-Создайте организацию/проекты, пользователей и роли. Подключите существующий
-GitLab, подготовьте сканеры и зарегистрируйте проектных исполнителей.
-DAST: заявка на цель -> решение Security Approver -> проверка подключения -> запуск.
-Подробно: infra/production/OPERATOR.md и infra/production/RUNNERS.md.
+Create organizations/projects, users, and role assignments. Connect an existing
+GitLab, prepare scanners, and register project runners.
+DAST: target request -> Security Approver decision -> connectivity check -> scan.
+See infra/production/OPERATOR.md and infra/production/RUNNERS.md.
 
-5. Обновление существующего production deployment
-Не копируйте локальную dev-БД поверх сервера. Не удаляйте /var/lib/devard.
-В текущем каталоге: sudo ./devard backup. Сохраните копию вне сервера вместе
-с соответствующими секретами и отдельной копией Temporal.
-Остановите поступление задач, дождитесь завершения активных.
-Распакуйте новый архив в ОТДЕЛЬНЫЙ каталог, проверьте checksum/manifest.
-Из нового каталога: sudo ./devard deploy --state /var/lib/devard
-Не вызывайте configure повторно. Runtime, ключи и данные сохраняются.
-Миграции применяются при deploy; автоматического обратного отката миграций нет.
+5. UPGRADING AN EXISTING INSTALLATION
+Do not copy local test data over production. Run sudo ./devard backup first.
+Keep an off-host copy, corresponding secrets, and a separate Temporal backup.
+Stop new job intake and let active jobs finish. Extract the new release into a
+SEPARATE directory and verify its checksum/manifest. From that directory:
+  sudo ./devard deploy --state /var/lib/devard
+Do not run configure again. Runtime configuration, keys, and data are retained.
+Deploy applies migrations; destructive migrations are not automatically reversible.
 
-Документы
-infra/production/README.md       — установка, SSO, обновление и эксплуатация
-infra/production/OPERATOR.md     — действия администратора и команды, диагностика
-infra/production/RUNNERS.md      — исполнители и подключение сканеров
-infra/production/VERIFICATION.md — что проверено и какие ограничения остаются
-docs/runbooks/operations.md     — расширенное резервирование и восстановление
+DOCUMENTATION
+infra/production/README.md       — installation, SSO, upgrades, operations
+infra/production/OPERATOR.md     — user workflows, administration, troubleshooting
+infra/production/RUNNERS.md      — runners and scanner integration
+infra/production/VERIFICATION.md — observed results and remaining limitations
+docs/runbooks/operations.md     — extended recovery procedures (historical Russian notes)
 
-Архив — кандидат для production-развёртывания. Приёмка целевого сервера,
-корпоративных интеграций и восстановления обязательна перед боевой эксплуатацией.
+This is a production deployment candidate. Validate the destination infrastructure,
+corporate integrations, and recovery before admitting production workloads.

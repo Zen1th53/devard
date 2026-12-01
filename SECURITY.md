@@ -1,14 +1,13 @@
-# Сообщения об уязвимостях
+# Reporting vulnerabilities
 
-Devard — Release Candidate. Отдельной ветки длительной поддержки и
-гарантированного срока исправления пока нет.
+Devard is a Release Candidate. There is no separate long-term support branch
+or guaranteed remediation timeline at this stage.
 
-Используйте вкладку Security → Report a vulnerability для приватного сообщения.
-Если функция недоступна, создайте Issue с просьбой предоставить приватный канал,
-без деталей эксплуатации. Не публикуйте токены, пароли и приватные исходники.
+Use **Security → Report a vulnerability** for a private report. If unavailable,
+open an Issue requesting a private contact channel without exploitation details.
+Never publish tokens, passwords, private source code, or confidential customer data.
 
-Подготовьте версию/commit, затронутую функцию, минимальный пример на собственном
-тестовом приложении, ожидаемое и фактическое поведение.
-Не проверяйте чужие сервисы и данные без разрешения.
+Include the version/commit, affected feature, a minimal example using your own test application,
+and expected versus actual behavior. Do not test third-party services or data without permission.
 
-[Статус и границы проверки](docs/archive-integrations-verification-2026-11-30.txt).
+See the [verification status and limitations](infra/production/VERIFICATION.md).

@@ -1,61 +1,71 @@
-# Проверка пакета · 30 ноября 2026
+# Verification status
 
-## Текущий выпуск
+## Separate archive installation — November 30, 2026
 
-- Собраны `devard-control:release-20261130` и `devard-web:release-20261130`
-  на Docker Linux ARM64 из текущего кода и закреплённых базовых образов.
-- 48 тестов production settings, package integrity и password login прошли.
-  Проверка манифеста отклоняет изменённые/отсутствующие файлы, symlink и выход за каталог.
-- Выполнен запуск новых образов с прежними данными отдельного smoke-стенда:
-  миграции/init jobs завершились, долгоживущие сервисы прошли healthchecks.
-- Затем выполнен запуск отдельного Compose project с пустыми volumes и подготовленной
-  изолированной конфигурацией: PostgreSQL, S3, Temporal, API, web, orchestrator,
-  fetcher и metrics готовы. Работающий GitLab не изменялся.
-- Через HTTPS с доверенным локальным CA (TLS verification включена) проверены:
-  local auth / SSO disabled, вход с bootstrap-паролем HTTP 200, профиль администратора
-  HTTP 200, пустой список проектов, frontend HTTP 200, выход и неавторизованная сессия.
-- Проверка выполнялась на loopback-портах smoke-стенда. Публичные ACME/DNS и runtime
-  x86_64 на целевом сервере этим прогоном не подтверждены.
-- Архив собирается только из зафиксированных в Git файлов allowlist; `RELEASE.json`
-  содержит commit, `SOURCE_MANIFEST.json` — SHA256 всех файлов. Секреты и локальные
-  данные исключены. Проверка после распаковки: `python3 -m infra.production.verify_release`.
+The tested deployment bundle is `devard-20261130-389f1723c2e0.tar.gz`, source commit
+`2c31f0e366369d7c477edf92dacc59ac5b49530a`.
+SHA256: `94ea13d957da8541701c1acbed11099fb200b0b656c4d4b3e556e5ccdfe38e8e`.
 
-Включены исправления от 30 ноября: распределение DAST-заданий, отмена пакетов,
-редактирование согласованных целей, диагностика, target-only Gate, Live Jobs,
-покрытие OSV/Checkov и отдельное право Developer на задачи GitLab.
-Их локальный прогон включал 147 тестов, реальный ZAP Baseline и семь статических
-сканеров с полным покрытием. Это отдельное свидетельство, а не результат
-сканирования в новой чистой Docker-установке.
+It was deployed to a separate Docker Compose installation, not the development database.
+The existing local GitLab was reused with dedicated private projects and project runners.
+Credentials and private test state are not included in the bundle.
 
-Не подтверждены заново полный GitLab release/merge-train цикл, весь runtime CodeQL/Sonar,
-публичный SSO, нагрузка production-масштаба и off-host recovery. Полностью автоматическая
-установка всех scanner runners и SonarQube в этом пакете отсутствует. Приёмка на
-целевой инфраструктуре требуется до допуска к боевой эксплуатации.
+### Confirmed behavior
 
-## Предыдущая проверка · 26 ноября 2026
+- Real Semgrep, Gitleaks, Syft, Grype, Trivy, OSV, and Checkov execution: 23 findings.
+- Real GitLab CI with eight engines including CodeQL. A vulnerable commit failed Gate
+  with actual Trivy/Grype/OSV/CodeQL findings.
+- Real SonarScanner submission and retrieval. Pipeline 90 failed on new-code coverage
+  (0% versus 80% required). Rules were not relaxed. Pipeline 92 passed on the dedicated
+  clean branch with Sonar's first-analysis baseline behavior; this does not prove 80% coverage.
+- Devard SSO against a separate Keycloak realm: unknown identity denied; provisioned
+  user had no projects until Viewer assignment; admin endpoint denied with 403.
+  Password login remained available. Test Keycloak used dev mode, not production IdP configuration.
+- ZAP Baseline completed with 8 findings; Active completed with 10 findings.
+- Nuclei: 1,173 rules, 877 forwarded requests, 3 out-of-scope blocks; engine finished,
+  coverage remained partial.
+- Nikto with a 1,200-second allowance: 7,240 rules, 8,522 forwarded requests,
+  100 scope blocks, 4 invalid requests, 2 upstream errors; engine finished, coverage partial.
+- Gateway diagnostics distinguish bounded reason codes without exposing request secrets.
+- HTTPS Form, Bearer, and Cookie authentication verified on an owned test target.
+  Each completed create/extract-ID/read/update/delete/verify-absence API workflows.
+- Invalid Bearer credentials produced auth_failed; an untrusted CA produced tls_failed.
+  Both prevented scan launch.
+- Exact-SHA import of a real private fork MR completed. This is not a complete fork CI run.
+  Unverified merged-result/train refs were denied; the installed GitLab was Community Edition.
+- DAST diagnostics and additional regressions: 24 + 56 tests passed. Browser follow-up:
+  13 checks and no JavaScript errors. TypeScript and changed-file Ruff checks passed.
 
-Свежая Docker-установка Linux ARM64, отдельный Compose project и пустые volumes.
+The original detailed evidence log is retained in
+[the historical report](../../docs/archive-integrations-verification-2026-11-30.txt) in Russian.
+This English summary does not replace original run IDs and observations.
 
-- Backend и frontend контейнеры собраны успешно.
-- 96 проверок: production-настройки, локальный вход, SSO, профиль, администрирование,
-  смена пароля, одноразовая регистрация runner, отзыв и границы проектного доступа.
-- PostgreSQL TLS, миграции, Temporal schema/namespace, S3 и bootstrap администратора работают.
-- Исправлен путь Temporal config в генераторе Compose; добавлена регрессионная проверка.
-- Compose `up --wait` завершился успешно.
-- HTTPS проверен доверенным локальным CA без отключения TLS verification.
-- Без OIDC-провайдера: session показывает local/SSO disabled, вход по сгенерированному
-  паролю HTTP 200, профиль администратора HTTP 200, смена пароля HTTP 200.
-- Текущая сессия сохранена после смены пароля; отзыв остальных проверен интеграционным тестом.
-- Установка не создаёт новый GitLab. Пароли и данные тестового стенда в архив не входят.
+## Earlier package checks
 
-Ограничения: публичный ACME, runtime x86_64, полный набор scanner runners и
-корпоративный SSO в этом Docker-прогоне не проверены. UI настройки SSO и полностью
-автоматизированный запуск всех сканеров остаются отдельной незавершённой работой.
-Пакет — production deployment candidate, не подтверждение полной production-готовности.
+On November 30, control/web images were built on Linux ARM64. Forty-eight production,
+package-integrity, and password-login tests passed. Both reused-state and empty-volume
+Compose smoke installations became healthy. PostgreSQL/S3/Temporal initialization,
+bootstrap, HTTPS login/profile/logout, and an initially empty portfolio were observed.
 
-## Единая страница входа
+A separate local change-validation run covered 147 tests, real ZAP Baseline, and seven
+static scanners. These are separate observations, not scans from the fresh smoke database.
+On November 26, an earlier empty-volume installation passed 96 authentication, access,
+profile, administrator, and enrollment checks. The Temporal config path was repaired.
+Desktop/mobile login views were checked without horizontal overflow.
 
-Браузерная проверка текущего локального стенда: парольный вход и выход остаются
-на origin приложения, неверный пароль обрабатывается, SSO открывается только
-по отдельной кнопке. Проверены desktop 1366×900 и mobile 375×812 без
-горизонтального переполнения. Frontend production build выполнен успешно.
+## Remaining limits
+
+- Full production readiness and all historical acceptance scenarios are not established.
+- All CodeQL/Sonar language/build combinations have not been exercised.
+- Target-application DAST OIDC is not verified on the new installation; Devard SSO is a different flow.
+- Direct GitLab release enforcement, sustained load, failure recovery, and off-host recovery
+  need further acceptance. Positive merged-result/train tests need a suitable GitLab edition.
+- Partial Nuclei/Nikto results are not converted into PASS by weakening restrictions.
+- Public ACME/DNS and x86_64 runtime on the destination server were not proved by local ARM64 tests.
+- Automatic installation of every runner and SonarQube, and full UI-based SSO configuration,
+  are not implemented. Local CA/.invalid domains are test infrastructure, not deployment defaults.
+
+Bundles are built from tracked allowlisted files. RELEASE.json identifies the source commit;
+SOURCE_MANIFEST.json records file hashes. Validate after extraction with
+`python3 -m infra.production.verify_release`. A passing CI run or manifest check is not
+production certification.

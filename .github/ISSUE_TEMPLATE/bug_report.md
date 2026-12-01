@@ -1,24 +1,24 @@
 ---
-name: Ошибка
-about: Воспроизводимая проблема Devard
+name: Bug report
+about: Report a reproducible Devard issue
 title: ""
 labels: ""
 assignees: ""
 ---
 
-## Что произошло
-<!-- Без секретов. Уязвимости: см. SECURITY.md. -->
+## What happened
+<!-- Do not include secrets. Security vulnerabilities: see SECURITY.md. -->
 
-## Шаги воспроизведения
+## Steps to reproduce
 1.
 2.
 
-## Ожидаемый результат
+## Expected behavior
 
-## Версия и окружение
-- Выпуск / commit:
-- ОС / браузер:
-- Роль в проекте:
-- Сканер и режим:
+## Version and environment
+- Release / commit:
+- OS / browser:
+- Project role:
+- Scanner and mode:
 
-## Обезличенная диагностика
+## Sanitized diagnostics

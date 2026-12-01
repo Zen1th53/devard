@@ -1,11 +1,10 @@
-# Участие в разработке
+# Contributing to Devard
 
-Для ошибки укажите версию, роль пользователя, шаги воспроизведения,
-ожидаемое поведение и обезличенный код диагностики. Не публикуйте секреты.
+For a bug report, include the version, user role, reproduction steps, expected behavior,
+and sanitized diagnostic codes. Never publish secrets or private source code.
 
-Окружение: [локальная разработка](docs/runbooks/local-development.md).
-
-Основные проверки:
+Development setup is described in docs/runbooks/local-development.md (historical Russian notes).
+The principal checks are:
 
     uv sync --locked
     pnpm install --frozen-lockfile
@@ -13,13 +12,13 @@
     pnpm build
     pnpm test:web
 
-Интеграционные тесты требуют отдельной тестовой PostgreSQL:
-см. infra/dev/check.sh --postgres. Не запускайте их на боевой БД.
-Реальные сканеры требуют подготовленного integration host.
+Integration tests require a separate test PostgreSQL database; see
+infra/dev/check.sh --postgres. Do not run them against a production database.
+Real scanner tests require a prepared integration host.
 
-В PR опишите проблему, результат и проверки. Сохраняйте проектную изоляцию,
-согласование DAST и связь результатов с SHA. Ошибка или неполное покрытие
-не должны превращаться в PASS. Изменения API сопровождайте обновлением контрактов.
-Не добавляйте credentials, runtime-state, базы и generated archives.
+In a pull request, explain the problem, resulting behavior, and validation.
+Preserve project isolation, DAST approvals, and exact-SHA binding.
+Errors or incomplete coverage must never become a PASS. Update contracts when changing APIs.
+Do not commit credentials, runtime state, databases, or generated release archives.
 
-До выбора лицензии условия принятия внешних вкладов не определены.
+Terms for accepting external contributions are not established until a project license is selected.

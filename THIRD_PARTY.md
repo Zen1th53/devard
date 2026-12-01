@@ -1,8 +1,7 @@
-# Сторонние компоненты
+# Third-party components
 
-Условия Devard не заменяют лицензии интегрируемых сканеров и сервисов.
-
-Лицензии включённых сторонних материалов сохранены рядом с ними:
+Devard's terms do not replace the licenses of integrated scanners and services.
+Notices for included third-party materials are preserved alongside them:
 
 - scanners/adapters/checkov/LICENSE
 - scanners/adapters/gitleaks/LICENSE
@@ -13,9 +12,9 @@
 - scanners/adapters/trivy/LICENSE
 - fixtures/reports/NOTICE.txt
 
-Зависимости фиксируются в uv.lock, pnpm-lock.yaml и requirements.production.txt,
-образы — в профилях и lock-файлах инфраструктуры.
-Этот перечень не является полным юридическим аудитом.
+Dependencies are recorded in uv.lock, pnpm-lock.yaml, and requirements.production.txt.
+Container images are recorded in infrastructure profiles and lock files.
+This list is not a complete legal audit of dependencies.
 
-CodeQL CLI, SonarQube и другие внешние компоненты используются на их собственных
-условиях. Интеграция в Devard не предоставляет дополнительных прав на них.
+CodeQL CLI, SonarQube, and other external products are used under their own terms.
+A Devard integration does not grant additional rights to these products.

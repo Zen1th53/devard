@@ -1,15 +1,15 @@
 ---
-name: Предложение
-about: Новый сценарий или улучшение
+name: Feature request
+about: Suggest a workflow or improvement
 title: ""
 labels: ""
 assignees: ""
 ---
 
-## Задача и роль пользователя
+## Problem and user role
 
-## Текущий процесс
+## Current workflow
 
-## Предлагаемое поведение
+## Proposed behavior
 
-## Критерии готовности
+## Acceptance criteria

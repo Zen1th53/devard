@@ -1,60 +1,58 @@
-# Изолированные исполнители
+# Isolated scanner runners
 
-Control plane установлен командой `./devard deploy`. Для выполнения анализа
-нужно подключить исполнителей и реальные профили. В архив включены все адаптеры;
-неподготовленный scanner не выдаёт фиктивный успешный результат.
+`./devard deploy` installs the control plane. Connect executors and real scanner profiles
+before running analysis. Adapter code is bundled; an unprepared scanner must not produce
+a fabricated success.
 
 ## SAST / SCA / Secrets
 
-На отдельном Linux runner установить Python 3.12, rootless Podman, cgroup v2,
-seccomp и subuid/subgid для выделенного непривилегированного пользователя.
-Не использовать API runtime.json или PostgreSQL credential на этом runner.
+On a separate Linux executor, install Python 3.12, rootless Podman, cgroup v2, seccomp,
+and subuid/subgid mappings for a dedicated unprivileged user. Do not copy API runtime.json
+or PostgreSQL credentials to this runner.
 
-1. Распаковать тот же релиз в `/opt/devard`.
-2. От имени runner создать venv и установить зависимости:
+1. Extract the same release into `/opt/devard`.
+2. Create a virtual environment and install dependencies as the runner user:
    `python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.production.txt`.
-3. В ASOC откройте проект → «Исполнители» →
-   «Подключить runner по одноразовому токену». Укажите имя и разрешённые сканеры.
-   Токен действует 15 минут. Регистрация и допуск — отдельные этапы; перед запуском
-   проверьте, что уполномоченный участник допустил runner. На исполнителе выполните:
+3. In the project's runners section, choose one-use token enrollment. Select a name
+   and permitted scanners. Tokens expire after 15 minutes. Registration and admission
+   are separate: check that an authorized member admitted the runner. Execute:
    `.venv/bin/python -m services.runner.register --api https://DOMAIN`.
-   Введите токен в скрытом запросе. Постоянная учётная запись будет сохранена в
-   `~/.config/devard/identities.json` с правами 0600; существующий файл не перезаписывается.
-   Токен подключения используется один раз и не является постоянным credential.
-   Его можно отозвать в UI до обмена; уже подключённый runner отзывается отдельно.
-   При утрате ответа на обмен выпустите новый токен и отзовите ненужную запись.
-4. Подготовить `profile.json`: pinned Semgrep profile + `additional_scanners`
-   для Gitleaks/Syft/Grype/Trivy/OSV/Checkov, закреплённые правила, базы и их hashes.
-   Платформа образов должна совпадать с архитектурой runner. Переносить ARM64 digest
-   на x86_64 без перепроверки нельзя. Серверные profile paths задаются в
-   `/var/lib/devard/runtime/runtime.json`, mounted пути внутри `/runtime`.
-5. Скопировать `devard-runner.service` в `~/.config/systemd/user/`, заменить API
-   domain, включить `loginctl enable-linger USER`, затем
+   Enter the token at the hidden prompt. The persistent identity is stored in
+   `~/.config/devard/identities.json` (0600); an existing file is not overwritten.
+   Revoke unused tokens in the UI; revoke enrolled runners separately. If an exchange
+   response is lost, issue a new token and revoke the unwanted identity.
+4. Prepare `profile.json`: a pinned Semgrep profile plus `additional_scanners` for
+   Gitleaks/Syft/Grype/Trivy/OSV/Checkov, rules, databases, and hashes. Match image
+   platform to runner architecture; do not reuse ARM64 digests on x86_64 unchecked.
+   Server profile paths are configured in `/var/lib/devard/runtime/runtime.json`,
+   with mounted paths inside `/runtime`.
+5. Copy `devard-runner.service` into `~/.config/systemd/user/`, set the API domain,
+   enable `loginctl enable-linger USER`, then run
    `systemctl --user enable --now devard-runner`.
 
-Preflight исполнителя проверяет rootless/cgroup/seccomp. Не обходить проверки
-флагом privileged. Для DAST использовать отдельную runner identity и сеть, а не
-выдавать статическому runner неограниченный доступ к корпоративным адресам.
+Preflight checks rootless execution, cgroups, and seccomp. Do not bypass them with
+privileged mode. Use separate DAST identities/networks instead of giving a static
+runner unrestricted corporate network access.
 
 ## DAST
 
 Entrypoint: `python -m services.dast --api https://DOMAIN --identity /private/dast-identity.json`.
-Изолированная сеть, images/rules и authorisation bindings готовятся администратором.
-Пользователь отправляет заявку, Security Approver разрешает scope, затем runner
-проверяет подключение. Локальные Docker-стенды и существующие окружения используют
-тот же механизм согласования. Общий host Docker socket API не передаётся.
+An administrator prepares isolation, pinned images/rules, and authentication bindings.
+The user requests a target; a Security Approver authorizes scope; the runner checks
+connectivity. Local Docker targets and existing environments use the approval workflow.
+Do not share the API host's Docker socket.
 
 ## CodeQL / Sonar
 
 CodeQL: `python apps/api/manage.py personal_codeql_worker --bundle /private/codeql-bundle.tar.gz --context DEDICATED-ENGINE`.
-Sonar worker: `python -m services.sonar --config /private/sonar-worker.json`.
-Эти текущие обработчики используют Django/storage backend, поэтому им необходим
-защищённый доступ к control-plane зависимостям. Они не включены в compose API с
-доступом к его host Docker daemon. Размещать на отдельной доверенной машине или
-выделенном исполнительном контуре с защищённым engine, сетевой политикой и
-секретами минимального объёма. Для CodeQL нужны CLI и toolchains всех используемых
-языков, для Sonar — реальный SonarQube и корректные build profiles.
+Sonar: `python -m services.sonar --config /private/sonar-worker.json`.
 
-GitLab CI templates/scripts находятся в `integrations/gitlab`. После подключения
-проверить полный pipeline, отказ каждого обязательного движка, точный SHA и Gate.
-Этот пакет не устанавливает GitLab, не выдаёт лицензии и не настраивает чужой SSO.
+These workers currently use the Django/storage backend and require protected access
+to control-plane dependencies. They are not installed inside the API Compose service
+with its host Docker daemon. Use a separate trusted host or dedicated execution boundary,
+a protected engine, network policy, and minimally scoped secrets. CodeQL requires
+CLI/toolchains for the selected languages; Sonar requires SonarQube and build profiles.
+
+GitLab templates/scripts live in `integrations/gitlab`. Validate an entire pipeline,
+mandatory-engine failure, exact SHA, and Gate. This package does not install GitLab,
+provide third-party licenses, or configure your corporate identity provider.

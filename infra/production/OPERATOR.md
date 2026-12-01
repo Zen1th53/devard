@@ -1,111 +1,123 @@
-# Devard: ввод в работу и сопровождение
+# Devard user and administrator guide
 
-Документ выпуска от 30 ноября 2026 года. Начните с [DEPLOYMENT.txt](../../DEPLOYMENT.txt).
-Команда `deploy` поднимает control plane; готовность сканирования подтверждается
-отдельным реальным запуском на подготовленном исполнителе.
+Start with [DEPLOYMENT.txt](../../DEPLOYMENT.txt). Deploy starts the control plane;
+validate scanning with a real job on a prepared executor. UI labels may currently
+appear in Russian; names below describe their English meaning.
 
-## Первый вход и роли
+## First login and roles
 
-Первый системный администратор создаётся из конфигурации новой установки.
-Пароль не входит в архив. Прочитайте `/var/lib/devard/initial-access.txt` на сервере,
-войдите по HTTPS, смените пароль в «Мой профиль» и сохраните новый в своём хранилище.
-Не используйте пароли и credential локального прототипа на сервере.
+The first administrator is created from new-installation configuration. No password
+is bundled. Read `/var/lib/devard/initial-access.txt` on the server, sign in over HTTPS,
+change the password in your profile, and store it securely. Do not reuse prototype credentials.
 
-| Роль | Основная ответственность |
+| Role | Responsibility |
 |---|---|
-| ASOC Administrator | Пользователи и инфраструктура системы, доступ ко всем проектам, аудит |
-| Owner организации / Group Owner | Управление своим пространством и назначениями; это не автоматический системный доступ |
-| Viewer проекта | Просмотр результатов и Gate без исходников, сырых отчётов и запуска |
-| Developer | Статический анализ, исходники, комментарии, назначение ответственных, задачи GitLab, регистрация runner |
-| Security Analyst | Возможности Developer, триаж, DAST, использование профилей авторизации |
-| Maintainer | Возможности Developer, настройки проекта и интеграций, допуск runner, DAST; использование auth-профиля и триаж требуют отдельных прав |
-| Owner проекта | Возможности Maintainer, управление привилегированными ролями, архивирование |
-| Security Approver | Согласование целей и исключений, Hold; роль не даёт права запускать анализ |
+| ASOC Administrator | System users and infrastructure, access to all projects, audit |
+| Organization Owner / Group Owner | Manage their space and assignments; not automatic system-wide access |
+| Project Viewer | View results and Gate; no source, raw artifacts, or scan execution |
+| Developer | Static scans, source access, comments, assignments, GitLab issues, runner registration |
+| Security Analyst | Developer capabilities plus triage, DAST, and authentication-profile use |
+| Maintainer | Developer capabilities plus project/integration configuration, runner admission, DAST; triage/auth-profile use require separate permissions |
+| Project Owner | Maintainer capabilities plus privileged role management and archival |
+| Security Approver | Target and waiver approvals, delivery Hold; no scan execution from this role alone |
 
-Проектные права складываются из прямых и групповых назначений. Проверяйте их
-в «Мой профиль → Мои роли и доступ». Для независимого согласования назначьте
-отдельного человека; не превращайте все учётные записи в системных администраторов.
+Direct and inherited project permissions combine. Inspect effective access in your
+profile's roles/access section. Assign a separate person for independent approval;
+do not make every project participant a system administrator.
 
-## Проект и существующий GitLab
+## Workflow: project and GitLab static analysis
 
-1. Создайте проект Devard в нужной организации/группе и назначьте участников.
-2. Подготовьте credential существующего GitLab для чтения репозитория. Не вводите
-   пароль администратора GitLab вместо токена. Для чтения нужны соответствующие
-   права API/репозитория; задачи, merge и публикация используют отдельные интеграции.
-3. Откройте проект → Scanning → Static Analysis → GitLab. Укажите разрешённый
-   instance, числовой ID проекта, credential и ветки. Проверьте и сохраните подключение.
-4. Импортируйте конкретный SHA. Убедитесь, что в карточке снимка показан нужный коммит.
-5. Подключите проектного исполнителя и проверенные профили по [RUNNERS.md](RUNNERS.md).
-6. Запустите полный анализ. Откройте задания: ошибка, неприменимость и полное
-   покрытие — разные результаты. Посмотрите Findings и вычислите Gate.
+1. Create a Devard project in the appropriate organization/group; assign members.
+2. Prepare repository-reading credentials for existing GitLab. Use a token rather
+   than an administrator password. Issues, merges, and publication use separate integrations.
+3. Open project → Scanning → Static Analysis → GitLab. Supply the approved instance,
+   numeric project ID, credential, and allowed refs. Verify and save the connection.
+4. Import an exact SHA and confirm the snapshot displays that commit.
+5. Connect a project runner with verified profiles; see [RUNNERS.md](RUNNERS.md).
+6. Run analysis, inspect individual jobs, review Findings, and evaluate Gate.
+   Failure, inapplicability, and complete coverage are different outcomes.
 
-Для ZIP доступен предварительный выбор сканеров и правил. Даже полное покрытие
-предварительного запуска не даёт PASS для продвижения кода. Для CodeQL и Sonar
-нужны их runtime/build profiles, а для Sonar ещё и сервер SonarQube.
+ZIP uploads allow preliminary scanner/rule selection. Even complete preliminary
+coverage does not grant delivery PASS. CodeQL/Sonar need runtime/build profiles;
+Sonar also needs an actual SonarQube server.
 
-Подключение репозитория не включает автоматически блокировку прямого merge или
-релиза в GitLab. Настройте CI/CD, доверенные токены, проверку точного SHA и механизм
-принудительного контроля. Проверьте отрицательный сценарий FAILED/Hold и попытку
-обхода напрямую через GitLab перед использованием в поставке.
+Connecting a repository does not automatically enforce direct merge/release restrictions
+in GitLab. Configure CI, trusted credentials, exact-SHA checks, and enforcement.
+Exercise FAILED/Hold and direct-bypass attempts before using the integration for delivery.
 
-## Исполнители
+## Workflow: register a runner
 
-В проекте откройте «Исполнители», создайте одноразовый токен подключения и выполните
-регистрацию на выбранной машине. Developer может инициировать регистрацию;
-допуск к работе выдаёт уполномоченный участник. Проверяйте статус допуска, heartbeat,
-сканеры, доступность образов и свободные ресурсы. Identity относится к одному проекту.
+Open the project's runners section, issue a one-use enrollment token, and register
+on the executor machine. A Developer can initiate registration; an authorized member
+admits the runner. Check admission, heartbeat, scanner capabilities, image availability,
+and resources. A project identity belongs to one project.
 
-DAST-runner должен иметь доступ только к необходимым сетям. В текущей реализации
-для авторизованной проверки право `authprofile:use` требуется и инициатору, и
-владельцу runner. Runner, зарегистрированный обычным Developer или Maintainer без
-этого права, не выполняет такие задания. Подготовьте соответствующего исполнителя
-через уполномоченную учётную запись, не расширяя роли всех пользователей проекта.
+DAST runners should reach only necessary networks. Authenticated scans currently
+require `authprofile:use` for both the requester and runner owner. A runner registered
+by a Developer/Maintainer without this permission cannot execute such jobs. Register
+through an authorized account rather than expanding every user's privileges.
 
-## Динамический анализ
+## Workflow: request, approve, and scan a DAST target
 
-1. Инициатор выбирает «Создать шаблон сканирования»: название, URL, основание проверки,
-   сканеры/режимы, интенсивность, нагрузка, вход, OpenAPI/Postman и API-сценарии.
-2. Security Approver проверяет принадлежность приложения, задаёт сетевые и API-границы,
-   согласует либо отклоняет с причиной. До разрешения сетевые проверки не выполняются.
-3. После разрешения запустите проверку подключения с проектного runner. Отдельно
-   проверьте DNS, сеть, TLS, приложение, авторизацию и готовность сканеров.
-4. Готовую цель выбирайте в Dynamic Analysis, комбинируйте согласованные проверки.
-   Пакет выполняется последовательно с общим лимитом нагрузки. Его можно остановить.
-5. Изменение адреса, доступа или области требует новой ревизии и согласования.
+1. Create a scanning template: name, URL, ownership/authorization basis, scanners,
+   modes, intensity, rate limit, application login, OpenAPI/Postman, and API workflows.
+2. The Security Approver checks ownership, defines network/API boundaries, and
+   approves or rejects with a reason. No network check runs before authorization.
+3. After approval, run connectivity checks from the project runner. Inspect DNS,
+   network, TLS, application reachability, authentication, and scanner readiness separately.
+4. Select the ready target in Dynamic Analysis and combine approved checks.
+   Batches run sequentially under a shared rate limit and can be stopped.
+5. Changing the URL, credentials, or scope requires a new revision and approval.
 
-Профиль Bearer/Cookie должен обращаться к приложению, действительно подтверждающему
-ожидаемого пользователя. Ответ HTTP 200 от произвольного `/health` не доказывает вход.
-TLS проверяется с доверенным CA. Для API-сценариев согласуются методы/пути и шаги,
-включая создание и удаление объектов; фактические подстановки проверяются при исполнении.
-Target-only DAST Gate относится к согласованной цели и не заменяет GitLab Gate по SHA.
+Bearer/Cookie verification must confirm the expected application identity.
+HTTP 200 from an arbitrary health endpoint is not proof of authentication.
+TLS uses a trusted CA. API approval covers concrete methods, paths, and steps,
+including object creation/deletion; substituted values are checked at execution.
+Target-only DAST Gate does not replace the exact-SHA GitLab gate.
 
-## Проверка после deploy или обновления
+## Workflow: API scenario
 
-| Проверка | Ожидаемый результат |
+Define a login step when needed, extract the token, and verify the expected identity.
+For a stateful test: create a test object, extract its ID, read it, update it, delete it,
+and verify its absence. Specify expected HTTP statuses and response assertions.
+Only approved operations may run. Cleanup must be part of the approved scenario;
+a failed assertion or extraction must not become a successful result.
+
+## Workflow: review findings
+
+Filter by severity, scanner, state, and search text. Open a finding to inspect evidence.
+File findings use the exact source snapshot and highlight vulnerable lines; SCA/DAST
+findings show dependency or HTTP evidence when available. Add comments, assign an owner,
+and use an authorized Analyst for triage. Manual status changes do not prove that a
+new commit is clean; rerun the relevant checks.
+
+## Post-deployment acceptance
+
+| Check | Expected result |
 |---|---|
-| `sudo ./devard status` | Долгоживущие сервисы запущены, healthchecks проходят; init jobs завершены успешно |
-| `sudo ./devard check` | Compose валиден; это не функциональный прогон |
-| HTTPS и вход/выход | Доверенный сертификат, вход паролем, выход закрывает защищённые данные |
-| Viewer и другой проект | Нет доступа к исходникам, запуску и чужим проектам |
-| Статический анализ | Реальные отчёты всех обязательных применимых движков, ошибки не превращаются в «0 находок» |
-| DAST | Несогласованная цель заблокирована, согласованная проверена, выход за scope запрещён |
-| GitLab | Новый SHA имеет собственные результаты; FAILED/Hold блокируют поставку |
-| Backup/restore | Копия вынесена с сервера, восстановление испытано в изолированной среде |
+| `sudo ./devard status` | Services healthy, initialization jobs completed |
+| `sudo ./devard check` | Compose validation; not a functional acceptance run |
+| HTTPS and login/logout | Trusted certificate, password login, protected data inaccessible after logout |
+| Viewer and foreign project | No source/scan access and no cross-project disclosure |
+| Static analysis | Real output from mandatory applicable engines; failures never become zero findings |
+| DAST | Unapproved target blocked; approved target verified; out-of-scope requests denied |
+| GitLab | New SHA has its own results; FAILED/Hold blocks the configured delivery path |
+| Recovery | Off-host backup and tested isolated restoration |
 
-## Диагностика
+## Troubleshooting
 
-| Симптом | Что проверить |
+| Symptom | Check |
 |---|---|
-| Нет профиля сканера | Подключение движка для проекта, серверный профиль, digest/правила и зависимости |
-| База старше 72 часов | Обновить проверенный снимок Grype/Trivy/OSV на сервере и исполнителе; не подменять дату |
-| Задание в очереди | Допуск, heartbeat, возможности, project ID, свободные слоты и auth-права владельца runner |
-| `target_approval_changed` | Актуальность ревизии и допуска; старый запуск нельзя переносить на изменённую цель |
-| Ошибка авторизации | Реальный login/verify endpoint, профиль и ожидаемый пользователь, секрет и срок сессии |
-| TLS failure | Домен, срок сертификата, CA и согласованный HTTPS-адрес; не отключать проверку TLS |
-| No space left | Диск хоста/runner и хранилище контейнеров; сохранять текущие базы, отчёты и referenced objects |
-| API healthy, сканы не идут | Control plane не заменяет исполнителей. Подключить и проверить runners |
-| Новый config.json не меняет вход | Повторный deploy сохраняет существующий runtime; он не выполняет автоматическую миграцию auth-настроек |
+| Scanner profile missing | Project integration, server profile, pinned images/rules, dependencies |
+| Database older than 72 hours | Refresh verified Grype/Trivy/OSV snapshots; never falsify timestamps |
+| Job stays queued | Admission, heartbeat, capabilities, project ID, free slots, runner owner auth permissions |
+| `target_approval_changed` | Revision and authorization; old results cannot apply to a changed target |
+| Authentication fails | Login/verification endpoint, expected identity, secret and session expiry |
+| TLS failure | Hostname, expiry, CA, approved HTTPS origin; do not disable validation |
+| No space left | Host/runner disk and container storage; preserve referenced artifacts/databases |
+| Healthy API but no scans | Prepare and verify the executors; the control plane does not replace them |
+| New config.json does not change login | Redeploy preserves runtime; it does not migrate authentication automatically |
 
-Логи: `sudo ./devard logs`. Они могут содержать внутренние адреса и идентификаторы;
-не публикуйте runtime.json, credentials, cookies, Authorization headers или полную
-выгрузку `docker compose config`. Секреты и CA резервируются отдельно от архива выпуска.
+Use `sudo ./devard logs`. Logs may include internal addresses and identifiers.
+Do not publish runtime.json, credentials, cookies, Authorization headers, or complete
+Compose configuration. Back up secrets and CAs separately from release bundles.
