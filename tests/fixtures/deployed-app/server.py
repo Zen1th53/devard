@@ -2,8 +2,8 @@
 import json
 import ssl
 from http.server import BaseHTTPRequestHandler
-from socketserver import ThreadingTCPServer
 from pathlib import Path
+from socketserver import ThreadingTCPServer
 
 
 class Handler(BaseHTTPRequestHandler):

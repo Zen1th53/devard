@@ -517,7 +517,7 @@ from .finding_lifecycle_models import (  # noqa: E402,F401
     FindingReconciliation,
 )
 from .release_models import ReleasePublication  # noqa: E402,F401
-from .runner_models import RunnerAttemptBinding, RunnerIdentity, RunnerEnrollment  # noqa: E402,F401
+from .runner_models import RunnerAttemptBinding, RunnerEnrollment, RunnerIdentity  # noqa: E402,F401
 from .tracker_models import FindingIssue, IssueAttempt, IssueTracker, JiraIssueLink, SonarSubmission  # noqa: E402,F401
 from .waiver_models import RiskWaiver  # noqa: E402,F401
 
@@ -610,10 +610,14 @@ class FindingNotification(Entity):
     class Meta:
         constraints = [models.UniqueConstraint(fields=['recipient', 'assessment', 'due_at', 'escalation_days'], name='finding_notification_delivery')]
 
-from .environment_models import Environment, EnvironmentOperation, EnvironmentSettings, EnvironmentTemplate  # noqa: E402,F401
-from .environment_models import EnvironmentOIDCChallenge  # noqa: E402,F401
-
-from .environment_models import EnvironmentDeploymentAttestation  # noqa: E402,F401
+from .environment_models import (  # noqa: E402,F401
+    Environment,
+    EnvironmentDeploymentAttestation,  # noqa: E402,F401
+    EnvironmentOIDCChallenge,  # noqa: E402,F401
+    EnvironmentOperation,
+    EnvironmentSettings,
+    EnvironmentTemplate,
+)
 
 
 class UserProfile(models.Model):
