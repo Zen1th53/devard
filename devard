@@ -1,4 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+# The one-command path needs Docker only; the original native lifecycle stays available.
+if [ "$#" -eq 0 ]; then set -- up; fi
+if [ "$1" = up ]; then
+  shift
+  exec sh deploy/docker/devard-docker deploy "$@"
+fi
 exec python3 -m infra.production.cli "$@"

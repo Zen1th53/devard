@@ -6,7 +6,7 @@ integrations, and scanner identities. Choose one installation method per state d
 | Option | Host prerequisites | Start command | Intended use |
 |---|---|---|---|
 | [Native launcher](native.md) | Linux, Docker/Compose, Python 3.12+, OpenSSL | `sudo ./devard deploy` | Existing supported single-host deployment |
-| [Docker-only launcher](docker.md) | Native Linux Docker host; Docker only for tooling | `sh deploy/docker/devard-docker deploy` | Same Compose stack with configuration/tooling inside a short-lived container |
+| [Docker-only launcher](docker.md) | Native Linux Docker host; Docker only for tooling | `./devard up --domain YOUR_REAL_DOMAIN` | Same Compose stack with configuration/tooling inside a short-lived container |
 | [Kubernetes / Helm](kubernetes.md) | Cluster, Helm, kubectl, ingress, TLS, storage | `helm upgrade --install ... --wait --wait-for-jobs` | Dedicated single-node control-plane installation inside Kubernetes |
 
 Download a release and prepare its private configuration before running these commands.

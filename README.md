@@ -46,22 +46,29 @@ The Helm chart currently targets one node and does not provide HA or a native sc
 
 ## Quick start
 
-Requirements: Linux, Docker Engine, Compose v2, Buildx, Python 3.12+, OpenSSL,
-a domain name, and ports 80/443. Building requires access to image and package registries.
+On a native Linux host with Docker Engine running, extract the release and start
+Devard with one command (replace the hostname with your real DNS name):
+
+    ./devard up --domain security.your-company.tld
+
+No host Python, OpenSSL, Compose installation or manually authored config.json is
+needed for this path. The installer builds its tooling container, creates private
+configuration and credentials, then builds and starts the control-plane services.
+Your DNS must point at the server; allow ports 80/443 for HTTPS. Registry access is
+required. Run as a user with access to the local Docker socket (or use sudo).
+
+Optional initial username:
+
+    ./devard up --domain security.your-company.tld --admin-username devard-admin
+
+Repeat `./devard up` to deploy using the existing state without replacing keys,
+passwords or data. Use the same DEVARD_STATE if you customized its location.
+A different hostname requires an explicit configuration migration.
+For optional SSO or advanced configuration, use a private config.json instead of
+--domain; the [deployment guides](docs/deployment/README.md) cover both routes.
 
 Download a bundle and its SHA256 file from [Releases](https://github.com/devard-asoc/devard/releases).
-Replace the release name below with the downloaded filename:
-
-    sha256sum -c devard-DATE-ID.tar.gz.sha256
-    tar -xzf devard-DATE-ID.tar.gz
-    cd devard-DATE-ID
-    python3 -m infra.production.verify_release
-    cp infra/production/config.example.json config.json
-    chmod 600 config.json
-
-Set your domain and initial administrator username in config.json, then run:
-
-    sudo ./devard deploy
+Verify the checksum before extracting and running the installer.
 
 Initial credentials are available only on the server:
 

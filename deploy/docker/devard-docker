@@ -7,11 +7,16 @@ if [ "$(uname -s)" != Linux ]; then
   echo 'Run this launcher on the native Linux Docker host (or inside its Linux VM).' >&2
   exit 2
 fi
+command -v docker >/dev/null 2>&1 || { echo 'Install and start Docker Engine first.' >&2; exit 2; }
 SOCKET=${DEVARD_DOCKER_SOCKET:-/var/run/docker.sock}
 STATE=${DEVARD_STATE:-/var/lib/devard}
 case "$STATE" in /*) ;; *) echo 'DEVARD_STATE must be absolute' >&2; exit 2;; esac
 case "$STATE" in *:*|/|/etc|/usr|/var|/home|/root) echo 'Use a dedicated state directory' >&2; exit 2;; esac
 [ -S "$SOCKET" ] || { echo "Docker socket unavailable: $SOCKET" >&2; exit 2; }
+# Bind paths belong to this local daemon, never an inherited remote context.
+unset DOCKER_CONTEXT
+export DOCKER_HOST="unix://$SOCKET"
+docker info >/dev/null || { echo 'Docker Engine is unavailable; check daemon and socket permissions.' >&2; exit 2; }
 IMAGE=${DEVARD_INSTALLER_IMAGE:-devard-deployer:local}
 if [ -z "${DEVARD_INSTALLER_IMAGE:-}" ]; then
   docker build --pull -t "$IMAGE" -f "$ROOT/deploy/docker/Dockerfile" "$ROOT/deploy/docker"

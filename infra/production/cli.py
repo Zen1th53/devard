@@ -23,6 +23,60 @@ def check_identity(config):
         raise ValueError("OIDC discovery issuer does not match configuration")
 
 
+def deployment_config(args):
+    """Resolve first-install input without writing credentials into the source tree."""
+    if args.domain:
+        if args.config.exists():
+            raise ValueError("Use either --domain or config.json/--config, not both")
+        config = {
+            "domain": args.domain,
+            "admin_username": args.admin_username or "devard-admin",
+            "auth_mode": "local",
+        }
+    else:
+        if args.admin_username:
+            raise ValueError("--admin-username requires --domain")
+        if not args.config.is_file():
+            raise ValueError(
+                "First installation: ./devard up --domain YOUR_REAL_DOMAIN "
+                "[--admin-username devard-admin]. Alternatively provide a private config.json."
+            )
+        if args.config.stat().st_mode & 0o077:
+            raise ValueError("chmod 600 config.json before configuring")
+        config = json.loads(args.config.read_text())
+    from infra.production.configure import validate
+
+    validate(config)
+    return config
+
+
+def ensure_deployment_state(args):
+    runtime = args.state / "runtime/runtime.json"
+    if runtime.is_file():
+        if args.domain:
+            stored = json.loads(runtime.read_text())
+            if stored.get("APPSEC_FRONTEND_URL") != "https://" + args.domain:
+                raise ValueError(
+                    "Domain differs from existing installation; migrate configuration explicitly"
+                )
+        if args.admin_username:
+            admin = json.loads((args.state / "runtime/admin.json").read_text())
+            if admin["username"] != args.admin_username:
+                raise ValueError("Administrator already exists; manage users in the UI")
+        return
+    if args.action != "deploy":
+        raise ValueError("First install with ./devard up --domain YOUR_REAL_DOMAIN")
+    if os.geteuid() != 0:
+        raise ValueError("Run as root to provision container file ownership")
+    if (args.state / "ca").exists():
+        raise ValueError(
+            "Incomplete existing configuration; inspect state before recovery, keys were not replaced"
+        )
+    config = deployment_config(args)
+    check_identity(config)
+    configure(args.state, config)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -30,8 +84,14 @@ def main():
     )
     parser.add_argument("--state", type=Path, default=Path("/var/lib/devard"))
     parser.add_argument("--config", type=Path, default=Path("config.json"))
+    parser.add_argument(
+        "--domain", help="Public HTTPS hostname for a fresh password-login installation"
+    )
+    parser.add_argument("--admin-username", help="Initial administrator (default: devard-admin)")
     args = parser.parse_args()
     if args.action == "configure":
+        if args.domain or args.admin_username:
+            parser.error("Use --domain with deploy / ./devard up")
         if args.config.stat().st_mode & 0o077:
             raise SystemExit("chmod 600 config.json before configuring")
         if os.geteuid() != 0:
@@ -43,22 +103,17 @@ def main():
         check_identity(config)
         configure(args.state, config)
         return
-    if not (args.state / "runtime/runtime.json").is_file():
-        if args.action != "deploy":
-            raise SystemExit("First create config.json, chmod 600, then sudo ./devard deploy")
-        if os.geteuid() != 0 or args.config.stat().st_mode & 0o077:
-            raise SystemExit("Run as root with a mode-0600 config.json")
-        config = json.loads(args.config.read_text())
-        from infra.production.configure import validate
-
-        validate(config)
-        check_identity(config)
-        configure(args.state, config)
     tool = ["docker", "compose"]
     if subprocess.run([*tool, "version"], capture_output=True).returncode:
         if not shutil.which("docker-compose"):
             raise SystemExit("Install Docker Engine and Compose v2 or newer")
         tool = ["docker-compose"]
+    if args.action == "deploy":
+        subprocess.run(["docker", "info"], check=True, stdout=subprocess.DEVNULL)
+    try:
+        ensure_deployment_state(args)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
     release = (
         json.loads((ROOT / "RELEASE.json").read_text())["id"]
         if (ROOT / "RELEASE.json").exists()

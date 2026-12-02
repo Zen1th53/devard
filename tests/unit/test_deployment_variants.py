@@ -64,3 +64,95 @@ def test_bootstrap_uses_valid_internal_dns_and_retains_keys(tmp_path, monkeypatc
     bootstrap(tmp_path, config)
     assert runtime_path.read_bytes() == before
     assert (tmp_path / "runtime/runtime.json").stat().st_mode & 0o077 == 0
+
+
+def test_first_install_from_domain_and_repeat_preserves_state(tmp_path, monkeypatch):
+    from argparse import Namespace
+
+    from infra.production import cli
+
+    args = Namespace(
+        state=tmp_path / "state",
+        config=tmp_path / "absent.json",
+        action="deploy",
+        domain="security.company.test",
+        admin_username=None,
+    )
+    calls = []
+    monkeypatch.setattr(cli.os, "geteuid", lambda: 0)
+
+    def configure(state, config):
+        calls.append(config)
+        (state / "runtime").mkdir(parents=True)
+        (state / "runtime/runtime.json").write_text(
+            json.dumps({"APPSEC_FRONTEND_URL": "https://" + config["domain"]})
+        )
+
+    monkeypatch.setattr(cli, "configure", configure)
+    cli.ensure_deployment_state(args)
+    cli.ensure_deployment_state(args)
+    assert calls == [
+        {"domain": args.domain, "admin_username": "devard-admin", "auth_mode": "local"}
+    ]
+    assert not args.config.exists()
+    args.domain = "different.company.test"
+    import pytest
+
+    with pytest.raises(ValueError, match="Domain differs"):
+        cli.ensure_deployment_state(args)
+    assert len(calls) == 1
+
+
+def test_one_command_rejects_ambiguous_and_partial_configuration(tmp_path, monkeypatch):
+    from argparse import Namespace
+
+    import pytest
+
+    from infra.production import cli
+
+    args = Namespace(
+        state=tmp_path / "state",
+        config=tmp_path / "config.json",
+        action="deploy",
+        domain="security.company.test",
+        admin_username=None,
+    )
+    args.config.write_text("{}")
+    with pytest.raises(ValueError, match="not both"):
+        cli.deployment_config(args)
+    args.config.unlink()
+    args.domain = None
+    with pytest.raises(ValueError, match="First installation"):
+        cli.deployment_config(args)
+    (args.state / "ca").mkdir(parents=True)
+    monkeypatch.setattr(cli.os, "geteuid", lambda: 0)
+    with pytest.raises(ValueError, match="Incomplete existing"):
+        cli.ensure_deployment_state(args)
+
+
+def test_domain_bootstrap_generates_private_credentials_without_config_file(tmp_path, monkeypatch):
+    from argparse import Namespace
+
+    from infra.production import cli
+
+    monkeypatch.setattr(cli.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(cli.os, "chown", lambda *args: None)
+    args = Namespace(
+        state=tmp_path / "state",
+        config=tmp_path / "config.json",
+        action="deploy",
+        domain="devard.company.test",
+        admin_username="first-admin",
+    )
+    cli.ensure_deployment_state(args)
+    credentials = args.state / "initial-access.txt"
+    before = credentials.read_bytes()
+    runtime = args.state / "runtime/runtime.json"
+    runtime_before = runtime.read_bytes()
+    assert "Login: first-admin" in before.decode()
+    assert credentials.stat().st_mode & 0o077 == 0
+    assert json.loads(runtime_before)["APPSEC_FRONTEND_URL"] == "https://devard.company.test"
+    assert not args.config.exists()
+    cli.ensure_deployment_state(args)
+    assert credentials.read_bytes() == before
+    assert runtime.read_bytes() == runtime_before

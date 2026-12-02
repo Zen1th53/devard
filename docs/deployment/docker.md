@@ -21,13 +21,23 @@ This is not an offline distribution and it does not auto-provision scanner profi
 
 ## Fresh installation
 
-1. Verify and extract the release on the Docker host.
-2. Copy infra/production/config.example.json to config.json and chmod 600.
-3. Set a real domain, admin_username, and auth_mode: local.
-4. Point DNS to the server and allow inbound 80/443.
-5. From the extracted release, run:
+1. Verify the archive checksum and extract it on the Linux Docker host.
+2. Point your DNS name to that server and allow inbound 80/443.
+3. From the extracted directory, run one command:
 
-       sh deploy/docker/devard-docker deploy
+       ./devard up --domain security.your-company.tld
+
+This generates a local-password administrator named devard-admin. To choose another
+name, append `--admin-username YOUR_ADMIN`. No config.json is needed. The password is
+randomly generated and stored only in the protected state directory.
+
+Subsequent deployments need only `./devard up`; existing keys and credentials remain.
+A conflicting --domain or --admin-username is rejected rather than silently changing
+an existing deployment. A partial initialization requires explicit recovery.
+
+For optional SSO or advanced settings, create a private config.json from
+infra/production/config.example.json, chmod 600, then run `./devard up` without
+--domain. Do not provide both forms of configuration.
 
 Run as a user who can access the Docker socket. The wrapper builds a tooling image,
 mounts release sources read-only, creates the dedicated state directory through Docker,
@@ -67,3 +77,12 @@ runners, and DAST approvals through the normal UI.
 Rootless Podman, scanner databases/rules, CodeQL toolchains, and SonarQube remain
 executor-side requirements. The wrapper does not place nested privileged scanners
 inside the API container. See [RUNNERS.md](../../infra/production/RUNNERS.md).
+
+## Troubleshooting
+
+- Linux host required: run the launcher inside the Linux Docker host, not on macOS/Windows or against a remote daemon.
+- Docker unavailable: start Docker Engine and grant your deployment user access to its socket, or run with sudo.
+- First installation needs a domain: supply --domain with a real DNS hostname, without scheme, path or port.
+- HTTPS cannot become ready: verify DNS, firewall, public certificate issuance and port conflicts; inspect web logs.
+- Initialization interrupted: retain the state directory and inspect logs; do not delete CA keys to retry.
+- A healthy control plane does not mean scanner readiness: enroll isolated runners and configure their toolchains.
