@@ -276,3 +276,30 @@ def test_dotnet_operator_pinned_native_image_selected_for_ui_and_ci(setup):
     binding["submission"]["dotnet_image"] = "asoc/sonar-dotnet:latest"
     cfg.write_text(json.dumps(config))
     assert sonar_execution.options(run) is None
+
+
+def test_managed_starter_binding_uses_snapshot_and_preserves_exact_sha(setup, monkeypatch):
+    from core import sonar_execution
+
+    run, client, url, sha, path = setup
+    document = json.loads(path.read_text())
+    binding = document["projects"][str(run.project_id)]
+    binding.update(
+        managed_starter=True, gitlab_project_id=0, gitlab_ref="main", gitlab_instance_url=""
+    )
+    path.write_text(json.dumps(document))
+    effective = sonar_execution.effective_binding(run)
+    assert effective["gitlab_project_id"] == 47
+    assert effective["gitlab_ref"] == "main"
+    assert sonar_execution.effective_binding(run, "refs/heads/feature/security") is None
+
+    def read(config, endpoint, params, **kwargs):
+        if endpoint.startswith("/api/project_analyses/"):
+            return {"analyses": [{"key": "unrelated", "revision": "b" * 40}]}
+        pytest.fail("Unrelated analysis must not be read")
+
+    monkeypatch.setattr(sonar, "read_json", read)
+    assert client.get(url).json() == {"state": "not_found", "commit_sha": sha}
+    run.snapshot.origin = {"kind": "zip"}
+    run.snapshot.save(update_fields=["origin"])
+    assert sonar_execution.effective_binding(run) is None

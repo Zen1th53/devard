@@ -1,5 +1,6 @@
 """Generate Compose from pinned images, separating public ingress and private stores."""
 
+import ipaddress
 import json
 from pathlib import Path
 
@@ -34,6 +35,12 @@ def manifest(state, release="candidate"):
         "dockerfile": "infra/production/Dockerfile",
         "args": {"PYTHON_IMAGE": images["python"], "POSTGRES_IMAGE": images["postgres"]},
     }
+    gateway_file = state / "starter-host-address"
+    sonar_host = (
+        str(ipaddress.IPv4Address(gateway_file.read_text().strip()))
+        if gateway_file.exists()
+        else "host-gateway"
+    )
     app = {
         **secure,
         "image": "devard-control:" + release,
@@ -44,6 +51,7 @@ def manifest(state, release="candidate"):
         "networks": ["backend", "outbound"],
         "volumes": [bind("runtime", "/runtime"), bind("integrations", "/integrations", "rw")],
         "stop_grace_period": "45s",
+        "extra_hosts": ["sonar.internal:" + sonar_host],
     }
     services = {
         "volume-init": {
@@ -150,7 +158,15 @@ def manifest(state, release="candidate"):
             "image": images["temporal"],
             "user": "1000:1000",
             "entrypoint": ["temporal-server"],
-            "command": ["--root", "/", "--config", "etc/temporal/config", "--env", "production", "start"],
+            "command": [
+                "--root",
+                "/",
+                "--config",
+                "etc/temporal/config",
+                "--env",
+                "production",
+                "start",
+            ],
             "mem_limit": "2g",
             "networks": ["backend"],
             "volumes": [bind("temporal", "/etc/temporal/config")],

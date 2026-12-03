@@ -44,7 +44,16 @@ validate_arguments() {
 validate_arguments "$@"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends python3 python3-venv podman uidmap dbus-user-session slirp4netns fuse-overlayfs ca-certificates
+apt-get install -y --no-install-recommends python3 python3-venv podman uidmap dbus-user-session slirp4netns fuse-overlayfs netavark aardvark-dns ca-certificates
+# The pinned upstream SonarScanner CLI image is amd64-only. Install the
+# supported host binfmt interpreter on ARM; all other native images stay native.
+if [ "$(uname -m)" = aarch64 ]; then
+  apt-get install -y --no-install-recommends qemu-user-static binfmt-support
+  update-binfmts --enable qemu-x86_64
+  grep -q '^enabled' /proc/sys/fs/binfmt_misc/qemu-x86_64 || {
+    echo 'SonarScanner requires enabled amd64 binfmt support on this ARM host.' >&2; exit 2;
+  }
+fi
 if ! id "$RUNNER_USER" >/dev/null 2>&1; then
   useradd --create-home --home-dir "$RUNNER_HOME" --shell /bin/bash "$RUNNER_USER"
   touch "$RUNNER_HOME/.devard-managed"
@@ -61,7 +70,17 @@ runner() {
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$RUNNER_UID/bus" "$@"
 }
 # Stop only this installer's worker before replacing its source. No other runners are touched.
-runner systemctl --user stop devard-starter.service 2>/dev/null || true
+runner systemctl --user stop devard-starter.service devard-dast.service devard-sonar.service devard-sonar-gateway.service devard-sonar-backend.service 2>/dev/null || true
+# CNI internal networks disable container DNS on Ubuntu's minimal install.
+# Netavark/Aardvark keep service discovery inside the isolated network.
+if [ "$(runner podman info --format '{{.Host.NetworkBackend}}')" != netavark ]; then
+  [ -z "$(runner podman ps -q)" ] || {
+    echo 'Stop the managed rootless containers before switching network backends.' >&2; exit 2;
+  }
+  install -d -m 700 -o "$RUNNER_UID" -g "$(id -g "$RUNNER_USER")" "$RUNNER_HOME/.config/containers/containers.conf.d"
+  printf '[network]\nnetwork_backend="netavark"\n' > "$RUNNER_HOME/.config/containers/containers.conf.d/50-devard-network.conf"
+  chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME/.config/containers/containers.conf.d/50-devard-network.conf"
+fi
 mkdir -p "$RUNNER_HOME/code" "$RUNNER_HOME/.config/devard" "$RUNNER_HOME/.config/systemd/user"
 # Copy only the required source trees; never copy config.json or live state from the repository.
 python3 - "$ROOT" "$RUNNER_HOME/code" <<'PY'
@@ -72,7 +91,10 @@ for name in ['apps/api','services','scanners','infra/production','infra/ops','pa
     shutil.copytree(root/name,dest/name,dirs_exist_ok=True,ignore=shutil.ignore_patterns('__pycache__','*.pyc','node_modules','.env*','.local','config.json','runtime.json','admin.json'))
 shutil.copyfile(root/'requirements.production.txt',dest/'requirements.production.txt')
 PY
-chown -R "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME"
+# Never recursively chown the home: rootless image layers and database volumes
+# contain subordinate UID ownership that must survive upgrades.
+chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME/.config"
+chown -R "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME/code" "$RUNNER_HOME/.config/devard" "$RUNNER_HOME/.config/systemd"
 runner python3 -m venv "$RUNNER_HOME/venv"
 runner "$RUNNER_HOME/venv/bin/pip" install --require-hashes -r "$RUNNER_HOME/code/requirements.production.txt"
 cd "$RUNNER_HOME/code"
@@ -80,9 +102,13 @@ runner "$RUNNER_HOME/venv/bin/python" -m infra.production.starter_profiles "$RUN
 install -d -m 700 "$STATE/starter-prepared"
 install -m 600 "$RUNNER_HOME/.config/devard/profile.json" "$STATE/starter-prepared/profile.json"
 install -d -m 700 -o 10001 -g 10001 "$STATE/starter"
+install -m 600 -o 10001 -g 10001 "$RUNNER_HOME/.config/devard/dast-profiles.json" "$STATE/starter/dast-profiles.json"
+BRIDGE=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+printf '%s\n' "$BRIDGE" > "$STATE/starter-host-address"
 cd "$ROOT"
 sh deploy/docker/devard-docker deploy "$@" --starter-profile "$STATE/starter-prepared/profile.json"
 install -m 600 -o "$RUNNER_UID" -g "$(id -g "$RUNNER_USER")" "$STATE/starter/identities.json" "$RUNNER_HOME/.config/devard/identities.json"
+install -m 600 -o "$RUNNER_UID" -g "$(id -g "$RUNNER_USER")" "$STATE/starter/dast-identity.json" "$RUNNER_HOME/.config/devard/dast-identity.json"
 DOMAIN=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["domain"])' "$STATE/public.json")
 cat > "$RUNNER_HOME/.config/systemd/user/devard-starter.service" <<EOF
 [Unit]
@@ -100,10 +126,82 @@ Delegate=yes
 WantedBy=default.target
 EOF
 chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME/.config/systemd/user/devard-starter.service"
+cat > "$RUNNER_HOME/.config/systemd/user/devard-dast.service" <<EOF
+[Unit]
+Description=Devard project-scoped DAST runner (approved targets only)
+After=network-online.target
+[Service]
+WorkingDirectory=$RUNNER_HOME/code
+ExecStart=$RUNNER_HOME/venv/bin/python -m services.dast --api https://$DOMAIN --identity $RUNNER_HOME/.config/devard/dast-identity.json
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+UMask=0077
+Delegate=yes
+[Install]
+WantedBy=default.target
+EOF
+chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME/.config/systemd/user/devard-dast.service"
+# SonarQube's Elasticsearch requires these host limits; do not disable its checks.
+if [ "$(sysctl -n vm.max_map_count)" -lt 524288 ]; then
+  printf 'vm.max_map_count=524288\n' > /etc/sysctl.d/90-devard-sonar.conf
+  sysctl -p /etc/sysctl.d/90-devard-sonar.conf
+fi
+install -m 600 -o "$RUNNER_UID" -g "$(id -g "$RUNNER_USER")" "$STATE/starter/sonar-identity.json" "$RUNNER_HOME/.config/devard/sonar-identity.json"
+runner "$RUNNER_HOME/venv/bin/python" -m infra.production.starter_sonar prepare "$RUNNER_HOME/.config/devard/sonar" "$RUNNER_HOME/.config/devard/sonar-identity.json" "https://$DOMAIN" "$BRIDGE"
+install -m 600 -o 10001 -g 10001 "$RUNNER_HOME/.config/devard/sonar/binding.json" "$STATE/integrations/sonar.json"
+install -m 644 "$RUNNER_HOME/.config/devard/sonar/ca.pem" "$STATE/integrations/sonar-ca.pem"
+runner systemctl --user enable --now podman.socket
+cat > "$RUNNER_HOME/.config/systemd/user/devard-sonar-backend.service" <<EOF
+[Unit]
+Description=Devard persistent SonarQube and PostgreSQL backend
+After=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=$RUNNER_HOME/code
+ExecStart=$RUNNER_HOME/venv/bin/python -m infra.production.starter_sonar prepare $RUNNER_HOME/.config/devard/sonar $RUNNER_HOME/.config/devard/sonar-identity.json https://$DOMAIN $BRIDGE
+TimeoutStartSec=900
+UMask=0077
+Delegate=yes
+[Install]
+WantedBy=default.target
+EOF
+chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME/.config/systemd/user/devard-sonar-backend.service"
+cat > "$RUNNER_HOME/.config/systemd/user/devard-sonar.service" <<EOF
+[Unit]
+Description=Devard project-scoped SonarScanner worker
+After=podman.socket network-online.target devard-sonar-backend.service
+Requires=devard-sonar-backend.service
+[Service]
+WorkingDirectory=$RUNNER_HOME/code
+Environment=DOCKER_HOST=unix:///run/user/$RUNNER_UID/podman/podman.sock
+ExecStart=$RUNNER_HOME/venv/bin/python -m services.sonar --config $RUNNER_HOME/.config/devard/sonar/worker.json
+Restart=on-failure
+RestartSec=5
+UMask=0077
+Delegate=yes
+[Install]
+WantedBy=default.target
+EOF
+cat > "$RUNNER_HOME/.config/systemd/user/devard-sonar-gateway.service" <<EOF
+[Unit]
+Description=Devard private TLS Sonar result gateway
+After=network-online.target
+[Service]
+WorkingDirectory=$RUNNER_HOME/code
+ExecStart=$RUNNER_HOME/venv/bin/python -m infra.production.starter_sonar serve $RUNNER_HOME/.config/devard/sonar
+Restart=on-failure
+RestartSec=5
+UMask=0077
+[Install]
+WantedBy=default.target
+EOF
+chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME/.config/systemd/user/devard-sonar.service" "$RUNNER_HOME/.config/systemd/user/devard-sonar-gateway.service"
 runner systemctl --user daemon-reload
 date -u +%s > "$STATE/starter/started-at"
 chown 10001:10001 "$STATE/starter/started-at"
-runner systemctl --user enable --now devard-starter.service
+runner systemctl --user enable --now devard-starter.service devard-dast.service devard-sonar.service devard-sonar-gateway.service
 # Wait for an actual heartbeat emitted by the worker, not by this installer.
 READY=0
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
@@ -116,4 +214,5 @@ done
 runner systemctl --user is-active --quiet devard-starter.service
 printf 'Devard is available at https://%s\n' "$DOMAIN"
 printf 'Credentials: %s/initial-access.txt\n' "$STATE"
-printf 'Open My first project → Scanning → ZIP. Semgrep, Gitleaks, Syft and Grype are prepared.\n'
+printf 'Static engines, CodeQL, SonarQube/SonarScanner and ZAP/Nuclei/Nikto are prepared for My first project.\n'
+printf 'Connect GitLab for integrated CodeQL/Sonar CI; approve a target before DAST.\n'

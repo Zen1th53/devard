@@ -19,6 +19,9 @@ def summary(config, source, *, analysis_id=None):
     sha = source.get("commit_sha")
     if not config:
         return {"state": "unconfigured"}
+    if config.get("managed_starter") is True:
+        config = {**config, "gitlab_project_id": source.get("remote_project_id"),
+            "gitlab_instance_url": source.get("instance_url")}
     try:
         project_key = config["project_key"]
         if (

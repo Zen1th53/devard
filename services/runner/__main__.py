@@ -114,7 +114,7 @@ def main():
         raise SystemExit("Use HTTPS for remote control plane")
     profile = json.loads(args.profile.read_text())
     profiles = {"semgrep": profile, **profile.get("additional_scanners", {})}
-    if set(profiles) - {"semgrep", "gitleaks", "syft", "grype", "trivy", "osv", "checkov"}:
+    if set(profiles) - {"semgrep", "gitleaks", "syft", "grype", "trivy", "osv", "checkov", "codeql"}:
         raise SystemExit("Unsupported scanner allowlist")
     for allowed in profiles.values():
         preflight(allowed)
@@ -167,6 +167,8 @@ def main():
                         attempt_api.call("finalize", {"outcome": "failed", "exit_code": None})
                         raise RuntimeError("Database differs from runner allowlist")
                     job["database_path"] = allowed["database_path"]
+                if job.get("scanner") == "codeql":
+                    job["bundle_path"] = profiles["codeql"]["bundle_path"]
                 try:
                     outcome = runtime.execute(job, attempt_api)
                 except Exception:

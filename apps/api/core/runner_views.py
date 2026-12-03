@@ -97,7 +97,7 @@ class Lease(RunnerView):
             not isinstance(scanners, list)
             or not scanners
             or any(
-                not isinstance(s, str) or s not in {"semgrep", "gitleaks", "syft", "grype", "trivy", "osv", "checkov"}
+                not isinstance(s, str) or s not in {"semgrep", "gitleaks", "syft", "grype", "trivy", "osv", "checkov", "codeql"}
                 for s in scanners
             )
         ):

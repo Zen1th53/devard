@@ -13,9 +13,17 @@ from django.utils import timezone
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
-def test_starter_is_idempotent_scoped_and_respects_revocation(tmp_path, monkeypatch):
+@pytest.mark.parametrize("with_dast", [False, True])
+def test_starter_is_idempotent_scoped_and_respects_revocation(
+    tmp_path, monkeypatch, settings, with_dast
+):
     starter = tmp_path / "starter"
     starter.mkdir()
+    settings.DAST_CONFIG_PATH = tmp_path / "dast.json"
+    if with_dast:
+        (starter / "dast-profiles.json").write_text(
+            json.dumps({"scanners": {}, "runtime_image": "fixture"})
+        )
     admin = tmp_path / "admin.json"
     admin.write_text(json.dumps({"username": "starter-admin"}))
     get_user_model().objects.create_user(username="starter-admin", is_superuser=True)
@@ -32,20 +40,27 @@ def test_starter_is_idempotent_scoped_and_respects_revocation(tmp_path, monkeypa
     before = (starter / "identities.json").read_bytes()
     call_command("bootstrap_starter")
     assert (starter / "identities.json").read_bytes() == before
-    assert (
-        Organization.objects.count()
-        == Project.objects.count()
-        == RunnerIdentity.objects.count()
-        == 1
-    )
-    row = RunnerIdentity.objects.get()
+    assert Organization.objects.count() == Project.objects.count() == 1
+    assert RunnerIdentity.objects.count() == (3 if with_dast else 2)
+    if with_dast:
+        binding = next(iter(json.loads(settings.DAST_CONFIG_PATH.read_text())["networks"].values()))
+        assert binding["project_id"] == str(Project.objects.get().id)
+        assert "origin" not in binding and "allowed_cidrs" not in binding
+        assert json.loads((starter / "dast-identity.json").read_text())["scanners"] == [
+            "nuclei",
+            "zap",
+            "nikto",
+        ]
+    row = RunnerIdentity.objects.get(name="Built-in static runner")
     assert row.project_id == Project.objects.get().id
-    assert row.scanners == ["semgrep", "gitleaks", "syft", "grype"] and row.admission == "approved"
+    assert (
+        row.scanners == sorted([*bootstrap_starter.IMAGES, "codeql"])
+        and row.admission == "approved"
+    )
     (starter / "started-at").write_text(str(int(timezone.now().timestamp())))
     with pytest.raises(CommandError, match="heartbeat"):
         call_command("bootstrap_starter", check=True)
-    row.last_seen_at = timezone.now()
-    row.save()
+    RunnerIdentity.objects.update(last_seen_at=timezone.now())
     call_command("bootstrap_starter", check=True)
     row.revoked_at = timezone.now()
     row.save()

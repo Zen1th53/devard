@@ -156,7 +156,7 @@ def gate_valid(gate, p, check):
 
     if not gate_plan_current(gate):
         raise Rejected("scanner_profile_changed")
-    if str(p.id) in settings.TRIVY_PROJECT_IDS:
+    if ("*" in settings.TRIVY_PROJECT_IDS or str(p.id) in settings.TRIVY_PROJECT_IDS):
         from .profile import inventory_profile
 
         if not settings.TRIVY_PROFILE:

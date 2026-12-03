@@ -14,6 +14,7 @@ from django.utils import timezone
 from core.models import AuditEvent, Membership, Organization, OrganizationMembership, Project
 from core.runner_models import RunnerIdentity
 from infra.production.configure import private
+from infra.production.starter_profiles import IMAGES
 
 
 class Command(BaseCommand):
@@ -25,15 +26,17 @@ class Command(BaseCommand):
         saved = directory / "installation.json"
         if options.get("check"):
             data = json.loads(saved.read_text())
-            row = RunnerIdentity.objects.get(id=data["runner"])
+            expected = [data[k] for k in ("runner", "dast_runner", "sonar_runner") if k in data]
+            rows = list(RunnerIdentity.objects.filter(id__in=expected))
             from core.runner_identities import usable
 
             started = int((directory / "started-at").read_text())
-            if (
+            if len(rows) != len(expected) or any(
                 not usable(row)
                 or row.paused
                 or row.last_seen_at is None
                 or row.last_seen_at.timestamp() < started
+                for row in rows
             ):
                 raise CommandError("Waiting for the starter runner heartbeat")
             self.stdout.write("Starter runner heartbeat verified")
@@ -49,6 +52,18 @@ class Command(BaseCommand):
                 },
             )
         data = json.loads(saved.read_text())
+        dast_profiles = directory / "dast-profiles.json"
+        if dast_profiles.exists() and "dast_runner" not in data:
+            data.update(
+                dast_runner=str(uuid.uuid4()), dast_token="asoc_runner_" + secrets.token_urlsafe(32)
+            )
+            private(saved, data)
+        if "sonar_runner" not in data:
+            data.update(
+                sonar_runner=str(uuid.uuid4()),
+                sonar_token="asoc_runner_" + secrets.token_urlsafe(32),
+            )
+            private(saved, data)
         admin_name = json.loads(Path("/runtime/admin.json").read_text())["username"]
         actor = get_user_model().objects.get(username=admin_name, is_superuser=True, is_active=True)
         with transaction.atomic():
@@ -73,7 +88,7 @@ class Command(BaseCommand):
                     "created_by": actor,
                     "name": "Built-in static runner",
                     "token_sha256": digest,
-                    "scanners": ["semgrep", "gitleaks", "syft", "grype"],
+                    "scanners": sorted([*IMAGES, "codeql"]),
                     "admission": "approved",
                     "admitted_by": actor,
                     "admitted_at": timezone.now(),
@@ -90,6 +105,15 @@ class Command(BaseCommand):
                 raise CommandError(
                     "Starter runner was revoked or changed; operator action required"
                 )
+            if not enrolled and set(row.scanners) != {*IMAGES, "codeql"}:
+                row.scanners = sorted([*IMAGES, "codeql"])
+                row.save(update_fields=["scanners"])
+                AuditEvent.objects.create(
+                    project=project,
+                    actor=actor,
+                    action="runner.starter_scanners_updated",
+                    resource_id=row.id,
+                )
             if enrolled:
                 AuditEvent.objects.create(
                     project=project,
@@ -105,4 +129,83 @@ class Command(BaseCommand):
                 )
             },
         )
+        sonar, enrolled = RunnerIdentity.objects.get_or_create(
+            id=data["sonar_runner"],
+            defaults={
+                "project": project,
+                "created_by": actor,
+                "name": "Built-in Sonar runner",
+                "scanners": ["sonar"],
+                "token_sha256": hashlib.sha256(data["sonar_token"].encode()).hexdigest(),
+                "admission": "approved",
+                "admitted_by": actor,
+                "admitted_at": timezone.now(),
+                "admission_reason": "Explicit single-host installation",
+            },
+        )
+        if (
+            sonar.revoked_at
+            or sonar.paused
+            or sonar.admission != "approved"
+            or sonar.project_id != project.id
+            or sonar.token_sha256 != hashlib.sha256(data["sonar_token"].encode()).hexdigest()
+        ):
+            raise CommandError("Sonar runner was revoked or changed; operator action required")
+        private(
+            directory / "sonar-identity.json",
+            {
+                "project": str(project.id),
+                "organization": str(organization.id),
+                "token": data["sonar_token"],
+            },
+        )
+        if enrolled:
+            AuditEvent.objects.create(
+                project=project,
+                actor=actor,
+                action="runner.starter_sonar_bootstrapped",
+                resource_id=sonar.id,
+            )
+        if dast_profiles.exists():
+            dast, enrolled = RunnerIdentity.objects.get_or_create(
+                id=data["dast_runner"],
+                defaults={
+                    "project": project,
+                    "created_by": actor,
+                    "name": "Built-in DAST runner",
+                    "scanners": ["nuclei", "zap", "nikto"],
+                    "token_sha256": hashlib.sha256(data["dast_token"].encode()).hexdigest(),
+                    "admission": "approved",
+                    "admitted_by": actor,
+                    "admitted_at": timezone.now(),
+                    "admission_reason": "Explicit installation; target scope requires independent approval",
+                },
+            )
+            if (
+                dast.revoked_at
+                or dast.paused
+                or dast.admission != "approved"
+                or dast.project_id != project.id
+                or dast.token_sha256 != hashlib.sha256(data["dast_token"].encode()).hexdigest()
+            ):
+                raise CommandError("DAST runner was revoked or changed; operator action required")
+            private(
+                directory / "dast-identity.json",
+                {"id": str(dast.id), "token": data["dast_token"], "scanners": dast.scanners},
+            )
+            from django.conf import settings
+
+            path = settings.DAST_CONFIG_PATH
+            config = json.loads(path.read_text()) if path.exists() else {"networks": {}}
+            reference = "starter-tools-" + str(project.id)
+            prepared = json.loads(dast_profiles.read_text())
+            config["networks"][reference] = {"project_id": str(project.id), **prepared, "auth": {}}
+            private(path, config)
+            if enrolled:
+                AuditEvent.objects.create(
+                    project=project,
+                    actor=actor,
+                    action="runner.starter_dast_bootstrapped",
+                    resource_id=dast.id,
+                )
         self.stdout.write("First project and project-scoped starter runner verified")

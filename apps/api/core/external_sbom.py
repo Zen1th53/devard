@@ -126,7 +126,7 @@ def admit(user, project_id, raw, key, *, provenance=None):
     original_sha = hashlib.sha256(raw).hexdigest()
     provenance = provenance or {"kind": "sbom"}
     request_sha = hashlib.sha256(json.dumps([original_sha, provenance], sort_keys=True).encode()).hexdigest()
-    profiles = {scanner: inventory_profile(scanner) for scanner in ("grype", "trivy") if scanner == "grype" or str(project_id) in settings.TRIVY_PROJECT_IDS}
+    profiles = {scanner: inventory_profile(scanner) for scanner in ("grype", "trivy") if scanner == "grype" or "*" in settings.TRIVY_PROJECT_IDS or str(project_id) in settings.TRIVY_PROJECT_IDS}
     if not all(profiles.values()):
         raise ValidationError("Verified SCA profiles are required")
     keys = []

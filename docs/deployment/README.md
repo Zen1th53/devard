@@ -5,7 +5,7 @@ integrations, and scanner identities. Choose one installation method per state d
 
 | Option | Host prerequisites | Start command | Intended use |
 |---|---|---|---|
-| [Complete starter](single-host.md) | Ubuntu 24.04, Docker, sudo | `sudo ./devard up --domain YOUR_REAL_DOMAIN` | Application plus first project and rootless Semgrep/Gitleaks/Syft/Grype runner |
+| [Complete starter](single-host.md) | Ubuntu 24.04, Docker, sudo | `sudo ./devard up --domain YOUR_REAL_DOMAIN` | Application plus first project and rootless scanner workers |
 | [Native launcher](native.md) | Linux, Docker/Compose, Python 3.12+, OpenSSL | `sudo ./devard deploy` | Existing supported single-host deployment |
 | [Docker-only launcher](docker.md) | Native Linux Docker host; Docker only for tooling | `./devard up --control-plane-only --domain YOUR_REAL_DOMAIN` | Same Compose stack with configuration/tooling inside a short-lived container |
 | [Kubernetes / Helm](kubernetes.md) | Cluster, Helm, kubectl, ingress, TLS, storage | `helm upgrade --install ... --wait --wait-for-jobs` | Dedicated single-node control-plane installation inside Kubernetes |
@@ -22,9 +22,10 @@ S3-compatible artifact storage, initialization/migrations, and metrics.
 Existing GitLab is connected, never installed. Password login is the default;
 SSO is optional. No local test credentials are shipped.
 
-The complete starter prepares Semgrep/Gitleaks/Syft/Grype for the initial project. Other deployment
-options and additional engines require prepared isolated runners and verified profiles.
-Sonar requires SonarQube. CodeQL requires its CLI and language toolchains.
+The complete starter prepares the scanner stack for the initial project. Other deployment
+options require prepared isolated runners and verified profiles. The starter installs
+SonarQube and the Linux CodeQL CLI/toolchains; application builds and target approvals
+remain project-specific.
 Neither Docker nor Kubernetes packaging removes these dependencies or third-party terms.
 See [runner setup](../../infra/production/RUNNERS.md).
 

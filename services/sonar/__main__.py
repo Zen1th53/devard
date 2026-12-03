@@ -144,6 +144,10 @@ def peer(config, container_id=None):
     network = json.loads(docker("network", "inspect", config["network_id"]))[0]
     connections = network.get("Containers") or {}
     expected = {config["server_container_id"]}
+    if config.get("database_container_id"):
+        if not re.fullmatch(r"[a-f0-9]{64}", config["database_container_id"]):
+            raise ValueError("Invalid database peer")
+        expected.add(config["database_container_id"])
     if container_id:
         expected.add(container_id)
     if (

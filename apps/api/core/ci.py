@@ -349,7 +349,7 @@ def gate_plan_current(gate):
             return False
     try:
         recorded = {job["scanner"]: job for job in gate.inputs.get("jobs", [])}
-        if str(run.project_id) in settings.TRIVY_PROJECT_IDS and "trivy" not in recorded:
+        if ("*" in settings.TRIVY_PROJECT_IDS or str(run.project_id) in settings.TRIVY_PROJECT_IDS) and "trivy" not in recorded:
             return False
         for scanner in {"semgrep", "gitleaks", "syft", "grype", "trivy"} & recorded.keys():
             if not recorded[scanner].get("required", True):
@@ -360,7 +360,7 @@ def gate_plan_current(gate):
                 or recorded[scanner].get("profile_sha256") != digest(current_profile)
             ):
                 return False
-        if str(run.project_id) in settings.SOURCE_CHECK_PROJECT_IDS:
+        if ("*" in settings.SOURCE_CHECK_PROJECT_IDS or str(run.project_id) in settings.SOURCE_CHECK_PROJECT_IDS):
             from .profile import inventory_profile
 
             for name in ("osv", "checkov"):

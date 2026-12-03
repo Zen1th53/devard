@@ -8,8 +8,6 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from .languages import TOOLS
-
 BASE = {
     "kotlin": "https://github.com/JetBrains/kotlin/releases/download/v2.3.21/",
     "rust": "https://static.rust-lang.org/dist/2026-11-12/",
@@ -19,9 +17,10 @@ BASE = {
 }
 
 
-def install(directory):
+def install(directory, architecture="arm64"):
+    from .distribution import tools_for
     directory.mkdir(parents=True, exist_ok=True)
-    for lang, (name, algorithm, digest) in TOOLS.items():
+    for lang, (name, algorithm, digest) in tools_for(architecture).items():
         path = directory / name
         if path.exists():
             with path.open("rb") as stream:

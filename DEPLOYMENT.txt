@@ -5,11 +5,11 @@ RECOMMENDED SINGLE-HOST STARTER (Ubuntu Server 24.04)
 After verifying and extracting this release on a server with Docker Engine, run:
   sudo ./devard up --domain security.your-company.tld
 Use a real DNS hostname pointing to the server; allow ports 80/443.
-This prepares the application, first project and rootless Semgrep/Gitleaks/Syft/Grype
-runner, including a Grype database snapshot. Host dependencies are installed for you.
+This prepares the application, first project and rootless scanner workers, including pinned vulnerability database snapshots. Host dependencies are installed for you.
 Read docs/deployment/single-host.md for first use and database maintenance.
 Read docs/deployment/scaling.md for additional nodes and current HA limitations.
-Other scanners and DAST still need their own engine/environment configuration.
+CodeQL, SonarQube/SonarScanner, ZAP, Nuclei and Nikto are included in the starter.
+Connect project repositories, approve DAST targets and configure application-specific builds.
 The legacy control-plane-only method below remains supported.
 
 1. CONTENTS
@@ -17,7 +17,7 @@ The source bundle includes lock files and Docker deployment for API, web/HTTPS,
 PostgreSQL, Temporal, S3 storage, orchestration, source fetching, and metrics.
 Local users, passwords, projects, and test results are NOT transferred.
 GitLab is not installed. Username/password login is the default; SSO is optional.
-Scanner runners and SonarQube require separate preparation; see RUNNERS.md.
+For control-plane-only deployment, scanner runners and SonarQube require separate preparation; see RUNNERS.md.
 This is an online container build, not an offline image distribution.
 
 2. PREREQUISITES

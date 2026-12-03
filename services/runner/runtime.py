@@ -282,6 +282,9 @@ class Runtime:
         # Parent root must permit UID-mapped scanner to traverse the input bind mount.
         name = "appsec-" + job["attempt_id"]
         try:
+            if job.get("scanner") == "codeql":
+                from services.codeql.api_runtime import execute
+                return execute(job, api, workspace, self.owner, command)
             inventory = job.get("scanner") in {"syft", "grype", "trivy"}
             is_grype = job.get("scanner") in {"grype", "trivy"}
             is_trivy = job.get("scanner") == "trivy"
@@ -464,4 +467,7 @@ class Runtime:
                 stderr=subprocess.DEVNULL,
                 timeout=30,
             )
+            if job.get("scanner") == "codeql":
+                subprocess.run(["podman", "unshare", "rm", "-rf", "--", str(workspace / "work")],
+                    check=True, timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             shutil.rmtree(workspace, ignore_errors=True)

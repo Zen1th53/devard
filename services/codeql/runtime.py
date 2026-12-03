@@ -8,9 +8,6 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from core.archive import safe_path
-from core.storage import MAX_REPORT, MAX_SOURCE, seekable
-
 from .languages import TOOLS, include_source, languages_for, uncovered_languages
 
 IMAGE = "python@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df"
@@ -94,6 +91,8 @@ else: raise ValueError('Build command missing')
 
 
 def stage(snapshot, dest, languages=None, *, full=False):
+    from core.archive import safe_path
+    from core.storage import MAX_SOURCE, seekable
     if languages is None:
         languages = languages_for(snapshot.manifest)
     allowed = {
@@ -123,6 +122,7 @@ def stage(snapshot, dest, languages=None, *, full=False):
 
 
 def scan_linux(job, bundle, context):
+    from core.storage import MAX_REPORT
     with bundle.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != BUNDLE_SHA:
             raise ValueError("Контрольная сумма CodeQL bundle не совпала")

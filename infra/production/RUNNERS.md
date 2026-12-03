@@ -1,7 +1,7 @@
 # Isolated scanner runners
 
 The Ubuntu `sudo ./devard up --domain DOMAIN` starter prepares the first project with
-Semgrep/Gitleaks/Syft/Grype and an isolated rootless worker. See [single-host setup](../../docs/deployment/single-host.md).
+static/CodeQL/DAST workers and a private SonarQube service. See [single-host setup](../../docs/deployment/single-host.md).
 `./devard deploy` and `up --control-plane-only` install the control plane. Connect executors and real scanner profiles
 before running analysis. Adapter code is bundled; an unprepared scanner must not produce
 a fabricated success.
@@ -46,11 +46,20 @@ Do not share the API host's Docker socket.
 
 ## CodeQL / Sonar
 
+The complete starter uses the normal `services.runner` API worker for CodeQL, including
+registered project credentials, attempt fencing and revocation. Its `codeql` profile
+contains a verified local `bundle_path`; the server selects the corresponding native
+architecture. Never give this worker API database credentials. Sonar uses its own
+project-scoped API worker and the rootless Podman compatibility socket.
+
+The following entrypoints describe legacy/manual deployments, not the default starter:
+
+
 CodeQL: `python apps/api/manage.py personal_codeql_worker --bundle /private/codeql-bundle.tar.gz --context DEDICATED-ENGINE`.
 Sonar: `python -m services.sonar --config /private/sonar-worker.json`.
 
-These workers currently use the Django/storage backend and require protected access
-to control-plane dependencies. They are not installed inside the API Compose service
+The legacy CodeQL worker uses the Django/storage backend and requires protected access
+to control-plane dependencies. It is not installed inside the API Compose service
 with its host Docker daemon. Use a separate trusted host or dedicated execution boundary,
 a protected engine, network policy, and minimally scoped secrets. CodeQL requires
 CLI/toolchains for the selected languages; Sonar requires SonarQube and build profiles.

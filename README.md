@@ -52,7 +52,7 @@ On Ubuntu Server 24.04 with Docker Engine running, extract the release and run:
 
 Use a real DNS name pointing at the server and allow inbound 80/443. The installer
 prepares the application, generated password administrator, first project and a
-rootless Semgrep/Gitleaks/Syft/Grype runner. It installs the required host packages automatically.
+rootless scanner workers. It installs the required host packages automatically.
 Internet access is required; this is not an offline bundle.
 
 Repeat `sudo ./devard up` using the same state directory to update. Existing data and
@@ -67,7 +67,7 @@ For a control-plane-only installation on another native Linux Docker host:
 
 Download and checksum-verify the [release](https://github.com/devard-asoc/devard/releases)
 before installation. Other scanners, DAST environments, GitLab and SSO still need their
-specific configuration; the initial runner supports Semgrep, Gitleaks, Syft and Grype.
+specific configuration; the starter includes all scanner engines; targets, repositories and application builds still need project configuration.
 
 Initial credentials are available only on the server:
 

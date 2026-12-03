@@ -11,6 +11,7 @@ from .source_checks import pins, report, rows_from_engine, selected_paths
 def stage_inputs(scanner, workspace, manifest, expanded=False):
     selected = workspace / "selected"
     selected.mkdir(mode=0o755)
+    selected.chmod(0o755)
     staged = False
     for path in selected_paths(scanner, manifest, expanded=expanded):
         source = workspace / "input" / path
@@ -22,6 +23,10 @@ def stage_inputs(scanner, workspace, manifest, expanded=False):
             continue
         target = selected / path
         target.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+        for parent in target.parents:
+            if parent == selected:
+                break
+            parent.chmod(0o755)
         target.write_bytes(content)
         target.chmod(0o444)
         staged = True

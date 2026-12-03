@@ -1,6 +1,7 @@
 """CodeQL participates in the same fenced jobs, evidence and gate as other static engines."""
 
 import json
+import os
 import subprocess
 import uuid
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -10,8 +11,8 @@ from django.conf import settings
 from django.db import transaction
 from rest_framework.exceptions import AuthenticationFailed
 
-from services.codeql.languages import TOOLS, languages_for, uncovered_languages
-from services.codeql.runtime import BUNDLE_SHA, IMAGE, scan
+from services.codeql.languages import languages_for, uncovered_languages
+from services.codeql.runtime import IMAGE, scan
 
 from . import execution, runner_identities, runner_pools
 from .codeql_findings import rows
@@ -28,10 +29,13 @@ def enabled(project_id, origin=None):
         return bool(
             origin and origin.get("kind") == "gitlab" and origin.get("visibility") == "private"
         )
-    return str(project_id) in settings.CODEQL_CI_PROJECTS
+    return "*" in settings.CODEQL_CI_PROJECTS or str(project_id) in settings.CODEQL_CI_PROJECTS
 
 
 def profile_for(manifest, build=None):
+    from services.codeql.distribution import BUNDLES, tools_for
+    architecture = os.environ.get("APPSEC_CODEQL_ARCHITECTURE", "arm64")
+    tools_available = tools_for(architecture)
     languages = languages_for(manifest)
     tools = languages + (["kotlin"] if any(row["path"].endswith((".kt", ".kts")) for row in manifest) else [])
     return {
@@ -39,10 +43,10 @@ def profile_for(manifest, build=None):
         "languages": languages,
         "uncovered_languages": uncovered_languages(manifest),
         "scanner_version": "2.27.5",
-        "rules_sha256": BUNDLE_SHA,
-        "toolchains": {lang: TOOLS[lang][2] for lang in tools if lang in TOOLS},
+        "rules_sha256": BUNDLES[architecture][1],
+        "toolchains": {lang: tools_available[lang][2] for lang in tools if lang in tools_available},
         "image": IMAGE,
-        "platform": "linux/arm64",
+        "platform": "linux/" + architecture,
         "parser_version": "codeql-sarif-v2",
         **({"build": build} if build else {}),
     }

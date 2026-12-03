@@ -173,6 +173,7 @@ def test_mixed_build_dependent_languages_block_full_coverage(job, settings, monk
     execution.finalize(lease["attempt_id"], {"outcome": "completed", "exit_code": 0})
     snapshot.save(update_fields=["manifest"])
     import copy
+
     document = sarif()
     original_run = document["runs"][0]
     document["runs"] = [copy.deepcopy(original_run) for _ in range(3)]
@@ -204,3 +205,68 @@ def test_codeql_quality_observations_do_not_invent_security_ratings(properties, 
     from core.codeql_findings import rule_severity
 
     assert rule_severity({"properties": properties}) == expected
+
+
+def test_registered_codeql_worker_uses_api_and_revocation_fences_report(job, settings):
+    import hashlib
+    import secrets
+
+    from core.runner_models import RunnerIdentity
+
+    run, _, user, _ = job
+    from core.models import Membership
+
+    Membership.objects.create(project=run.project, user=user, role="maintainer")
+    settings.CODEQL_CI_PROJECTS = {"*"}
+    codeql_ci.enqueue(run, temporal=False)
+    token = "asoc_runner_" + secrets.token_urlsafe(32)
+    identity = RunnerIdentity.objects.create(
+        project=run.project,
+        created_by=user,
+        name="API CodeQL worker",
+        token_sha256=hashlib.sha256(token.encode()).hexdigest(),
+        scanners=["codeql"],
+        admission="approved",
+        admitted_by=user,
+        admitted_at=timezone.now(),
+    )
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION="Bearer " + token)
+    response = client.post(
+        "/api/v1/internal/runner/lease",
+        {"runner_id": "codeql-test", "scanners": ["codeql"]},
+        format="json",
+    )
+    assert response.status_code == 200, response.data
+    lease = response.data
+    assert lease["scanner"] == "codeql"
+    client.credentials(HTTP_AUTHORIZATION="Bearer " + lease["capability"])
+    base = "/api/v1/internal/runner/attempts/" + lease["attempt_id"]
+    assert client.get(base + "/input").status_code == 200
+    identity.revoked_at = timezone.now()
+    identity.save(update_fields=["revoked_at"])
+    response = client.put(
+        base + "/report", json.dumps(sarif()), content_type="application/octet-stream"
+    )
+    assert response.status_code in {401, 403}, response.data
+
+
+def test_codeql_profile_uses_selected_native_architecture(monkeypatch):
+    from services.codeql.distribution import AMD64_TOOLS, BUNDLES
+
+    monkeypatch.setenv("APPSEC_CODEQL_ARCHITECTURE", "amd64")
+    profile = codeql_ci.profile_for([{"path": "main.go"}])
+    assert profile["platform"] == "linux/amd64"
+    assert profile["rules_sha256"] == BUNDLES["amd64"][1]
+    assert profile["toolchains"]["go"] == AMD64_TOOLS["go"][2]
+
+
+def test_full_local_run_includes_installed_codeql_without_making_subset_ci(job, settings):
+    from core.services import create_run
+    run, _, user, _ = job
+    settings.CODEQL_CI_PROJECTS = {"*"}
+    full, _ = create_run(user, run.project_id, run.snapshot_id, "full-installed-codeql")
+    assert full.jobs.filter(scanner="codeql", required=True).exists()
+    subset, _ = create_run(user, run.project_id, run.snapshot_id, "subset-installed-codeql", selected_scanners=["semgrep"])
+    assert not subset.jobs.filter(scanner="codeql").exists()
+    assert subset.profile["preliminary"] is True

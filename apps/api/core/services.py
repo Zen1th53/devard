@@ -119,13 +119,13 @@ def create_run(
         if custom and snapshot.origin.get("kind", "zip") != "zip":
             if snapshot.origin.get("kind") != "gitlab" or not requested or not set(requested) <= {"osv", "checkov"}:
                 raise ValidationError("Supplementary GitLab snapshots support OSV and Checkov only")
-        trivy_enabled = str(project_id) in settings.TRIVY_PROJECT_IDS
+        trivy_enabled = ("*" in settings.TRIVY_PROJECT_IDS or str(project_id) in settings.TRIVY_PROJECT_IDS)
         if trivy_enabled and not settings.TRIVY_PROFILE:
             raise ValidationError("Enabled Trivy profile is unavailable")
         source_profiles = {}
         ci_required = []
         ci_not_applicable = []
-        if ci:
+        if ci or (not custom and settings.CODEQL_CI_PROJECTS == {"*"}):
             from . import codeql_ci
             from .source_scope import source_paths
 
@@ -136,7 +136,7 @@ def create_run(
                     ci_required.append("codeql")
                 else:
                     ci_not_applicable.append("codeql")
-            if str(project_id) in settings.SOURCE_CHECK_PROJECT_IDS:
+            if ("*" in settings.SOURCE_CHECK_PROJECT_IDS or str(project_id) in settings.SOURCE_CHECK_PROJECT_IDS):
                 for scanner in ("checkov", "osv"):
                     if not source_paths(scanner, snapshot):
                         ci_not_applicable.append(scanner)
@@ -154,7 +154,7 @@ def create_run(
             )
             if wanted & {"grype", "trivy"}:
                 wanted.add("syft")
-            if wanted & {"osv", "checkov"} and str(project_id) not in settings.SOURCE_CHECK_PROJECT_IDS:
+            if wanted & {"osv", "checkov"} and not ("*" in settings.SOURCE_CHECK_PROJECT_IDS or str(project_id) in settings.SOURCE_CHECK_PROJECT_IDS):
                 raise ValidationError("OSV and Checkov are not enabled for this project")
             if "trivy" in wanted and not trivy_enabled:
                 raise ValidationError("Trivy is not enabled for this project")
@@ -191,7 +191,7 @@ def create_run(
                     "Enabled Trivy requires verified Semgrep, Syft and Trivy profiles"
                 )
         run_profile = dict(profile or {"id": PROFILE_ID, "runtime_ready": False})
-        if ci:
+        if ci or ci_required or ci_not_applicable:
             run_profile.update(ci_required_scanners=ci_required, ci_not_applicable=ci_not_applicable)
             if "codeql" in ci_not_applicable and (skipped := codeql_ci.uncovered_languages(snapshot.manifest)):
                 run_profile["ci_not_applicable_reasons"] = {

@@ -42,6 +42,14 @@ def binding(project):
 
 def effective_binding(run, ci_ref=None):
     cfg = binding(run.project)
+    if cfg and cfg.get("managed_starter") is True:
+        source = run.snapshot.origin
+        if source.get("kind") != "gitlab":
+            return None
+        # This installer-owned Sonar project belongs exclusively to the ASOC project.
+        # Preserve ref isolation and exact SHA/analysis binding.
+        cfg = {**cfg, "gitlab_project_id": source.get("remote_project_id"),
+            "gitlab_instance_url": source.get("instance_url")}
     if not cfg or ci_ref is None or ci_ref == "refs/heads/" + str(cfg.get("gitlab_ref")):
         return cfg
     destinations = cfg.get("ci_ref_projects", {})

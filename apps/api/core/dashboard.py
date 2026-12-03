@@ -222,20 +222,20 @@ class Capabilities(APIView):
             ("semgrep", active_profile),
             ("gitleaks", gitleaks_profile),
             ("syft", lambda: inventory_profile("syft")),
-            ("osv", lambda: inventory_profile("osv") if str(id) in settings.SOURCE_CHECK_PROJECT_IDS else None),
-            ("checkov", lambda: inventory_profile("checkov") if str(id) in settings.SOURCE_CHECK_PROJECT_IDS else None),
+            ("osv", lambda: inventory_profile("osv") if ("*" in settings.SOURCE_CHECK_PROJECT_IDS or str(id) in settings.SOURCE_CHECK_PROJECT_IDS) else None),
+            ("checkov", lambda: inventory_profile("checkov") if ("*" in settings.SOURCE_CHECK_PROJECT_IDS or str(id) in settings.SOURCE_CHECK_PROJECT_IDS) else None),
             ("grype", lambda: inventory_profile("grype")),
             (
                 "trivy",
                 lambda: (
-                    inventory_profile("trivy") if str(id) in settings.TRIVY_PROJECT_IDS else None
+                    inventory_profile("trivy") if ("*" in settings.TRIVY_PROJECT_IDS or str(id) in settings.TRIVY_PROJECT_IDS) else None
                 ),
             ),
         ]:
             unavailable_reason = None
-            if scanner in {"osv", "checkov"} and str(id) not in settings.SOURCE_CHECK_PROJECT_IDS:
+            if scanner in {"osv", "checkov"} and not ("*" in settings.SOURCE_CHECK_PROJECT_IDS or str(id) in settings.SOURCE_CHECK_PROJECT_IDS):
                 unavailable_reason = "Сканер не включён для этого проекта. Администратор должен подключить его и исполнителя."
-            elif scanner == "trivy" and str(id) not in settings.TRIVY_PROJECT_IDS:
+            elif scanner == "trivy" and not ("*" in settings.TRIVY_PROJECT_IDS or str(id) in settings.TRIVY_PROJECT_IDS):
                 unavailable_reason = "Trivy не включён для этого проекта. Администратор должен подключить его и исполнителя."
             try:
                 dependency = "syft" if scanner == "grype" else "semgrep"

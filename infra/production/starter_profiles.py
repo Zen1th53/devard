@@ -11,6 +11,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 IMAGES = {
+    "trivy": "docker.io/aquasec/trivy@sha256:6e878e5168fe4b209103047f6f4cc5805c3d500f12b417a28e25fa1fbdebd3ad",
+    "osv": "ghcr.io/google/osv-scanner@sha256:bf249317dcf838cf9e47f370cfd4dd4178d875bba14e3ce74d299c5bf1b129a1",
+    "checkov": "docker.io/bridgecrew/checkov@sha256:79e06cc1207eb75566f422ba3cd9eeef8f53dc45cafc1b3f7d1876a976237be6",
     "syft": "ghcr.io/anchore/syft@sha256:f0368b2eb2177250966df45efbd34aa6e9809539ebd391e99eb3bed448564ebb",
     "grype": "ghcr.io/anchore/grype@sha256:050af5654b74bf998e89cb3111c471cee8b71da26af7aafe3458180b4772a843",
     "semgrep": "docker.io/semgrep/semgrep@sha256:b68f9b68483955b85042dac7b4533757779625a02dcf91e470da4c2df1b430be",
@@ -35,7 +38,7 @@ def prepare(destination):
             / scanner
             / (
                 "config.yaml"
-                if scanner in {"syft", "grype"}
+                if scanner in {"syft", "grype", "trivy", "osv", "checkov"}
                 else "rules.yaml"
                 if scanner == "semgrep"
                 else "gitleaks.toml"
@@ -91,12 +94,17 @@ def prepare(destination):
                 "--env=SEMGREP_ENABLE_VERSION_CHECK=0",
                 "--env=SEMGREP_SEND_METRICS=off",
                 "--workdir=/tmp",
-                "--entrypoint=" + ("/" if scanner in {"syft", "grype"} else "") + scanner,
+                "--entrypoint="
+                + (
+                    "/osv-scanner"
+                    if scanner == "osv"
+                    else ("/" if scanner in {"syft", "grype"} else "") + scanner
+                ),
                 image,
                 *(
                     ["version", "-o", "json"]
                     if scanner in {"syft", "grype"}
-                    else ["--version" if scanner == "semgrep" else "version"]
+                    else ["--version" if scanner != "gitleaks" else "version"]
                 ),
             ],
             check=True,
@@ -107,13 +115,28 @@ def prepare(destination):
             json.loads(result.stdout)["version"]
             if scanner in {"syft", "grype"}
             else result.stdout.strip()
+            .splitlines()[0]
+            .removeprefix("osv-scanner version: ")
+            .removeprefix("Version: ")
         ).removeprefix("v")
         if not re.fullmatch(r"\d+\.\d+\.\d+", version):
             raise ValueError("Unexpected scanner version output")
         profile["scanner_version"] = version
         profiles[scanner] = profile
+    from infra.production.starter_databases import prepare_osv, prepare_trivy
+
     prepare_database(profiles["grype"], Path(destination).parent)
+    prepare_trivy(profiles["trivy"], Path(destination).parent)
+    prepare_osv(profiles["osv"], Path(destination).parent)
+    from infra.production.starter_codeql import prepare as prepare_codeql
+
+    profiles["codeql"] = prepare_codeql(Path(destination).parent)
     destination = Path(destination)
+    from infra.production.starter_dast import prepare as prepare_dast
+
+    dast = prepare_dast(destination.parent)
+    (destination.parent / "dast-profiles.json").write_text(json.dumps(dast, indent=2))
+    (destination.parent / "dast-profiles.json").chmod(0o600)
     destination.write_text(
         json.dumps(
             {
@@ -125,7 +148,7 @@ def prepare(destination):
         + "\n"
     )
     destination.chmod(0o600)
-    print("Semgrep, Gitleaks, Syft and Grype profiles passed rootless runtime preflight")
+    print("All eight static scanner profiles passed rootless runtime preflight")
 
 
 def prepare_database(profile, directory):
@@ -232,8 +255,25 @@ def install(state, source):
             raise ValueError(
                 "Existing scanner profile is operator-managed; use --control-plane-only"
             )
-        private(state / "runtime" / ("starter-" + scanner + ".json"), profile)
         runtime[key] = target
+    from services.codeql.distribution import BUNDLES
+    from services.codeql.runtime import IMAGE as CODEQL_IMAGE
+
+    codeql = bundle["additional_scanners"]["codeql"]
+    architecture = codeql["platform"].split("/")[-1]
+    if (
+        codeql["rules_sha256"] != BUNDLES[architecture][1]
+        or codeql["image"] != CODEQL_IMAGE
+        or codeql["scanner_version"] != "2.27.5"
+    ):
+        raise ValueError("Unknown CodeQL bundle")
+    for scanner, profile in profiles.items():
+        private(state / "runtime" / ("starter-" + scanner + ".json"), profile)
+    runtime["APPSEC_TRIVY_PROJECT_IDS"] = "*"
+    runtime["APPSEC_SOURCE_CHECK_PROJECT_IDS"] = "*"
+    runtime["APPSEC_CODEQL_ARCHITECTURE"] = architecture
+    runtime["APPSEC_CODEQL_CI_PROJECTS"] = "*"
+    runtime["APPSEC_SONAR_CONFIG"] = "/integrations/sonar.json"
     private(runtime_path, runtime)
 
 
