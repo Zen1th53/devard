@@ -1,6 +1,8 @@
 # Isolated scanner runners
 
-`./devard deploy` installs the control plane. Connect executors and real scanner profiles
+The Ubuntu `sudo ./devard up --domain DOMAIN` starter prepares the first project with
+Semgrep/Gitleaks/Syft/Grype and an isolated rootless worker. See [single-host setup](../../docs/deployment/single-host.md).
+`./devard deploy` and `up --control-plane-only` install the control plane. Connect executors and real scanner profiles
 before running analysis. Adapter code is bundled; an unprepared scanner must not produce
 a fabricated success.
 

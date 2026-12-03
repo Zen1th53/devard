@@ -80,7 +80,17 @@ def ensure_deployment_state(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=["configure", "deploy", "status", "logs", "stop", "backup", "check"]
+        "action",
+        choices=[
+            "configure",
+            "deploy",
+            "status",
+            "logs",
+            "stop",
+            "backup",
+            "check",
+            "starter-check",
+        ],
     )
     parser.add_argument("--state", type=Path, default=Path("/var/lib/devard"))
     parser.add_argument("--config", type=Path, default=Path("config.json"))
@@ -88,6 +98,7 @@ def main():
         "--domain", help="Public HTTPS hostname for a fresh password-login installation"
     )
     parser.add_argument("--admin-username", help="Initial administrator (default: devard-admin)")
+    parser.add_argument("--starter-profile", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.action == "configure":
         if args.domain or args.admin_username:
@@ -112,6 +123,12 @@ def main():
         subprocess.run(["docker", "info"], check=True, stdout=subprocess.DEVNULL)
     try:
         ensure_deployment_state(args)
+        if args.starter_profile:
+            if args.action != "deploy":
+                raise ValueError("Starter profile is only accepted on deployment")
+            from infra.production.starter_profiles import install
+
+            install(args.state, args.starter_profile)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     release = (
@@ -133,8 +150,31 @@ def main():
         run("config", "--quiet")
         run("build", "--pull")
         run("up", "-d", "--wait", "--wait-timeout", "300")
+        if args.starter_profile:
+            run(
+                "run",
+                "--rm",
+                "--no-deps",
+                "-v",
+                str(args.state / "starter") + ":/starter",
+                "api",
+                "manage",
+                "bootstrap_starter",
+            )
         print(
             f"Control plane healthy. Initial credentials (password mode): {args.state / 'initial-access.txt'}, readable only by root. Configure project integrations and enroll isolated scanner runners before scanning."
+        )
+    elif args.action == "starter-check":
+        run(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-v",
+            str(args.state / "starter") + ":/starter:ro",
+            "api",
+            "manage",
+            "bootstrap_starter",
+            "--check",
         )
     elif args.action == "status":
         run("ps", "--all")

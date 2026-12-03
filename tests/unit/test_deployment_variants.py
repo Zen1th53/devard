@@ -156,3 +156,63 @@ def test_domain_bootstrap_generates_private_credentials_without_config_file(tmp_
     cli.ensure_deployment_state(args)
     assert credentials.read_bytes() == before
     assert runtime.read_bytes() == runtime_before
+
+
+def test_starter_profiles_refuse_operator_profile_replacement(tmp_path, monkeypatch):
+    import pytest
+
+    from infra.production.starter_profiles import IMAGES, install
+
+    monkeypatch.setattr("os.chown", lambda *args: None)
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    path = runtime / "runtime.json"
+    path.write_text(json.dumps({"APPSEC_SCANNER_PROFILE": "/runtime/operator.json"}))
+    original = path.read_bytes()
+    source = tmp_path / "profile.json"
+    source.write_text(
+        json.dumps(
+            {
+                "image": IMAGES["semgrep"],
+                "additional_scanners": {s: {"image": IMAGES[s]} for s in IMAGES if s != "semgrep"},
+            }
+        )
+    )
+    with pytest.raises(ValueError, match="operator-managed"):
+        install(tmp_path, source)
+    assert path.read_bytes() == original
+
+
+def test_starter_reuses_fresh_v6_database_and_records_actual_schema(tmp_path, monkeypatch):
+    import hashlib
+    from datetime import datetime, timezone
+
+    from infra.production.starter_profiles import prepare_database
+
+    cache = tmp_path / "grype-db-existing" / "6"
+    cache.mkdir(parents=True)
+    (cache / "vulnerability.db").write_bytes(b"fixture database")
+    metadata = {
+        "valid": True,
+        "schemaVersion": "v6.1.10",
+        "built": datetime.now(timezone.utc).isoformat(),
+        "from": "https://grype.anchore.io/database",
+    }
+    commands = []
+
+    def status(command, **kwargs):
+        commands.append(command)
+        return json.dumps(metadata).encode()
+
+    monkeypatch.setattr("infra.production.starter_profiles.subprocess.check_output", status)
+    monkeypatch.setattr(
+        "infra.production.starter_profiles.subprocess.run",
+        lambda *a, **kw: (_ for _ in ()).throw(
+            AssertionError("fresh snapshot must not be mutated")
+        ),
+    )
+    profile = {"image": "pinned-test-image"}
+    prepare_database(profile, tmp_path)
+    assert profile["database_schema"] == "v6.1.10"
+    assert profile["database_sha256"] == hashlib.sha256(b"fixture database").hexdigest()
+    assert all("--network=none" in command for command in commands)

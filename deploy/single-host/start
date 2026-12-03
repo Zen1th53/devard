@@ -1,0 +1,119 @@
+#!/bin/sh
+# A managed Ubuntu host, not a privileged container nesting another engine.
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+if [ "$(uname -s)" != Linux ]; then
+  echo 'The complete installer requires Ubuntu Server 24.04. Run it on the server.' >&2; exit 2
+fi
+if [ "$(id -u)" != 0 ]; then
+  echo 'Run: sudo ./devard up --domain YOUR_REAL_DOMAIN (installs a dedicated rootless runner).' >&2; exit 2
+fi
+. /etc/os-release
+[ "$ID:$VERSION_ID" = ubuntu:24.04 ] || { echo 'Complete installer supports Ubuntu 24.04; use up --control-plane-only on other Docker hosts.' >&2; exit 2; }
+[ -d /run/systemd/system ] || { echo 'A booted systemd host is required.' >&2; exit 2; }
+command -v docker >/dev/null || { echo 'Install and start Docker Engine first.' >&2; exit 2; }
+STATE=${DEVARD_STATE:-/var/lib/devard}
+case "$STATE" in /*) ;; *) echo 'DEVARD_STATE must be absolute' >&2; exit 2;; esac
+case "$STATE" in *[!a-zA-Z0-9/_.-]*|/|/etc|/usr|/var|/home|/root) echo 'Use a dedicated state path without whitespace or shell characters.' >&2; exit 2;; esac
+export DEVARD_STATE="$STATE"
+exec 9>/var/lock/devard-starter-install.lock
+flock -n 9 || { echo 'Another starter installation is running.' >&2; exit 2; }
+if [ -f /var/lib/devard-starter-state ] && [ "$(cat /var/lib/devard-starter-state)" != "$STATE" ]; then
+  echo 'This host already has a starter installation with another state path.' >&2; exit 2
+fi
+if [ ! -f "$STATE/runtime/runtime.json" ] && [ "$#" -eq 0 ] && [ ! -f "$ROOT/config.json" ]; then
+  echo 'First install: sudo ./devard up --domain YOUR_REAL_DOMAIN' >&2; exit 2
+fi
+RUNNER_USER=devard-runner
+RUNNER_HOME=/var/lib/devard-runner
+if id "$RUNNER_USER" >/dev/null 2>&1 && [ ! -f "$RUNNER_HOME/.devard-managed" ]; then
+  echo 'Existing devard-runner account is not managed by this installer.' >&2; exit 2
+fi
+umask 077
+printf '%s\n' "$STATE" > /var/lib/devard-starter-state
+validate_arguments() {
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --domain|--admin-username|--config)
+        [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "Missing value for $1" >&2; return 2; }
+        shift 2;;
+      *) echo "Unsupported installer option: $1. Use DEVARD_STATE for a custom state directory." >&2; return 2;;
+    esac
+  done
+}
+validate_arguments "$@"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends python3 python3-venv podman uidmap dbus-user-session slirp4netns fuse-overlayfs ca-certificates
+if ! id "$RUNNER_USER" >/dev/null 2>&1; then
+  useradd --create-home --home-dir "$RUNNER_HOME" --shell /bin/bash "$RUNNER_USER"
+  touch "$RUNNER_HOME/.devard-managed"
+fi
+RUNNER_UID=$(id -u "$RUNNER_USER")
+# useradd assigns non-overlapping subordinate IDs. Never guess ranges on an existing host.
+grep -q "^$RUNNER_USER:" /etc/subuid && grep -q "^$RUNNER_USER:" /etc/subgid || {
+  echo 'Assign unused subuid/subgid ranges to devard-runner, then retry.' >&2; exit 2;
+}
+loginctl enable-linger "$RUNNER_USER"
+systemctl start "user@$RUNNER_UID.service"
+runner() {
+  runuser -u "$RUNNER_USER" -- env XDG_RUNTIME_DIR="/run/user/$RUNNER_UID" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$RUNNER_UID/bus" "$@"
+}
+# Stop only this installer's worker before replacing its source. No other runners are touched.
+runner systemctl --user stop devard-starter.service 2>/dev/null || true
+mkdir -p "$RUNNER_HOME/code" "$RUNNER_HOME/.config/devard" "$RUNNER_HOME/.config/systemd/user"
+# Copy only the required source trees; never copy config.json or live state from the repository.
+python3 - "$ROOT" "$RUNNER_HOME/code" <<'PY'
+import shutil,sys
+from pathlib import Path
+root,dest=map(Path,sys.argv[1:])
+for name in ['apps/api','services','scanners','infra/production','infra/ops','packages']:
+    shutil.copytree(root/name,dest/name,dirs_exist_ok=True,ignore=shutil.ignore_patterns('__pycache__','*.pyc','node_modules','.env*','.local','config.json','runtime.json','admin.json'))
+shutil.copyfile(root/'requirements.production.txt',dest/'requirements.production.txt')
+PY
+chown -R "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME"
+runner python3 -m venv "$RUNNER_HOME/venv"
+runner "$RUNNER_HOME/venv/bin/pip" install --require-hashes -r "$RUNNER_HOME/code/requirements.production.txt"
+cd "$RUNNER_HOME/code"
+runner "$RUNNER_HOME/venv/bin/python" -m infra.production.starter_profiles "$RUNNER_HOME/.config/devard/profile.json"
+install -d -m 700 "$STATE/starter-prepared"
+install -m 600 "$RUNNER_HOME/.config/devard/profile.json" "$STATE/starter-prepared/profile.json"
+install -d -m 700 -o 10001 -g 10001 "$STATE/starter"
+cd "$ROOT"
+sh deploy/docker/devard-docker deploy "$@" --starter-profile "$STATE/starter-prepared/profile.json"
+install -m 600 -o "$RUNNER_UID" -g "$(id -g "$RUNNER_USER")" "$STATE/starter/identities.json" "$RUNNER_HOME/.config/devard/identities.json"
+DOMAIN=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["domain"])' "$STATE/public.json")
+cat > "$RUNNER_HOME/.config/systemd/user/devard-starter.service" <<EOF
+[Unit]
+Description=Devard built-in project-scoped rootless runner
+After=network-online.target
+[Service]
+WorkingDirectory=$RUNNER_HOME/code
+ExecStart=$RUNNER_HOME/venv/bin/python -m infra.production.runner_entry $RUNNER_HOME/.config/devard/identities.json --api https://$DOMAIN --profile $RUNNER_HOME/.config/devard/profile.json --workspace $RUNNER_HOME/jobs --runner-id starter-static-01
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+UMask=0077
+Delegate=yes
+[Install]
+WantedBy=default.target
+EOF
+chown "$RUNNER_USER:$RUNNER_USER" "$RUNNER_HOME/.config/systemd/user/devard-starter.service"
+runner systemctl --user daemon-reload
+date -u +%s > "$STATE/starter/started-at"
+chown 10001:10001 "$STATE/starter/started-at"
+runner systemctl --user enable --now devard-starter.service
+# Wait for an actual heartbeat emitted by the worker, not by this installer.
+READY=0
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  if DEVARD_INSTALLER_IMAGE="${DEVARD_INSTALLER_IMAGE:-devard-deployer:local}" sh deploy/docker/devard-docker starter-check > /dev/null 2>&1; then
+    READY=1; break
+  fi
+  sleep 5
+done
+[ "$READY" = 1 ] || { echo 'Runner heartbeat missing. Check HTTPS/DNS and the devard-starter user-service journal. Installation not verified.' >&2; exit 1; }
+runner systemctl --user is-active --quiet devard-starter.service
+printf 'Devard is available at https://%s\n' "$DOMAIN"
+printf 'Credentials: %s/initial-access.txt\n' "$STATE"
+printf 'Open My first project → Scanning → ZIP. Semgrep, Gitleaks, Syft and Grype are prepared.\n'

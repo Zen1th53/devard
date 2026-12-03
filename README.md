@@ -41,42 +41,41 @@ GitLab-side enforcement must be configured and verified separately.
 ## Deployment options
 
 Choose the [native, Docker-only, or Kubernetes/Helm guide](docs/deployment/README.md).
-All install the control plane; isolated scanner runners remain a separate requirement.
+The Ubuntu starter includes the first static runner; other methods install the control plane.
 The Helm chart currently targets one node and does not provide HA or a native scanner Job executor.
 
 ## Quick start
 
-On a native Linux host with Docker Engine running, extract the release and start
-Devard with one command (replace the hostname with your real DNS name):
+On Ubuntu Server 24.04 with Docker Engine running, extract the release and run:
 
-    ./devard up --domain security.your-company.tld
+    sudo ./devard up --domain security.your-company.tld
 
-No host Python, OpenSSL, Compose installation or manually authored config.json is
-needed for this path. The installer builds its tooling container, creates private
-configuration and credentials, then builds and starts the control-plane services.
-Your DNS must point at the server; allow ports 80/443 for HTTPS. Registry access is
-required. Run as a user with access to the local Docker socket (or use sudo).
+Use a real DNS name pointing at the server and allow inbound 80/443. The installer
+prepares the application, generated password administrator, first project and a
+rootless Semgrep/Gitleaks/Syft/Grype runner. It installs the required host packages automatically.
+Internet access is required; this is not an offline bundle.
 
-Optional initial username:
+Repeat `sudo ./devard up` using the same state directory to update. Existing data and
+keys are preserved. For optional SSO, use a private config.json instead of --domain.
 
-    ./devard up --domain security.your-company.tld --admin-username devard-admin
+[Complete installation and first scan](docs/deployment/single-host.md) ·
+[Adding nodes and distributing work](docs/deployment/scaling.md)
 
-Repeat `./devard up` to deploy using the existing state without replacing keys,
-passwords or data. Use the same DEVARD_STATE if you customized its location.
-A different hostname requires an explicit configuration migration.
-For optional SSO or advanced configuration, use a private config.json instead of
---domain; the [deployment guides](docs/deployment/README.md) cover both routes.
+For a control-plane-only installation on another native Linux Docker host:
 
-Download a bundle and its SHA256 file from [Releases](https://github.com/devard-asoc/devard/releases).
-Verify the checksum before extracting and running the installer.
+    ./devard up --control-plane-only --domain security.your-company.tld
+
+Download and checksum-verify the [release](https://github.com/devard-asoc/devard/releases)
+before installation. Other scanners, DAST environments, GitLab and SSO still need their
+specific configuration; the initial runner supports Semgrep, Gitleaks, Syft and Grype.
 
 Initial credentials are available only on the server:
 
     sudo cat /var/lib/devard/initial-access.txt
 
 Username/password login is the default; SSO is optional. GitLab is not installed.
-The command starts the control plane; [scanner runners](infra/production/RUNNERS.md)
-require separate preparation. See [DEPLOYMENT.txt](DEPLOYMENT.txt) for the complete procedure.
+The default command prepares the first static runner; [additional engines and runners](infra/production/RUNNERS.md)
+require their own preparation. See [DEPLOYMENT.txt](DEPLOYMENT.txt) for the complete procedure.
 
 ## Documentation
 

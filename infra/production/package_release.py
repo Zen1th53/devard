@@ -80,8 +80,12 @@ def build(output):
     relative = [str(p.relative_to(ROOT)) for p in paths]
     if any(name not in tracked for name in relative):
         raise ValueError("Commit all release sources before packaging")
-    subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", *relative], cwd=ROOT,
-                   check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(
+        ["git", "diff", "--exit-code", "HEAD", "--", *relative],
+        cwd=ROOT,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
     git_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     hashes = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
     fingerprint = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
@@ -111,7 +115,11 @@ def build(output):
                 info.uid = info.gid = 0
                 info.uname = info.gname = ""
                 info.mtime = int(now.timestamp())
-                info.mode = 0o755 if name in {"devard", "deploy/docker/devard-docker"} else 0o644
+                info.mode = (
+                    0o755
+                    if name in {"devard", "deploy/docker/devard-docker", "deploy/single-host/start"}
+                    else 0o644
+                )
                 with path.open("rb") as stream:
                     tar.addfile(info, stream)
         with tarfile.open(archive) as tar:
@@ -137,7 +145,9 @@ def build(output):
         + archive.name
         + "\nRead: "
         + release
-        + "/DEPLOYMENT.txt\nDocumentation: " + release + "/infra/production/README.md\nNo credentials or local database included. Configure once, then: sudo ./devard deploy\n"
+        + "/DEPLOYMENT.txt\nDocumentation: "
+        + release
+        + "/infra/production/README.md\nNo credentials or local database included. Configure once, then: sudo ./devard deploy\n"
     )
     print(
         json.dumps(

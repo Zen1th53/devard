@@ -25,18 +25,18 @@ This is not an offline distribution and it does not auto-provision scanner profi
 2. Point your DNS name to that server and allow inbound 80/443.
 3. From the extracted directory, run one command:
 
-       ./devard up --domain security.your-company.tld
+       ./devard up --control-plane-only --domain security.your-company.tld
 
 This generates a local-password administrator named devard-admin. To choose another
 name, append `--admin-username YOUR_ADMIN`. No config.json is needed. The password is
 randomly generated and stored only in the protected state directory.
 
-Subsequent deployments need only `./devard up`; existing keys and credentials remain.
+Subsequent deployments need only `./devard up --control-plane-only`; existing keys and credentials remain.
 A conflicting --domain or --admin-username is rejected rather than silently changing
 an existing deployment. A partial initialization requires explicit recovery.
 
 For optional SSO or advanced settings, create a private config.json from
-infra/production/config.example.json, chmod 600, then run `./devard up` without
+infra/production/config.example.json, chmod 600, then run `./devard up --control-plane-only` without
 --domain. Do not provide both forms of configuration.
 
 Run as a user who can access the Docker socket. The wrapper builds a tooling image,
