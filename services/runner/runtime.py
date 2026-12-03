@@ -226,10 +226,12 @@ def prepare(archive, workspace, scanner=None):
     manifest = inspect_zip(archive)
     destination = workspace / "input"
     destination.mkdir(mode=0o755)
+    destination.chmod(0o755)
     if scanner == "semgrep":
         # An explicit empty ignore file suppresses the engine's default skip list.
         # Only operator-approved exclusions are appended to the CLI invocation.
         (destination / ".semgrepignore").touch(mode=0o444)
+        (destination / ".semgrepignore").chmod(0o444)
     import unicodedata
 
     with zipfile.ZipFile(archive) as source:
@@ -239,6 +241,12 @@ def prepare(archive, workspace, scanner=None):
                 continue
             target = destination / entry["path"]
             target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+            # A private service umask must not hide staged input from the mapped
+            # scanner UID. Only this job's read-only input tree is made traversable.
+            parent = target.parent
+            while parent != destination:
+                parent.chmod(0o755)
+                parent = parent.parent
             with source.open(names[entry["path"]]) as src, target.open("xb") as dst:
                 shutil.copyfileobj(src, dst, length=65536)
             target.chmod(0o444)
@@ -270,6 +278,7 @@ class Runtime:
     def execute(self, job, api):
         workspace = self.root / job["attempt_id"]
         workspace.mkdir(mode=0o755)
+        workspace.chmod(0o755)
         # Parent root must permit UID-mapped scanner to traverse the input bind mount.
         name = "appsec-" + job["attempt_id"]
         try:
@@ -278,8 +287,11 @@ class Runtime:
             is_trivy = job.get("scanner") == "trivy"
             if is_grype:
                 (workspace / "input").mkdir(mode=0o755)
+                (workspace / "input").chmod(0o755)
             archive = workspace / "input/sbom.json" if is_grype else workspace / "source.zip"
             api.download("input", archive, 250 * 1024 * 1024)
+            if is_grype:
+                archive.chmod(0o444)
             if hashlib.sha256(archive.read_bytes()).hexdigest() != job.get(
                 "input_sha256", job["archive_sha256"]
             ):
