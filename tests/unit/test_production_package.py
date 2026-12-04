@@ -8,6 +8,16 @@ from infra.production.configure import validate
 from infra.production.package_release import allowed
 
 
+def test_shared_control_image_has_one_build_exporter(tmp_path):
+    services = manifest(tmp_path)["services"]
+    builders = [row["image"] for row in services.values() if "build" in row]
+    assert len(builders) == len(set(builders))
+    assert "build" in services["api"] and "build" in services["web"]
+    for name in ("migrate", "initialize", "orchestrator", "fetcher", "metrics"):
+        assert services[name]["image"] == services["api"]["image"]
+        assert "build" not in services[name]
+
+
 def configuration():
     return {
         "domain": "devard.company.test",

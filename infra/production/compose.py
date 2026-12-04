@@ -44,7 +44,6 @@ def manifest(state, release="candidate"):
     app = {
         **secure,
         "image": "devard-control:" + release,
-        "build": build,
         "user": "10001:10001",
         "mem_limit": "2g",
         "cpus": 2,
@@ -196,6 +195,9 @@ def manifest(state, release="candidate"):
         },
         "api": {
             **app,
+            # Build the shared image exactly once. Parallel exporters targeting
+            # the same tag race on Docker's containerd image store.
+            "build": build,
             "command": ["api"],
             "depends_on": {"initialize": {"condition": "service_completed_successfully"}},
             "healthcheck": {
