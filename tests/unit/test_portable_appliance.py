@@ -142,6 +142,7 @@ def test_previous_success_does_not_skip_new_install(monkeypatch):
     monkeypatch.setattr(entry.time, "sleep", lambda _: None)
     monkeypatch.setattr(entry, "status", lambda: verified.append(True))
     entry.install()
-    assert any("systemd-run" in args for args in calls)
+    run = next(args for args in calls if "systemd-run" in args)
+    assert "--no-block" in run
     assert any(args[:3] == ("sudo", "systemctl", "stop") for args in calls)
     assert verified == [True]

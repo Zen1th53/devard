@@ -308,6 +308,8 @@ def install():
         ssh(
             "sudo",
             "systemd-run",
+            # A oneshot unit would otherwise hold this SSH call for the whole install.
+            "--no-block",
             "--unit=devard-install",
             "--property=Type=oneshot",
             "--property=RemainAfterExit=yes",
