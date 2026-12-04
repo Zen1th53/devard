@@ -47,7 +47,7 @@ def pull(images):
     missing = [i for i in images if subprocess.run(["podman", "image", "exists", i]).returncode]
 
     def one(image):
-        subprocess.run(["podman", "pull", image], check=True, timeout=900)
+        subprocess.run(["podman", "pull", image], check=True, timeout=3600)
 
     with ThreadPoolExecutor(max(1, len(missing))) as pool:
         list(pool.map(lambda image: retry(one, image), missing))
