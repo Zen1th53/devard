@@ -11,7 +11,16 @@ def sweep(now=None):
     now = time.time() if now is None else now
     ids = (
         subprocess.check_output(
-            ["docker", "ps", "-aq", "--filter", "label=devard.expires"], timeout=10
+            [
+                "docker",
+                "ps",
+                "-aq",
+                "--filter",
+                "label=devard.expires",
+                "--filter",
+                "label=devard.executor=" + os.environ.get("DEVARD_EXECUTOR_SCOPE", "legacy"),
+            ],
+            timeout=10,
         )
         .decode()
         .split()

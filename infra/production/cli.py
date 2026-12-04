@@ -139,6 +139,7 @@ def main():
     compose_path = args.state / "compose.json"
     if (args.state / "docker-executors").exists() and args.action != "deploy":
         from infra.production.containers import executor_manifest
+
         document = executor_manifest(args.state, release)
     else:
         document = manifest(args.state, release)
@@ -188,7 +189,8 @@ def main():
     elif args.action == "stop":
         if (args.state / "docker-executors").exists():
             from infra.production.containers import stop_executors
-            stop_executors(command)
+
+            stop_executors(command, args.state)
         else:
             run("stop")
     elif args.action == "check":

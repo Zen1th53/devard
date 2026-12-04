@@ -163,3 +163,23 @@ Not verified: complete fresh HTTPS installation using this new command, actual
 execution of every other scanner through this packaging, GitLab CI, SSO, recovery
 or multi-node behavior. Existing evidence for native deployments does not certify
 this new packaging. The new method remains a deployment candidate.
+
+### Pre-publication review (2026-12-04)
+
+The additional review found a first-install defect: copied worker identities could
+be mode 0644, which the worker's private-file validator correctly rejects. Identity
+installation now uses atomic owner-only writes and assigns UID/GID 1000. A real
+non-root Docker worker accepted the resulting file without relaxing validation.
+
+Watchdog and shutdown selection are now restricted by an installation-specific
+executor label. A real Docker check removed an expired container from the selected
+installation while leaving another installation's labelled container running.
+Installation also rejects another state's existing Compose containers, orphaned
+Devard volumes and existing Sonar resources instead of implicitly taking them over.
+The container takeover guard was exercised against the existing Linux test fixture.
+
+All 401 unit tests passed (13.97 seconds). Ruff and shell syntax checks passed.
+Real clean/vulnerable Gitleaks jobs passed again using the production executor
+image. Full fresh HTTPS deployment and all-engine acceptance are still pending;
+these local checks are not authorization to describe the new method as fully
+verified. No GitHub push was performed during this review.

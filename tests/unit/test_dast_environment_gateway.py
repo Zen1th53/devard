@@ -146,7 +146,8 @@ def test_docker_translation_preserves_isolation_and_watchdog_deadline(monkeypatc
     )
     assert result[2] == "--label"
     assert result[3].startswith("devard.expires=")
-    assert result[:2] + result[4:] == [
+    assert result[5] == "devard.executor=legacy"
+    assert result[:2] + result[6:] == [
         "docker",
         "run",
         "--network",

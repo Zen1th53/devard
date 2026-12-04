@@ -62,7 +62,7 @@ in the native deployment; do not combine it with `--domain`.
 Scanner containers keep the existing read-only filesystems, dropped capabilities,
 resource limits, digest checks and network restrictions. Static scanners have no
 network. Docker does not provide Podman's `--timeout`, so the adapter attaches an
-absolute deadline and refuses to launch timed jobs without a fresh watchdog
+absolute deadline and an installation-specific owner label, and refuses to launch timed jobs without a fresh watchdog
 heartbeat. The watchdog polls every two seconds; expiry is not a real-time deadline.
 
 **Trust boundary:** the installer and executor management containers have Docker
@@ -85,7 +85,7 @@ with unrelated workloads or expose its API over unauthenticated TCP.
 `credentials` displays the protected bootstrap credential file: run it only in a
 trusted terminal. `check` checks actual registered worker heartbeats, not complete
 functional acceptance. `stop` stops workers before removing deadline-labelled
-scanner jobs, then stops the control plane and managed Sonar backend. Persistent
+scanner jobs belonging to this installation, then stops the control plane and managed Sonar backend. Persistent
 data is retained. Approved local application environments may retain their Docker
 resources; manage them through their normal lifecycle rather than deleting volumes.
 

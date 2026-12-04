@@ -70,7 +70,12 @@ def argv(command):
             if not 1 <= seconds <= 86400:
                 raise ValueError("Invalid container deadline")
             watchdog_ready()
-            result += ["--label", "devard.expires=" + str(time.time() + seconds)]
+            result += [
+                "--label",
+                "devard.expires=" + str(time.time() + seconds),
+                "--label",
+                "devard.executor=" + os.environ.get("DEVARD_EXECUTOR_SCOPE", "legacy"),
+            ]
         else:
             # Bind directories are shared by sibling scanner containers, not private
             # SELinux labels. Docker supports z on enforcing SELinux hosts.

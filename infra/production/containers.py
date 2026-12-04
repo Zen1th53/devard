@@ -2,6 +2,7 @@
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -13,6 +14,64 @@ from pathlib import Path
 from infra.production.compose import ROOT, manifest
 
 IMAGE = "devard-executor:local"
+
+
+def scope(state):
+    return hashlib.sha256(str(Path(state).resolve()).encode()).hexdigest()[:24]
+
+
+def copy_identity(source, destination):
+    from infra.ops.common import write_private
+
+    write_private(destination, json.loads(Path(source).read_text()))
+    os.chown(destination, 1000, 1000)
+
+
+def check_engine_ownership(state):
+    """Never let Compose reuse another installation's containers or volumes."""
+    allowed = {str(state / name) for name in ("compose.json", "watchdog-compose.json")}
+    ids = (
+        subprocess.check_output(
+            ["docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=devard"]
+        )
+        .decode()
+        .split()
+    )
+    for identity in ids:
+        record = json.loads(subprocess.check_output(["docker", "inspect", identity]))[0]
+        files = (
+            record.get("Config", {})
+            .get("Labels", {})
+            .get("com.docker.compose.project.config_files", "")
+            .split(",")
+        )
+        if not files or not set(files) <= allowed:
+            raise ValueError("Docker Engine already hosts Devard with another state directory")
+    if not (state / "docker-executors").exists():
+        volumes = (
+            subprocess.check_output(
+                [
+                    "docker",
+                    "volume",
+                    "ls",
+                    "-q",
+                    "--filter",
+                    "label=com.docker.compose.project=devard",
+                ]
+            )
+            .decode()
+            .split()
+        )
+        if volumes:
+            raise ValueError(
+                "Existing Devard volumes require the original state directory or explicit recovery"
+            )
+        for kind, name in [("container", "devard-sonar"), ("container", "devard-sonar-db")]:
+            if (
+                subprocess.run(["docker", kind, "inspect", name], capture_output=True).returncode
+                == 0
+            ):
+                raise ValueError("Existing managed Sonar resources require an explicit migration")
 
 
 def ownership(path, uid=1000):
@@ -51,6 +110,7 @@ def executor_manifest(state, release=None):
         "volumes": [f"{ROOT}:{ROOT}:ro", f"{home}:{home}", f"{socket}:/var/run/docker.sock"],
         "environment": {
             "ASOC_CONTAINER_ENGINE": "docker",
+            "DEVARD_EXECUTOR_SCOPE": scope(state),
             "HOME": str(home),
             "TMPDIR": str(home / "tmp"),
             "DEVARD_WATCHDOG_HEARTBEAT": str(home / "watchdog/heartbeat"),
@@ -118,11 +178,28 @@ def executor_manifest(state, release=None):
     return doc
 
 
-def stop_executors(compose):
+def stop_executors(compose, state):
     # Stop job producers first; keep the watchdog alive until jobs are removed.
-    subprocess.run([*compose, "stop", "static-runner", "dast-runner", "sonar-runner"], check=True)
+    document = json.loads(Path(compose[compose.index("-f") + 1]).read_text())
+    workers = [
+        name
+        for name in ("static-runner", "dast-runner", "sonar-runner")
+        if name in document["services"]
+    ]
+    if workers:
+        subprocess.run([*compose, "stop", *workers], check=True)
     ids = (
-        subprocess.check_output(["docker", "ps", "-aq", "--filter", "label=devard.expires"])
+        subprocess.check_output(
+            [
+                "docker",
+                "ps",
+                "-aq",
+                "--filter",
+                "label=devard.expires",
+                "--filter",
+                "label=devard.executor=" + scope(state),
+            ]
+        )
         .decode()
         .split()
     )
@@ -138,6 +215,7 @@ def stop_executors(compose):
 
 
 def main():
+    os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["up", "status", "logs", "stop", "credentials", "check"])
     parser.add_argument("--state", type=Path, default=Path("/var/lib/devard"))
@@ -154,6 +232,8 @@ def main():
     if args.action != "up":
         if not marker.exists():
             parser.error("No Docker executor installation exists in this state directory")
+        if not (state / "compose.json").exists():
+            compose[-1] = str(state / "watchdog-compose.json")
         if args.action == "credentials":
             print((state / "initial-access.txt").read_text())
         elif args.action == "check":
@@ -175,12 +255,16 @@ def main():
                 "stop": ["stop"],
             }[args.action]
             if args.action == "stop":
-                stop_executors(compose)
+                stop_executors(compose, state)
             else:
                 subprocess.run([*compose, *operation], check=True)
         return
     if (state / "runtime/runtime.json").exists() and not marker.exists():
         parser.error("Existing deployment: use a fresh DEVARD_STATE or an explicit migration")
+    try:
+        check_engine_ownership(state)
+    except ValueError as exc:
+        parser.error(str(exc))
     info = json.loads(subprocess.check_output(["docker", "info", "--format", "{{json .}}"]))
     if info.get("OSType") != "linux" or info.get("CgroupVersion") != "2":
         parser.error("Linux Docker Engine with cgroup v2 is required")
@@ -248,6 +332,7 @@ def main():
     )
     env = {
         **os.environ,
+        "DEVARD_EXECUTOR_SCOPE": scope(state),
         "HOME": str(home),
         "TMPDIR": str(home / "tmp"),
         "DEVARD_WATCHDOG_HEARTBEAT": str(home / "watchdog/heartbeat"),
@@ -269,7 +354,7 @@ def main():
             str(ROOT),
             *[
                 arg
-                for key in ("HOME", "TMPDIR", "DEVARD_WATCHDOG_HEARTBEAT")
+                for key in ("HOME", "TMPDIR", "DEVARD_WATCHDOG_HEARTBEAT", "DEVARD_EXECUTOR_SCOPE")
                 for arg in ("-e", f"{key}={env[key]}")
             ],
             "--entrypoint",
@@ -303,8 +388,13 @@ def main():
         check=True,
     )
     for name in ("identities.json", "dast-identity.json", "sonar-identity.json"):
-        shutil.copyfile(starter / name, home / name)
-    os.environ.update({key: env[key] for key in ("HOME", "TMPDIR", "DEVARD_WATCHDOG_HEARTBEAT")})
+        copy_identity(starter / name, home / name)
+    os.environ.update(
+        {
+            key: env[key]
+            for key in ("HOME", "TMPDIR", "DEVARD_WATCHDOG_HEARTBEAT", "DEVARD_EXECUTOR_SCOPE")
+        }
+    )
     from infra.production.starter_sonar import prepare
 
     url = json.loads((state / "runtime/runtime.json").read_text())["APPSEC_FRONTEND_URL"]

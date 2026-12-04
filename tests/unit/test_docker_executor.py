@@ -79,7 +79,15 @@ def test_watchdog_removes_only_expired_selected_containers(monkeypatch):
     calls = []
 
     def output(args, **kwargs):
-        assert args == ["docker", "ps", "-aq", "--filter", "label=devard.expires"]
+        assert args == [
+            "docker",
+            "ps",
+            "-aq",
+            "--filter",
+            "label=devard.expires",
+            "--filter",
+            "label=devard.executor=legacy",
+        ]
         return b"expired\nlive\n"
 
     def run(args, **kwargs):
@@ -147,3 +155,78 @@ def test_existence_probe_never_dumps_environment(docker, kind):
     args = process.argv(["podman", kind, "exists", "name"])
     assert any(value.startswith("--format={{.") for value in args)
     assert "Env" not in " ".join(args)
+
+
+def test_copied_identity_passes_owner_only_validation(tmp_path, monkeypatch):
+    from infra.ops.common import private_json
+    from infra.production import containers
+
+    source, dest = tmp_path / "source.json", tmp_path / "identity.json"
+    source.write_text(json.dumps({"APPSEC_RUNNER_IDENTITIES_JSON": "[]"}))
+    dest.write_text("{}")
+    dest.chmod(0o644)  # Repair an interrupted install with previously public mode.
+    owners = []
+    monkeypatch.setattr(containers.os, "chown", lambda path, uid, gid: owners.append((uid, gid)))
+    containers.copy_identity(source, dest)
+    assert private_json(dest) == {"APPSEC_RUNNER_IDENTITIES_JSON": "[]"}
+    assert dest.stat().st_mode & 0o777 == 0o600
+    assert owners == [(1000, 1000)]
+
+
+def test_installer_rejects_other_state_without_mutation(tmp_path, monkeypatch):
+    from infra.production import containers
+
+    def output(args):
+        if args[1] == "ps":
+            return b"container-id\n"
+        return json.dumps(
+            [
+                {
+                    "Config": {
+                        "Labels": {
+                            "com.docker.compose.project.config_files": "/another/state/compose.json"
+                        }
+                    }
+                }
+            ]
+        ).encode()
+
+    monkeypatch.setattr(containers.subprocess, "check_output", output)
+    with pytest.raises(ValueError, match="another state"):
+        containers.check_engine_ownership(tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_installer_rejects_orphaned_volumes(tmp_path, monkeypatch):
+    from infra.production import containers
+
+    monkeypatch.setattr(
+        containers.subprocess,
+        "check_output",
+        lambda args: b"" if args[1] == "ps" else b"devard_postgres\n",
+    )
+    with pytest.raises(ValueError, match="volumes"):
+        containers.check_engine_ownership(tmp_path)
+
+
+def test_watchdog_selects_only_its_installation(monkeypatch):
+    monkeypatch.setenv("DEVARD_EXECUTOR_SCOPE", "installation-a")
+    calls = []
+
+    def output(args, **kwargs):
+        calls.append(args)
+        return b""
+
+    monkeypatch.setattr(watchdog.subprocess, "check_output", output)
+    watchdog.sweep()
+    assert calls == [
+        [
+            "docker",
+            "ps",
+            "-aq",
+            "--filter",
+            "label=devard.expires",
+            "--filter",
+            "label=devard.executor=installation-a",
+        ]
+    ]
