@@ -5,9 +5,13 @@ one Linux Docker host. It does not use QEMU, KVM, systemd, a nested Docker daemo
 or host Podman. Native installation, control-plane Compose, Helm and the optional
 VM appliance remain available.
 
-**Validation status:** the Docker executor and real Gitleaks scans have been tested.
-The complete fresh installation with every scanner has not yet passed acceptance.
-Treat this method as a deployment candidate until that full acceptance is complete.
+**Validation status:** a separate Ubuntu 24.04 ARM64 Docker installation has completed
+bootstrap and real execution of all eight static engines, SonarScanner, ZAP, Nuclei
+and Nikto. Nikto coverage was partial; successful engine execution is not proof of
+complete coverage. Browser and role/isolation checks also passed. GitLab CI, SSO,
+public ACME and the target-host compatibility matrix remain outside this acceptance.
+Treat this method as a deployment candidate; see
+[verification evidence](../../infra/production/VERIFICATION.md).
 
 ## Install
 

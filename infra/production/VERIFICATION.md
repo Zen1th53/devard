@@ -1,5 +1,62 @@
 # Verification status
 
+## Full Docker acceptance follow-up — December 4, 2026
+
+This run used a separate Ubuntu 24.04 ARM64 Linux host with Docker Engine 29.1.3,
+cgroup v2, 6 vCPU, 20 GiB RAM and a 120 GiB disk. Devard ran as ordinary sibling
+containers; no guest VM ran inside the deployment. The Linux test host itself was
+a Lima VM on a Mac. The existing native development database was not reused.
+
+Confirmed:
+
+- The launcher completed installation and enrolled static, DAST and Sonar workers.
+  An update reused the same state and preserved prior scan history. A subsequent
+  managed stop left no running containers on the dedicated engine. Resume retained
+  the original login credentials, both completed eight-engine runs, all 16 jobs and
+  the original OSV exit code, verified through HTTPS. This is graceful lifecycle
+  acceptance, not a crash-recovery or backup-restore test.
+- HTTPS password login, invalid-password rejection, profile, administration,
+  groups, projects, logout and mobile layout passed browser checks, with no page
+  JavaScript errors. A separate HTTP client verified the fixture certificate.
+- 136 live HTTP checks passed across seven project roles and two test projects:
+  project isolation, forbidden administration, enrollment/admission, target
+  request rejection, stale decisions, Hold, upload permissions, disabled accounts,
+  audit and password changes.
+- All eight static engines ran through the installed HTTPS API and registered
+  worker: Semgrep, Gitleaks, Syft, Grype, Trivy, OSV, Checkov and CodeQL. The
+  vulnerable run `5e871976-22fc-4675-b9f1-d1c2709ecaa8` had complete coverage from
+  every engine and failed Gate as expected. Clean run
+  `a0ef6776-071e-4e57-bbac-c2fdf26c45fb` also completed all eight engines and passed
+  Gate, including the explicit zero-package OSV case.
+- A separate real CodeQL extraction/query run found `py/flask-debug`.
+- SonarScanner submitted a real analysis to the installed SonarQube. The compute
+  task succeeded and the returned revision matched the submitted revision.
+- Real ZAP and Nuclei Baseline runs against an owned isolated HTTP target completed
+  with four findings each. These engine checks are separate from approval/API
+  integration acceptance.
+- Nikto finished its engine pass with 32 findings, 8,871 forwarded requests and
+  110 blocked requests (100 scope violations, four closed connections and six
+  invalid requests). Coverage remained `partial` / `active_partial`; it is not
+  recorded as a full successful scan.
+- Final regression suite: **879 passed, one skipped**. The skip requires a
+  separately supplied CodeQL integration bundle; the real CodeQL execution above
+  was performed independently. Web build and six web unit tests passed. Ruff
+  and diff whitespace checks passed. The build retains a bundle-size warning.
+
+The run found and fixed a parallel shared-image exporter race, Semgrep report
+collection from container tmpfs, Helm control-image substitution after the build
+change, and OSV's explicit empty-lockfile result. OSV exit 128 is accepted only
+with complete per-file zero-package evidence, no contradictory diagnostics and
+an empty report; its original exit code is retained. Missing evidence still fails.
+
+Limits: HTTPS used a local test CA and fixture-only DNS/trust configuration; public
+ACME was not exercised. The pinned amd64 SonarScanner used host binfmt on ARM64.
+GitLab CI, SSO, authenticated/API-scenario DAST, the complete historical browser
+matrix, multi-node operation, sustained load, off-host restore, power-loss recovery
+and an amd64/distribution/kernel matrix are not established by this run. Earlier
+native/archive integration results below are separate evidence. This remains a
+deployment candidate, not production certification or support for every Linux host.
+
 ## Deployment-method compatibility — December 4, 2026
 
 The appliance is published as an additional method, selected with `./devard appliance up`.
@@ -126,8 +183,9 @@ Desktop/mobile login views were checked without horizontal overflow.
   need further acceptance. Positive merged-result/train tests need a suitable GitLab edition.
 - Partial Nuclei/Nikto results are not converted into PASS by weakening restrictions.
 - Public ACME/DNS and x86_64 runtime on the destination server were not proved by local ARM64 tests.
-- Automatic installation of every runner and SonarQube, and full UI-based SSO configuration,
-  are not implemented. Local CA/.invalid domains are test infrastructure, not deployment defaults.
+- The newer Docker starter provisions initial project-scoped workers and SonarQube;
+  this does not prove multi-node provisioning or full UI-based SSO configuration.
+  Local CA/.invalid domains are test infrastructure, not deployment defaults.
 
 Bundles are built from tracked allowlisted files. RELEASE.json identifies the source commit;
 SOURCE_MANIFEST.json records file hashes. Validate after extraction with
