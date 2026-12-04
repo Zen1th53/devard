@@ -21,6 +21,7 @@ TREES = [
     "infra/production",
     "deploy",
     "docs/deployment",
+    "docs/architecture",
 ]
 FILES = [
     "install.sh",

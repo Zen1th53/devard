@@ -1,5 +1,54 @@
 # Verification status
 
+## Integration and architecture follow-up — December 4, 2026
+
+The same isolated full-Docker installation was checked against a real local GitLab
+and a separate real Keycloak realm. No mock GitLab responses or test UI screens were
+used. Test DNS and locally trusted TLS certificates were used; public ACME remains
+outside this evidence.
+
+| Check | Result / evidence |
+|---|---|
+| Real GitLab push / vulnerable source | Pipeline **95** failed; Devard Gate **fail**, bound to SHA `ea9be8ac014dbc9f9654981d022a978661be7bc9` |
+| Real GitLab push / clean source | Pipeline **97** succeeded; Gate **pass**, bound to SHA `4d27ecfd6700c73ab0829e98aed374b4bf781667` |
+| Devard SSO / real Keycloak | Unknown subject denied; provisioned subject logged in with no project access; explicit Viewer assignment exposed one project; admin API denied |
+| Local login alongside SSO | Password login remained available with optional SSO enabled |
+| Authenticated DAST / real HTTPS target | Independent approval, API challenge/login, token extraction and identity verification, then five-step create/read/update/delete/verify workflow completed |
+| Negative DAST authentication | Wrong password produced `auth_workflow_failed`; wrong identity produced `auth_identity_mismatch` |
+| Negative API extraction | Missing response field produced `workflow_partial`; subsequent normal steps skipped and the approved cleanup step still ran |
+| Consistent backup + isolated restore | **85 tables, 62 objects, 5 Gate replays** verified against a separate TLS PostgreSQL container and isolated S3 bucket; source DB grants unchanged |
+| Abrupt process failure | Host-side SIGKILL of API and PostgreSQL container processes recovered automatically in **2.42 s** and **1.04 s** respectively; existing session, project IDs and completed runs remained readable |
+| Parallel read smoke | **300 authenticated requests**, concurrency **5**, zero failures; median **22.2 ms**, p95 **43.9 ms** on this test host |
+| Regression suite after recovery change | **887 passed, one skipped**; skip still requires the optional external CodeQL test bundle |
+| Release packaging checks | **33 passed** after including architecture documentation in the release allowlist |
+| Architecture document | Offline SVG/HTML; labels fit, component details, keyboard, search, theme and mobile containment passed browser checks |
+
+An initial CI run (pipeline 94) correctly returned **error** for incomplete OSV
+coverage of an empty requirements file, despite finding vulnerable dependencies.
+The explicit npm-only fixtures then passed the expected fail/pass assertions.
+A subsequent job could not pull its image because the registry TLS handshake timed
+out. The acceptance runner was pinned to the already downloaded image digest with
+`if-not-present`; no TLS validation or scanner policy was weakened.
+
+The recovery drill exposed that the application role cannot create databases, as
+intended by production permissions. The tool now accepts a protected
+`--target-db-env` profile for an operator-owned recovery database, with mandatory
+`verify-full` TLS. The real drill used this path successfully. See
+[recovery instructions](../../docs/deployment/recovery.md). This was a separate
+container on the same physical host, not an off-host disaster-recovery exercise.
+
+Still not established: public DNS/ACME on the destination server, the complete
+historical browser matrix, target-application OIDC login (distinct from Devard SSO),
+positive merge-train/merged-result behavior on an appropriately licensed GitLab,
+direct release-bypass enforcement, all scanner language/build combinations,
+production-scale sustained workload, multi-node failover and off-host restoration
+including Temporal, secrets and Sonar. Nikto's earlier partial coverage is unchanged.
+The process-failure test used host-side signals, not Docker's intentional stop operation; it does not simulate host power loss or storage failure.
+These limits prevent a blanket claim that everything is production-confirmed.
+
+The architecture is published as [HTML, SVG and a source map](../../docs/architecture/README.md).
+It distinguishes implemented components from acceptance evidence and deployment limits.
+
 ## Full Docker acceptance follow-up — December 4, 2026
 
 This run used a separate Ubuntu 24.04 ARM64 Linux host with Docker Engine 29.1.3,

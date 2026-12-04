@@ -8,8 +8,8 @@ VM appliance remain available.
 **Validation status:** a separate Ubuntu 24.04 ARM64 Docker installation has completed
 bootstrap and real execution of all eight static engines, SonarScanner, ZAP, Nuclei
 and Nikto. Nikto coverage was partial; successful engine execution is not proof of
-complete coverage. Browser and role/isolation checks also passed. GitLab CI, SSO,
-public ACME and the target-host compatibility matrix remain outside this acceptance.
+complete coverage. Browser and role/isolation checks also passed. Real GitLab CI, optional SSO and an authenticated API workflow were subsequently
+verified. Public ACME and the target-host compatibility matrix remain outside this acceptance.
 Treat this method as a deployment candidate; see
 [verification evidence](../../infra/production/VERIFICATION.md).
 

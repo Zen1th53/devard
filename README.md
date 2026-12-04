@@ -38,6 +38,16 @@ SonarScanner requires SonarQube. GitLab features depend on the server edition an
 Connecting GitLab does not automatically block direct merges or releases.
 GitLab-side enforcement must be configured and verified separately.
 
+## Architecture
+
+![Devard system architecture](docs/architecture/devard-system-architecture.svg)
+
+The control plane manages project permissions, immutable scan context and delivery decisions.
+Project-scoped workers execute isolated scanners; GitLab CI and optional SSO are external integrations.
+See the [architecture guide](docs/architecture/README.md) or download the
+[interactive offline HTML](docs/architecture/Devard_System_Architecture.html) for component details,
+scan flows, roles and deployment boundaries.
+
 ## Deployment options
 
 All existing methods remain available. Choose from the [deployment guide](docs/deployment/README.md):
@@ -76,6 +86,8 @@ Both methods publish ports 80/443 and must not be started on those same ports to
 [Adding nodes](docs/deployment/scaling.md)
 
 ## Documentation
+
+- [System architecture — diagram, flows and roles](docs/architecture/README.md)
 
 - [Deployment and upgrades](infra/production/README.md)
 - [User and administrator guide, including workflows](infra/production/OPERATOR.md)
