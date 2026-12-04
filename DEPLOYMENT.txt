@@ -82,3 +82,7 @@ docs/runbooks/operations.md     — extended recovery procedures (historical Rus
 
 This is a production deployment candidate. Validate the destination infrastructure,
 corporate integrations, and recovery before admitting production workloads.
+
+Additional full Docker executor method (candidate; no VM):
+  ./devard docker up --domain YOUR_DOMAIN
+See docs/deployment/containers.md for host requirements and verification limits.

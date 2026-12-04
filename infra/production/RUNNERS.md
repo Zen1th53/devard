@@ -67,3 +67,12 @@ CLI/toolchains for the selected languages; Sonar requires SonarQube and build pr
 GitLab templates/scripts live in `integrations/gitlab`. Validate an entire pipeline,
 mandatory-engine failure, exact SHA, and Gate. This package does not install GitLab,
 provide third-party licenses, or configure your corporate identity provider.
+
+### Docker-managed starter executors
+
+The additional `./devard docker up` deployment candidate uses non-root worker
+containers with Docker socket access and temporary sibling scanner containers.
+This is a trusted host-administrator management plane, not a rootless Podman
+sandbox. The application containers and scanner containers have no engine socket.
+See [full Docker deployment](../../docs/deployment/containers.md) for requirements,
+commands, project enrollment boundaries and the exact verification status.

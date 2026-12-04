@@ -133,3 +133,33 @@ Bundles are built from tracked allowlisted files. RELEASE.json identifies the so
 SOURCE_MANIFEST.json records file hashes. Validate after extraction with
 `python3 -m infra.production.verify_release`. A passing CI run or manifest check is not
 production certification.
+
+## Docker sibling executors (2026-12-04)
+
+Added an explicit `./devard docker up` candidate without changing the native,
+control-plane Compose, VM appliance or Helm commands. The installer builds a
+separate executor image, prepares the existing pinned tool profiles, enrolls the
+starter project's static/DAST/Sonar identities and assembles the full Compose stack.
+
+Verified in this change:
+
+- Production executor Dockerfile built successfully on the ARM Linux test host,
+  installing dependencies with hashes. Initial registry DNS failure was corrected
+  in the test host; no registry pin/checksum checks were disabled.
+- Docker Compose accepted the generated full executor manifest.
+- Real Docker preflight checked cgroup v2, seccomp, CPU/memory/PID support and image
+  digest/architecture from a non-root worker container.
+- Actual Gitleaks 8.30.1 clean and synthetic-secret archives passed through the
+  new Docker Runtime. The vulnerable run returned exit 10, generated a finding
+  and redacted the synthetic secret; clean returned exit 0 with no finding.
+- An independently running watchdog removed a timed scanner after the launching
+  worker exited. Scanners ran as sibling containers without privileged mode.
+- All 397 unit tests passed (13.78 seconds); Ruff and shell syntax checks passed.
+- Unit regressions cover existing launch routes, Docker option translation,
+  application-argument preservation, refusal without a current watchdog, deadline
+  cleanup and the separation of application services from Docker socket access.
+
+Not verified: complete fresh HTTPS installation using this new command, actual
+execution of every other scanner through this packaging, GitLab CI, SSO, recovery
+or multi-node behavior. Existing evidence for native deployments does not certify
+this new packaging. The new method remains a deployment candidate.

@@ -137,7 +137,12 @@ def main():
         else "candidate"
     )
     compose_path = args.state / "compose.json"
-    compose_path.write_text(json.dumps(manifest(args.state, release), indent=2))
+    if (args.state / "docker-executors").exists() and args.action != "deploy":
+        from infra.production.containers import executor_manifest
+        document = executor_manifest(args.state, release)
+    else:
+        document = manifest(args.state, release)
+    compose_path.write_text(json.dumps(document, indent=2))
     compose_path.chmod(0o600)
     command = [*tool, "--project-name", "devard", "-f", str(compose_path)]
 
@@ -181,7 +186,11 @@ def main():
     elif args.action == "logs":
         run("logs", "--tail", "100")
     elif args.action == "stop":
-        run("stop")
+        if (args.state / "docker-executors").exists():
+            from infra.production.containers import stop_executors
+            stop_executors(command)
+        else:
+            run("stop")
     elif args.action == "check":
         run("config", "--quiet")
     elif args.action == "backup":

@@ -104,3 +104,10 @@ Implementation or automated tests do not establish acceptance of every integrati
 An open-source license for Devard's own code has not yet been selected.
 A public repository does not by itself grant a permissive license.
 Third-party components retain their own terms: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+### Full Docker execution without a VM
+
+An additional [full Docker deployment candidate](docs/deployment/containers.md) starts the control plane
+and dedicated scanner workers with `./devard docker up --domain YOUR_DOMAIN`.
+Previous methods and their commands are unchanged. See its validation status and
+host requirements before installing.

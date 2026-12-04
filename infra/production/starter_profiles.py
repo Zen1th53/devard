@@ -4,11 +4,12 @@ import hashlib
 import json
 import platform
 import re
-import subprocess
 import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+from services.containers import process as subprocess
 
 IMAGES = {
     "trivy": "docker.io/aquasec/trivy@sha256:6e878e5168fe4b209103047f6f4cc5805c3d500f12b417a28e25fa1fbdebd3ad",
@@ -148,7 +149,7 @@ def prepare(destination):
         + "\n"
     )
     destination.chmod(0o600)
-    print("All eight static scanner profiles passed rootless runtime preflight")
+    print("All eight static scanner profiles passed executor runtime preflight")
 
 
 def prepare_database(profile, directory):

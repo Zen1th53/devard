@@ -46,17 +46,12 @@ class QuiescentWindow:
 
 
 def engine_args(args):
-    engine = os.environ.get("ASOC_CONTAINER_ENGINE", "podman")
-    if engine not in {"podman", "docker"}:
-        raise BoundaryError("runtime_unavailable")
-    if engine == "docker":
-        args = [
-            arg
-            for arg in args
-            if arg not in {"--http-proxy=false", "--userns=keep-id"}
-            and not arg.startswith("--timeout=")
-        ]
-    return [engine, *args]
+    from services.containers.process import argv
+
+    try:
+        return argv(["podman", *args])
+    except (ValueError, RuntimeError, OSError):
+        raise BoundaryError("runtime_unavailable") from None
 
 
 def command(args, timeout=15):
@@ -700,10 +695,16 @@ def normalize(lease, raw):
 
 
 def scan(lease, check=lambda: None):
-    if lease.get("openapi", {}).get("x-devard-target-scope") and lease["scanner"] == "nuclei" and lease["profile"].get("mode") not in {"active", "workflow"} and not controlled_baseline(lease):
+    if (
+        lease.get("openapi", {}).get("x-devard-target-scope")
+        and lease["scanner"] == "nuclei"
+        and lease["profile"].get("mode") not in {"active", "workflow"}
+        and not controlled_baseline(lease)
+    ):
         raise BoundaryError("target_scope_requires_controlled_profile")
     if "pool_provision" in lease:
         from .environments import provision
+
         check()
         # A pool worker may be a different host from the connection-check worker.
         # Recreate the same approved single-origin gateway locally before preflight.

@@ -3,13 +3,13 @@
 import hashlib
 import json
 import platform
-import subprocess
 import urllib.request
 from pathlib import Path
 
 from services.codeql.distribution import BUNDLES, tools_for
 from services.codeql.install_toolchains import install
 from services.codeql.runtime import IMAGE
+from services.containers import process as subprocess
 
 
 def prepare(directory):

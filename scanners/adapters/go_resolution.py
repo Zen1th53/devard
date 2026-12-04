@@ -3,8 +3,9 @@
 import hashlib
 import json
 import re
-import subprocess
 from pathlib import PurePosixPath
+
+from services.containers import process as subprocess
 
 VERSION = re.compile(r"go(\d+\.\d+\.\d+)")
 MODULE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~+/-]{0,254}")

@@ -49,3 +49,10 @@ cluster-admin access to simulate that functionality.
 
 See [capacity and additional nodes](scaling.md) for supported runner scaling and the
 current limits of multi-node API deployments.
+
+### Full Docker execution without a VM
+
+An additional [full Docker deployment candidate](containers.md) starts the control plane
+and dedicated scanner workers with `./devard docker up --domain YOUR_DOMAIN`.
+Previous methods and their commands are unchanged. See its validation status and
+host requirements before installing.
