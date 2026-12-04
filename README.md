@@ -40,44 +40,39 @@ GitLab-side enforcement must be configured and verified separately.
 
 ## Deployment options
 
-The default is a [portable Linux + Docker appliance](docs/deployment/portable.md).
-It runs the full starter in a Linux VM inside an **unprivileged container**. No host
-Python, Podman, package manager or systemd is required. A native full-stack install,
-control-plane-only Compose and Kubernetes/Helm remain available as explicit alternatives.
+All existing methods remain available. Choose from the [deployment guide](docs/deployment/README.md):
+
+| Method | Command | Scope |
+|---|---|---|
+| Native full stack (existing default) | `sudo ./devard up --domain DOMAIN` | Ubuntu 24.04 / Debian 13 + Docker; all starter engines |
+| Docker-only Compose | `./devard up --control-plane-only --domain DOMAIN` | Control plane; isolated workers configured separately |
+| Kubernetes / Helm | See [Helm guide](docs/deployment/kubernetes.md) | Control plane; current single-node constraints apply |
+| Optional VM appliance in Docker | `./devard appliance up --domain DOMAIN` | Full starter in an unprivileged guest VM; no host packages |
+
+The appliance is an **additional method**, not a replacement for native/Compose/Helm.
+It needs Linux Docker Engine (amd64/arm64), about 20 GB RAM, 120 GB free disk,
+Internet access and a real DNS hostname with inbound 80/443. Software emulation is
+slower than native execution; KVM is optional. Guest lifecycle was tested, but full
+all-scanner acceptance in this packaging is not yet complete.
 
 ## Quick start
 
-With a Linux Docker Engine (amd64/arm64), extract the source release and run:
+With Docker running on Ubuntu 24.04 / Debian 13, extract the release and run:
 
 ```sh
-./devard up --domain security.your-company.tld
+sudo ./devard up --domain security.your-company.tld
 ```
 
-The [portable guide](docs/deployment/portable.md) also includes **one Docker command**
-that downloads and installs the source without manual cloning/extraction.
-Use a real DNS hostname pointing at the server and allow inbound 80/443. Internet
-access, at least 20 GB RAM and 120 GB free disk are needed for the default full stack.
+Read credentials with `sudo cat /var/lib/devard/initial-access.txt`.
+Password login is the default; SSO is optional and GitLab is not installed.
 
-The command builds the appliance, boots its persistent guest, prepares Devard, the
-password administrator, the first project and all starter engines, and waits for
-readiness. GitLab is not installed; SSO is optional. DAST targets still need approval
-and application-specific builds remain project configuration.
+For the optional VM appliance, use the [separate installation guide](docs/deployment/portable.md),
+including a single Docker command for downloading and installing it. Its data use
+`devard-appliance-data`; native host state is not migrated or replaced automatically.
+Both methods publish ports 80/443 and must not be started on those same ports together.
 
-**Performance:** software emulation works without KVM but can be slow. On a KVM-capable
-host, use `DEVARD_ACCEL=kvm ./devard up --domain ...` from the extracted release.
-For native performance on Ubuntu 24.04 / Debian 13, use `sudo ./devard up --native --domain ...`.
-The appliance never receives the host Docker socket or privileged mode. Its data live
-in the `devard-appliance-data` volume; do not delete that volume during upgrades.
-
-Read credentials explicitly:
-
-```sh
-docker exec devard-appliance python deploy/appliance/entry.py credentials
-```
-
-[Installation and operations](docs/deployment/portable.md) ·
-[Native host installation](docs/deployment/single-host.md) ·
-[Other deployment options](docs/deployment/README.md) ·
+[Native installation](docs/deployment/single-host.md) ·
+[Optional appliance](docs/deployment/portable.md) ·
 [Adding nodes](docs/deployment/scaling.md)
 
 ## Documentation

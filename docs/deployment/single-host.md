@@ -1,6 +1,6 @@
 # Native single-host starter installation
 
-The explicit `up --native` command prepares a usable starting point on one server: the Devard
+The default `up` command (also available as `up --native`) prepares a usable starting point on one server: the Devard
 control plane, password login, a real organization/project and admitted rootless
 scanner workers and their dependencies. It does not ship test credentials.
 GitLab is connected later; a new GitLab server is never installed.

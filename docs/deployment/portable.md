@@ -1,6 +1,6 @@
 # Portable Linux + Docker installation
 
-The default `./devard up` builds and starts a **VM appliance inside an unprivileged
+The optional `./devard appliance up` builds and starts a **VM appliance inside an unprivileged
 Docker container**. The guest contains the existing Devard services, database,
 storage, rootless scanner workers, CodeQL and SonarQube. Host package managers,
 Python, Podman, systemd and the host's cgroup version are not installation dependencies.
@@ -36,7 +36,7 @@ docker run --rm --init \
   -ec 'apk add --no-cache git &&
        git clone --depth=1 https://github.com/devard-asoc/devard.git /source &&
        cd /source &&
-       exec sh ./devard up --domain "$DEVARD_DOMAIN"'
+       exec sh ./devard appliance up --domain "$DEVARD_DOMAIN"'
 ```
 
 This online command requires a published revision containing `deploy/appliance`.
@@ -44,7 +44,7 @@ Unpublished local commits are not available from GitHub. A downloaded source rel
 provides the same installation with:
 
 ```sh
-./devard up --domain security.your-company.tld
+./devard appliance up --domain security.your-company.tld
 ```
 
 Prefix `docker` or `./devard` with `sudo` if your Docker permissions require it.
@@ -64,7 +64,7 @@ progress and exits nonzero if readiness cannot be established.
 On a Linux host with usable KVM, use the extracted release and:
 
 ```sh
-DEVARD_ACCEL=kvm ./devard up --domain security.your-company.tld
+DEVARD_ACCEL=kvm ./devard appliance up --domain security.your-company.tld
 ```
 
 Only `/dev/kvm` is then passed to the container; its group is granted to the non-root
@@ -116,10 +116,12 @@ docker stop --time 120 devard-appliance
 docker start devard-appliance
 ```
 
-When running from an extracted release, `./devard credentials`, `status`, `logs`,
-`diagnose` and `stop` are shortcuts for these operations. `diagnose` checks guest boot;
+When running from an extracted release, `./devard appliance credentials`, `appliance status`, `appliance logs`,
+`appliance diagnose` and `appliance stop` are shortcuts for these operations. `diagnose` checks guest boot;
 it is **not** a substitute for application readiness or scanner acceptance.
-The old host-based operations are available as `./devard native ACTION`.
+Existing host-based commands such as `./devard status`, `./devard logs` and
+`./devard stop` retain their native behavior. The `./devard native ACTION` alias
+also remains available. Always use the `appliance` prefix for VM operations.
 
 ## Data, retries and upgrades
 

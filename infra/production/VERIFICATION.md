@@ -1,9 +1,18 @@
 # Verification status
 
+## Deployment-method compatibility — December 4, 2026
+
+The appliance is published as an additional method, selected with `./devard appliance up`.
+The existing `up`, `status`, `logs` and `stop` commands retain native behavior;
+Docker-only Compose and Helm remain available. 47 targeted tests passed, including
+nine launcher routing cases. This compatibility update did not rerun full deployment
+or scanner acceptance; the appliance verification limits below still apply.
+
 ## Portable Docker/VM appliance — December 4, 2026
 
-The default launcher now uses a QEMU guest inside a non-root Docker container;
-the previous host installer remains available as `up --native`.
+The optional `appliance up` launcher uses a QEMU guest inside a non-root Docker
+container. The existing `up` host installer remains the default; Compose and Helm
+are unchanged.
 
 Confirmed in a real Linux Docker Engine on ARM64:
 

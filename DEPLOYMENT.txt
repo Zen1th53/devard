@@ -1,9 +1,9 @@
 DEVARD — DEPLOYING ON A LINUX SERVER
 Release identity and exact source commit: RELEASE.json inside the bundle.
 
-PORTABLE FULL STACK — LINUX + DOCKER
+OPTIONAL PORTABLE FULL STACK — VM INSIDE DOCKER
 After verifying and extracting this release on a host with Docker Engine, run:
-  ./devard up --domain security.your-company.tld
+  ./devard appliance up --domain security.your-company.tld
 This boots a persistent Linux VM inside a non-root, non-privileged Docker container.
 No Python, Podman, systemd or package manager is needed on the host.
 Host contract: Linux Docker Engine, amd64/arm64, 20 GB RAM and 120 GB free disk,
@@ -14,8 +14,8 @@ Credentials: docker exec devard-appliance python deploy/appliance/entry.py crede
 Data: Docker volume devard-appliance-data. Never remove it during an update.
 Read docs/deployment/portable.md for a single online Docker command and operations.
 
-NATIVE ALTERNATIVE — UBUNTU 24.04 / DEBIAN 13
-  sudo ./devard up --native --domain security.your-company.tld
+EXISTING DEFAULT — NATIVE FULL STACK — UBUNTU 24.04 / DEBIAN 13
+  sudo ./devard up --domain security.your-company.tld
 This installs rootless workers on the host and requires systemd/cgroup v2.
 Docker must already be installed. Read docs/deployment/single-host.md.
 

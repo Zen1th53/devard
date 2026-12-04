@@ -1,23 +1,28 @@
 # One-command Linux installation
 
-With Linux Docker Engine already running, use the [portable appliance guide](portable.md).
-It needs no host Python, Podman, systemd or package manager. The default command is:
+Choose the method explicitly. Existing deployment methods remain available.
+
+## Native full stack (existing default)
+
+On Ubuntu 24.04 / Debian 13 with Docker running:
 
 ```sh
-./devard up --domain security.your-company.tld
+sudo ./devard up --domain security.your-company.tld
 ```
 
-The guide also gives one Docker command that downloads and installs the source, so
-manual cloning/extraction is unnecessary once that revision is published.
-The portable method runs a Linux VM in an unprivileged container; software emulation
-is slower than a native installation. Read the resource, networking and verification
-requirements before deploying.
+This prepares rootless workers on the host and requires systemd/cgroup v2.
+The `up --native` alias remains supported. See [native starter](single-host.md).
 
-The earlier host-dependent installer is still available explicitly:
+## Optional VM appliance inside Docker
+
+On a Linux Docker Engine (amd64/arm64):
 
 ```sh
-sudo ./devard up --native --domain security.your-company.tld
+./devard appliance up --domain security.your-company.tld
 ```
 
-That method requires Ubuntu 24.04 / Debian 13, systemd and cgroup v2 and prepares
-rootless worker dependencies on the host. Docker must already be running.
+This needs no host Python, Podman, systemd or package manager. It runs a guest VM
+inside an unprivileged Docker container. Software emulation can be slow; KVM is
+optional. See [resources, one-command download and verification limits](portable.md).
+
+[Docker-only Compose](docker.md) and [Kubernetes/Helm](kubernetes.md) are also retained.

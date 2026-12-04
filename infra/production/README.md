@@ -1,6 +1,6 @@
 # Devard deployment bundle
 
-For a Linux Docker host, start with the [portable appliance](../../docs/deployment/portable.md). It needs no host package preparation.
+The existing native lifecycle is documented below. An [optional VM appliance](../../docs/deployment/portable.md) is also available for Linux Docker hosts without host package preparation.
 The advanced native lifecycle described below assumes Docker Engine and Docker Compose v2+.
 This is a single-host production candidate, not an HA cluster or a production certification.
 Persistent state is stored separately from source code.

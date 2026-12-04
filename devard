@@ -1,32 +1,28 @@
 #!/bin/sh
 set -eu
 cd "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-# The one-command path needs Docker only; the original native lifecycle stays available.
+# Preserve the original host launcher; the VM appliance is explicitly opt-in.
 if [ "$#" -eq 0 ]; then set -- up; fi
+if [ "$1" = appliance ]; then
+  shift
+  exec sh deploy/appliance/start "$@"
+fi
 if [ "$1" = up ]; then
   shift
   if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
-    echo 'Usage: sudo ./devard up --domain YOUR_REAL_DOMAIN [--admin-username NAME]'
-    echo 'Linux Docker Engine, amd64/arm64: portable VM appliance with all starter scanners.'
-    echo 'Repeat: ./devard up. Native host installation: ./devard up --native --domain DOMAIN.'
-    echo 'Control plane only: ./devard up --control-plane-only --domain YOUR_REAL_DOMAIN'
+    echo 'Native full stack: sudo ./devard up --domain DOMAIN (Ubuntu 24.04 / Debian 13 + Docker)'
+    echo 'Optional VM in Docker: ./devard appliance up --domain DOMAIN'
+    echo 'Appliance operations: ./devard appliance status|logs|credentials|stop'
+    echo 'Control plane only: ./devard up --control-plane-only --domain DOMAIN'
+    echo 'The --native alias remains supported. See docs/deployment/README.md for Helm.'
     exit 0
   fi
   if [ "${1:-}" = --control-plane-only ]; then
     shift
     exec sh deploy/docker/devard-docker deploy "$@"
   fi
-  if [ "${1:-}" = --native ]; then
-    shift
-    exec sh deploy/single-host/start "$@"
-  fi
-  exec sh deploy/appliance/start up "$@"
+  if [ "${1:-}" = --native ]; then shift; fi
+  exec sh deploy/single-host/start "$@"
 fi
-if [ "$1" = native ]; then
-  shift
-  exec python3 -m infra.production.cli "$@"
-fi
-case "$1" in
-  deploy|configure|check|backup|starter-check) exec python3 -m infra.production.cli "$@";;
-esac
-exec sh deploy/appliance/start "$@"
+if [ "$1" = native ]; then shift; fi
+exec python3 -m infra.production.cli "$@"

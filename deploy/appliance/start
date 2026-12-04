@@ -21,7 +21,7 @@ if docker container inspect "$NAME" >/dev/null 2>&1; then
 fi
 case "$ACTION" in
   status|logs|credentials|diagnose)
-    [ "$EXISTS" = 1 ] || { echo 'Install first: ./devard up --domain YOUR_REAL_DOMAIN' >&2; exit 2; }
+    [ "$EXISTS" = 1 ] || { echo 'Install first: ./devard appliance up --domain YOUR_REAL_DOMAIN' >&2; exit 2; }
     exec docker exec "$NAME" python deploy/appliance/entry.py "$ACTION";;
   stop) [ "$EXISTS" = 0 ] || docker stop --time 120 "$NAME"; exit 0;;
   up) ;;
@@ -45,7 +45,7 @@ if [ "$EXISTS" = 1 ]; then
   [ -n "$ADMIN" ] || ADMIN=$OLD_ADMIN
   [ "$DOMAIN" = "$OLD_DOMAIN" ] && [ "$ADMIN" = "$OLD_ADMIN" ] || { echo 'Domain/admin changes require explicit migration.' >&2; exit 2; }
 fi
-[ -n "$DOMAIN" ] || { echo 'First install: ./devard up --domain YOUR_REAL_DOMAIN' >&2; exit 2; }
+[ -n "$DOMAIN" ] || { echo 'First install: ./devard appliance up --domain YOUR_REAL_DOMAIN' >&2; exit 2; }
 [ -n "$ADMIN" ] || ADMIN=devard-admin
 # Detailed validation runs in the container before the guest is booted.
 case "$DOMAIN" in *[!a-z0-9.-]*|.*|*..*|*.) echo 'Use a DNS hostname without scheme, port or path.' >&2; exit 2;; esac

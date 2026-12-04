@@ -300,7 +300,9 @@ def install():
             pass  # The unit does not exist on first installation.
         # cloud-init guarantees Python; minimal guest images need not have curl yet.
         ssh(
-            "sudo", "python3", "-c",
+            "sudo",
+            "python3",
+            "-c",
             "import urllib.request; urllib.request.urlretrieve('http://10.0.2.2:8088/install', '/var/lib/devard-install.sh')",
         )
         ssh(
@@ -331,18 +333,21 @@ def install():
         )
         lines = result.stdout.decode()
         if "ActiveState=failed" in lines or ("Result=" in lines and "Result=success" not in lines):
-            raise RuntimeError("Guest installation failed; run ./devard logs")
+            raise RuntimeError("Guest installation failed; run ./devard appliance logs")
         if "ActiveState=active" in lines:
             status()
             print(
-                "Devard and starter workers are ready. Read credentials with ./devard credentials.",
+                "Devard and starter workers are ready. Read credentials with ./devard appliance credentials.",
                 flush=True,
             )
             return
         print(
-            "Preparing Devard and scanner runtimes; ./devard logs shows guest progress", flush=True
+            "Preparing Devard and scanner runtimes; ./devard appliance logs shows guest progress",
+            flush=True,
         )
-    raise RuntimeError("Install wait timed out; the guest service continues. Inspect ./devard logs")
+    raise RuntimeError(
+        "Install wait timed out; the guest service continues. Inspect ./devard appliance logs"
+    )
 
 
 def status():

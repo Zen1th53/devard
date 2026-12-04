@@ -2,6 +2,7 @@
 # Download/build tooling is transient. The long-lived appliance never gets the host socket.
 set -eu
 case "${1:-}" in --help|-h)
+  echo 'Optional VM-in-Docker installer; existing native/Compose/Helm methods are retained.'
   echo 'Usage: sh install.sh --domain devard.your-company.tld [--admin-username NAME]'
   echo 'Requires Linux Docker Engine (amd64/arm64); no host package manager or systemd required.'
   exit 0;;
@@ -41,4 +42,4 @@ exec docker run --rm --init \
        git checkout -q --detach FETCH_HEAD
        test -f deploy/appliance/start || { echo "Selected source predates the portable appliance" >&2; exit 2; }
        git rev-parse HEAD
-       exec sh ./devard up --domain "$DEVARD_DOMAIN" --admin-username "$DEVARD_ADMIN_USERNAME"'
+       exec sh ./devard appliance up --domain "$DEVARD_DOMAIN" --admin-username "$DEVARD_ADMIN_USERNAME"'
