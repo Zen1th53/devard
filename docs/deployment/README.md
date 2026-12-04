@@ -5,6 +5,7 @@ integrations, and scanner identities. Choose one installation method per state d
 
 | Option | Host prerequisites | Start command | Intended use |
 |---|---|---|---|
+| [Full Docker, no VM](containers.md) | Native Linux Docker Engine, local socket, cgroup v2; see kernel/architecture requirements | `./devard docker up --domain YOUR_REAL_DOMAIN` | Full starter with sibling scanner containers and Sonar; deployment candidate |
 | [Portable full-stack appliance](portable.md) | Linux Docker Engine, amd64/arm64; 20 GB RAM | `./devard appliance up --domain YOUR_REAL_DOMAIN` | Guest VM with all starter scanners; no host packages |
 | [Native complete starter](single-host.md) | Ubuntu 24.04 / Debian 13, systemd, sudo, Docker Engine running | `sudo ./devard up --domain YOUR_REAL_DOMAIN` | Application plus first project and rootless scanner workers |
 | [Native launcher](native.md) | Linux, Docker/Compose, Python 3.12+, OpenSSL | `sudo ./devard deploy` | Existing supported single-host deployment |
@@ -25,15 +26,15 @@ S3-compatible artifact storage, initialization/migrations, and metrics.
 Existing GitLab is connected, never installed. Password login is the default;
 SSO is optional. No local test credentials are shipped.
 
-The complete starter prepares the scanner stack for the initial project. Other deployment
+The native and full Docker starters prepare the scanner stack for the initial project. Other deployment
 options require prepared isolated runners and verified profiles. The starter installs
 SonarQube and the Linux CodeQL CLI/toolchains; application builds and target approvals
 remain project-specific.
 Neither Docker nor Kubernetes packaging removes these dependencies or third-party terms.
 See [runner setup](../../infra/production/RUNNERS.md).
 
-A Kubernetes-native scanner Job executor and fully automatic all-scanner provisioning
-are not part of these deployment options. Do not grant the API a Docker socket or
+A Kubernetes-native scanner Job executor and automatic provisioning for every future
+project are not included. The complete starters prepare the initial project. Do not grant the API a Docker socket or
 cluster-admin access to simulate that functionality.
 
 See [backup and isolated recovery](recovery.md) for the separate recovery database profile.
@@ -51,10 +52,3 @@ See [backup and isolated recovery](recovery.md) for the separate recovery databa
 
 See [capacity and additional nodes](scaling.md) for supported runner scaling and the
 current limits of multi-node API deployments.
-
-### Full Docker execution without a VM
-
-An additional [full Docker deployment candidate](containers.md) starts the control plane
-and dedicated scanner workers with `./devard docker up --domain YOUR_DOMAIN`.
-Previous methods and their commands are unchanged. See its validation status and
-host requirements before installing.

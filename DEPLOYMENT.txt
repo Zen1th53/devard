@@ -1,6 +1,31 @@
 DEVARD — DEPLOYING ON A LINUX SERVER
 Release identity and exact source commit: RELEASE.json inside the bundle.
 
+FULL DOCKER STACK — NO GUEST VM
+After installing Docker Engine, verifying/extracting the source or release and
+entering its directory, run:
+  ./devard docker up --domain security.your-company.tld
+Replace the hostname with your own DNS name pointing to this server.
+This starts the application, project workers, scanner containers and Sonar.
+GitLab is not installed. Password login is the default; SSO is optional.
+Host requirements: native Linux Docker Engine, local Unix socket, cgroup v2,
+resource limits/seccomp support, internet access and available inbound 80/443.
+Recommended capacity: 8 CPU cores, 20 GiB RAM, 120 GiB free disk.
+SonarQube requires vm.max_map_count >= 524288. ARM64 also requires an enabled
+amd64 binfmt interpreter for SonarScanner. Docker access is required.
+This method does not use QEMU/KVM or a nested Docker daemon.
+  ./devard docker credentials
+  ./devard docker status
+  ./devard docker logs
+  ./devard docker check
+  ./devard docker stop
+Open https://YOUR_HOSTNAME after installation. Repeat docker up to resume.
+Keep the source directory in place and preserve /var/lib/devard.
+DAST targets still require approval; connections/build settings are project-specific.
+Read docs/deployment/containers.md for operations and validation limits.
+This is a deployment candidate, not a claim of universal Linux compatibility.
+All previous deployment methods remain available below.
+
 OPTIONAL PORTABLE FULL STACK — VM INSIDE DOCKER
 After verifying and extracting this release on a host with Docker Engine, run:
   ./devard appliance up --domain security.your-company.tld

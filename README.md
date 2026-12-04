@@ -54,8 +54,9 @@ All existing methods remain available. Choose from the [deployment guide](docs/d
 
 | Method | Command | Scope |
 |---|---|---|
+| [Full Docker, no VM](docs/deployment/containers.md) | `./devard docker up --domain DOMAIN` | Control plane, project workers, scanner containers and Sonar; Linux host requirements apply |
 | Native full stack (existing default) | `sudo ./devard up --domain DOMAIN` | Ubuntu 24.04 / Debian 13 + Docker; all starter engines |
-| Docker-only Compose | `./devard up --control-plane-only --domain DOMAIN` | Control plane; isolated workers configured separately |
+| Control-plane-only Compose | `./devard up --control-plane-only --domain DOMAIN` | Control plane; isolated workers configured separately |
 | Kubernetes / Helm | See [Helm guide](docs/deployment/kubernetes.md) | Control plane; current single-node constraints apply |
 | Optional VM appliance in Docker | `./devard appliance up --domain DOMAIN` | Full starter in an unprivileged guest VM; no host packages |
 
@@ -67,20 +68,48 @@ all-scanner acceptance in this packaging is not yet complete.
 
 ## Quick start
 
-With Docker running on Ubuntu 24.04 / Debian 13, extract the release and run:
+For the full application and starter scanners **in Docker, without a guest VM**,
+install Docker Engine on a Linux server, extract the source/release and enter its directory.
+Point your DNS hostname at the server and allow inbound TCP 80/443, then run:
 
 ```sh
-sudo ./devard up --domain security.your-company.tld
+./devard docker up --domain security.your-company.tld
 ```
 
-Read credentials with `sudo cat /var/lib/devard/initial-access.txt`.
+Replace the example hostname with yours. The installer builds containers and downloads
+scanner images, rules and databases; internet access is required. Open
+`https://security.your-company.tld` after installation and obtain the initial login with:
+
+```sh
+./devard docker credentials
+```
+
 Password login is the default; SSO is optional and GitLab is not installed.
+The starter prepares the first project and its workers. Repository connections,
+application build settings and DAST target approvals remain project-specific.
 
-For the optional VM appliance, use the [separate installation guide](docs/deployment/portable.md),
-including a single Docker command for downloading and installing it. Its data use
-`devard-appliance-data`; native host state is not migrated or replaced automatically.
-Both methods publish ports 80/443 and must not be started on those same ports together.
+**Host requirements:** native Linux Docker Engine with a local Unix socket and cgroup v2;
+recommended 8 CPU cores, 20 GiB RAM and 120 GiB free disk. SonarQube needs
+`vm.max_map_count >= 524288`; ARM64 also needs amd64 binfmt support for SonarScanner.
+The operator needs permission to use Docker. This is not a guarantee of compatibility
+with every Linux distribution or host configuration. See the
+[full Docker guide](docs/deployment/containers.md) for prerequisites and validation limits.
 
+```sh
+./devard docker status
+./devard docker logs
+./devard docker check
+./devard docker stop
+```
+
+Run the same `docker up` command to resume. Keep the installation directory in place
+and preserve `/var/lib/devard`; see the guide before changing paths or upgrading.
+Do not start multiple deployment methods on the same ports or state directory.
+
+The existing native command remains `sudo ./devard up --domain DOMAIN`.
+The VM appliance is optional and is selected explicitly with `./devard appliance up`.
+
+[Full Docker installation](docs/deployment/containers.md) ·
 [Native installation](docs/deployment/single-host.md) ·
 [Optional appliance](docs/deployment/portable.md) ·
 [Adding nodes](docs/deployment/scaling.md)
@@ -88,7 +117,6 @@ Both methods publish ports 80/443 and must not be started on those same ports to
 ## Documentation
 
 - [System architecture — diagram, flows and roles](docs/architecture/README.md)
-
 - [Deployment and upgrades](infra/production/README.md)
 - [User and administrator guide, including workflows](infra/production/OPERATOR.md)
 - [Runner setup](infra/production/RUNNERS.md)
@@ -116,10 +144,3 @@ Implementation or automated tests do not establish acceptance of every integrati
 An open-source license for Devard's own code has not yet been selected.
 A public repository does not by itself grant a permissive license.
 Third-party components retain their own terms: [THIRD_PARTY.md](THIRD_PARTY.md).
-
-### Full Docker execution without a VM
-
-An additional [full Docker deployment candidate](docs/deployment/containers.md) starts the control plane
-and dedicated scanner workers with `./devard docker up --domain YOUR_DOMAIN`.
-Previous methods and their commands are unchanged. See its validation status and
-host requirements before installing.
