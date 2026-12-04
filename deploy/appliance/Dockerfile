@@ -8,8 +8,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && groupadd -g 10001 devard && useradd -u 10001 -g 10001 -m devard \
     && install -d -o 10001 -g 10001 -m 700 /state
 WORKDIR /opt/devard
+COPY deploy/appliance/prepare.py deploy/appliance/prepare.py
+RUN python deploy/appliance/prepare.py base
 COPY . .
-RUN python deploy/appliance/prepare.py
+RUN python deploy/appliance/prepare.py source
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001
 VOLUME ["/state"]
