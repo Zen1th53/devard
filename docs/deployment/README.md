@@ -36,6 +36,8 @@ A Kubernetes-native scanner Job executor and fully automatic all-scanner provisi
 are not part of these deployment options. Do not grant the API a Docker socket or
 cluster-admin access to simulate that functionality.
 
+See [backup and isolated recovery](recovery.md) for the separate recovery database profile.
+
 ## Shared acceptance checklist
 
 1. Verify the downloaded archive and manifests before installation.
