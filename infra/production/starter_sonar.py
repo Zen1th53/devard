@@ -71,9 +71,9 @@ def prepare(directory, identity, api, listen):
     identity = json.loads(Path(identity).read_text())
     pg = json.loads((ROOT / "infra/production/images.lock.json").read_text())["postgres"]["image"]
     pg = "docker.io/" + pg.removeprefix("docker.io/")
-    for image in (SERVER, SCANNER, pg):
-        if subprocess.run(["podman", "image", "exists", image]).returncode:
-            podman("pull", image, timeout=900)
+    from services.runner.runtime import pull
+
+    pull((SERVER, SCANNER, pg))
     podman(
         "run",
         "--rm",

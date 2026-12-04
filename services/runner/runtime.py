@@ -29,6 +29,19 @@ def command(args, **kwargs):
     ).stdout
 
 
+def pull(images):
+    """Fetch missing images concurrently; podman already parallelizes layers."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    missing = [i for i in images if subprocess.run(["podman", "image", "exists", i]).returncode]
+
+    def one(image):
+        subprocess.run(["podman", "pull", image], check=True, timeout=900)
+
+    with ThreadPoolExecutor(max(1, len(missing))) as pool:
+        list(pool.map(one, missing))
+
+
 def preflight(profile):
     if platform.system() != "Linux" or os.geteuid() == 0:
         raise RuntimeError("Runner requires non-root Linux host")

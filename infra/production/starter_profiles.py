@@ -23,15 +23,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def prepare(destination):
-    from services.runner.runtime import preflight
+    from services.runner.runtime import preflight, pull
 
     architecture = {"aarch64": "arm64", "x86_64": "amd64"}.get(platform.machine())
     if not architecture:
         raise ValueError("Starter runner supports Linux amd64/arm64")
     profiles = {}
+    pull(IMAGES.values())
     for scanner, image in IMAGES.items():
-        if subprocess.run(["podman", "image", "exists", image]).returncode:
-            subprocess.run(["podman", "pull", image], check=True, timeout=900)
         rules = (
             ROOT
             / "scanners/adapters"

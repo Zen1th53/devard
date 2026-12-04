@@ -25,12 +25,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def prepare(directory):
-    from services.runner.runtime import preflight
+    from services.runner.runtime import preflight, pull
 
     architecture = {"aarch64": "arm64", "x86_64": "amd64"}[platform.machine()]
+    pull(IMAGES.values())
     for image in IMAGES.values():
-        if subprocess.run(["podman", "image", "exists", image]).returncode:
-            subprocess.run(["podman", "pull", image], check=True, timeout=900)
         preflight({"image": image, "platform": "linux/" + architecture})
     # The installer venv was populated with --require-hashes. Reuse its native
     # abi3 runtime for approved Postman scripts inside the isolated ZAP container.
