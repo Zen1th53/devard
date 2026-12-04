@@ -29,6 +29,17 @@ def command(args, **kwargs):
     ).stdout
 
 
+def retry(fn, *args, attempts=3):
+    """Network downloads survive a dropped connection or a changed network."""
+    for attempt in range(attempts):
+        try:
+            return fn(*args)
+        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if attempt == attempts - 1:
+                raise
+            time.sleep(5 * (attempt + 1))
+
+
 def pull(images):
     """Fetch missing images concurrently; podman already parallelizes layers."""
     from concurrent.futures import ThreadPoolExecutor
@@ -39,7 +50,7 @@ def pull(images):
         subprocess.run(["podman", "pull", image], check=True, timeout=900)
 
     with ThreadPoolExecutor(max(1, len(missing))) as pool:
-        list(pool.map(one, missing))
+        list(pool.map(lambda image: retry(one, image), missing))
 
 
 def preflight(profile):

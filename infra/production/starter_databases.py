@@ -46,6 +46,7 @@ def publish(temporary, target):
 
 def prepare_osv(profile, directory):
     from scanners.adapters.source_full import LOCKFILES, bundle_digest
+    from services.runner.runtime import retry
 
     # Reuse a recently verified immutable snapshot without pretending to refresh
     # it. Keep its original verification timestamps for the server freshness gate.
@@ -95,7 +96,8 @@ def prepare_osv(profile, directory):
 
         def fetch(ecosystem):
             dest = root / "osv-scanner" / ecosystem
-            dest.mkdir(parents=True)
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / "all.zip").unlink(missing_ok=True)
             response = requests.head(OSV_URL + ecosystem + "/all.zip", timeout=30)
             response.raise_for_status()
             expected_md5 = next(
@@ -144,7 +146,7 @@ def prepare_osv(profile, directory):
             }
 
         with ThreadPoolExecutor(len(LOCKFILES)) as pool:
-            verification = dict(pool.map(fetch, sorted(LOCKFILES)))
+            verification = dict(pool.map(lambda e: retry(fetch, e), sorted(LOCKFILES)))
         digest = bundle_digest({k: v["sha256"] for k, v in verification.items()})
         target = directory / ("osv-db-" + digest)
         if target.exists():

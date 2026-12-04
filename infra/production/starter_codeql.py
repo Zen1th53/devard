@@ -15,6 +15,8 @@ from services.codeql.runtime import IMAGE
 
 def fetch(url, path, limit, parts=8):
     """Ranged parallel download; one stream when the server lacks byte ranges."""
+    from services.runner.runtime import retry
+
     with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=120) as r:
         url, size = r.url, int(r.headers.get("Content-Length") or 0)
         ranged = r.headers.get("Accept-Ranges") == "bytes"
@@ -46,7 +48,7 @@ def fetch(url, path, limit, parts=8):
             raise ValueError("Short CodeQL bundle range")
 
     with ThreadPoolExecutor(parts) as pool:
-        list(pool.map(part, range(0, size, step) if size else [0]))
+        list(pool.map(lambda start: retry(part, start), range(0, size, step) if size else [0]))
 
 
 def prepare(directory):

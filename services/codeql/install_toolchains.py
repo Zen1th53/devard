@@ -19,6 +19,8 @@ BASE = {
 
 
 def install(directory, architecture="arm64"):
+    from services.runner.runtime import retry
+
     from .distribution import tools_for
     directory.mkdir(parents=True, exist_ok=True)
 
@@ -44,7 +46,7 @@ def install(directory, architecture="arm64"):
 
     items = tools_for(architecture).items()
     with ThreadPoolExecutor(len(items)) as pool:
-        list(pool.map(one, items))
+        list(pool.map(lambda item: retry(one, item), items))
 
 
 if __name__ == "__main__":
