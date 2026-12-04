@@ -40,44 +40,45 @@ GitLab-side enforcement must be configured and verified separately.
 
 ## Deployment options
 
-Choose the [native, Docker-only, or Kubernetes/Helm guide](docs/deployment/README.md).
-The Linux starter includes the first static runner; other methods install the control plane.
-The Helm chart currently targets one node and does not provide HA or a native scanner Job executor.
+The default is a [portable Linux + Docker appliance](docs/deployment/portable.md).
+It runs the full starter in a Linux VM inside an **unprivileged container**. No host
+Python, Podman, package manager or systemd is required. A native full-stack install,
+control-plane-only Compose and Kubernetes/Helm remain available as explicit alternatives.
 
 ## Quick start
 
-With Docker Engine installed and running, use the [one-command online installer](docs/deployment/clean-linux.md).
+With a Linux Docker Engine (amd64/arm64), extract the source release and run:
 
-On Ubuntu Server 24.04 or Debian 13, with Docker Engine running, extract the release and run:
+```sh
+./devard up --domain security.your-company.tld
+```
 
-    sudo ./devard up --domain security.your-company.tld
+The [portable guide](docs/deployment/portable.md) also includes **one Docker command**
+that downloads and installs the source without manual cloning/extraction.
+Use a real DNS hostname pointing at the server and allow inbound 80/443. Internet
+access, at least 20 GB RAM and 120 GB free disk are needed for the default full stack.
 
-Use a real DNS name pointing at the server and allow inbound 80/443. The installer
-prepares the application, generated password administrator, first project and
-rootless scanner workers. It installs the required host packages automatically.
-Internet access is required; this is not an offline bundle.
+The command builds the appliance, boots its persistent guest, prepares Devard, the
+password administrator, the first project and all starter engines, and waits for
+readiness. GitLab is not installed; SSO is optional. DAST targets still need approval
+and application-specific builds remain project configuration.
 
-Repeat `sudo ./devard up` using the same state directory to update. Existing data and
-keys are preserved. For optional SSO, use a private config.json instead of --domain.
+**Performance:** software emulation works without KVM but can be slow. On a KVM-capable
+host, use `DEVARD_ACCEL=kvm ./devard up --domain ...` from the extracted release.
+For native performance on Ubuntu 24.04 / Debian 13, use `sudo ./devard up --native --domain ...`.
+The appliance never receives the host Docker socket or privileged mode. Its data live
+in the `devard-appliance-data` volume; do not delete that volume during upgrades.
 
-[Complete installation and first scan](docs/deployment/single-host.md) ·
-[Adding nodes and distributing work](docs/deployment/scaling.md)
+Read credentials explicitly:
 
-For a control-plane-only installation on another native Linux Docker host:
+```sh
+docker exec devard-appliance python deploy/appliance/entry.py credentials
+```
 
-    ./devard up --control-plane-only --domain security.your-company.tld
-
-Download and checksum-verify the [release](https://github.com/devard-asoc/devard/releases)
-before installation. Other scanners, DAST environments, GitLab and SSO still need their
-specific configuration; the starter includes all scanner engines; targets, repositories and application builds still need project configuration.
-
-Initial credentials are available only on the server:
-
-    sudo cat /var/lib/devard/initial-access.txt
-
-Username/password login is the default; SSO is optional. GitLab is not installed.
-The default command prepares all starter engines; [additional project runners](infra/production/RUNNERS.md)
-require enrollment. See [DEPLOYMENT.txt](DEPLOYMENT.txt) for the complete procedure.
+[Installation and operations](docs/deployment/portable.md) ·
+[Native host installation](docs/deployment/single-host.md) ·
+[Other deployment options](docs/deployment/README.md) ·
+[Adding nodes](docs/deployment/scaling.md)
 
 ## Documentation
 

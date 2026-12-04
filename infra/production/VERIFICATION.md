@@ -1,5 +1,36 @@
 # Verification status
 
+## Portable Docker/VM appliance — December 4, 2026
+
+The default launcher now uses a QEMU guest inside a non-root Docker container;
+the previous host installer remains available as `up --native`.
+
+Confirmed in a real Linux Docker Engine on ARM64:
+
+- The appliance image built successfully, including checksum verification of the
+  pinned Ubuntu 24.04 guest disk and the bundled source archive.
+- The guest booted with software emulation (TCG), **without KVM**, inside a read-only
+  container running as `10001:10001`, `privileged=false`, with all capabilities dropped,
+  no host bind mounts, and no passed host devices.
+- Cloud-init completed, systemd reached `running`, and key-authenticated SSH over the
+  container-loopback management port worked. No guest SSH port was published.
+- Guest-to-container source transfer passed SHA256 verification. Download of the
+  installation script using the guest's Python (without assuming curl) and shell
+  syntax validation succeeded.
+- A transient systemd oneshot unit with the installer's service properties reached
+  `Result=success`, `ActiveState=active`, `SubState=exited`.
+- A guest-disk marker survived graceful container stop/start **and replacement with
+  the rebuilt image**, using the same Docker volume.
+- 38 targeted appliance/native-installer/deployment tests passed. Ruff and shell
+  syntax checks passed. The test guest used 2 GiB RAM for boot/lifecycle checks only.
+
+Not verified by this run: the complete full-scanner installation inside the appliance,
+public DNS/ACME issuance, an actual scan through this new packaging, KVM mode, amd64
+boot, host power-loss recovery, and a distribution/kernel compatibility matrix.
+Earlier native/archive scanner results below do not certify the new appliance.
+This is portable packaging with demonstrated guest lifecycle, not production readiness
+or a promise that every Linux kernel, architecture and resource size is supported.
+
 ## Docker prerequisite revision — December 4, 2026
 
 Docker Engine is now a required, operator-installed prerequisite. Bootstrap checks the

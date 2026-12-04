@@ -1,6 +1,6 @@
-# Complete single-host starter installation
+# Native single-host starter installation
 
-The default `up` command prepares a usable starting point on one server: the Devard
+The explicit `up --native` command prepares a usable starting point on one server: the Devard
 control plane, password login, a real organization/project and admitted rootless
 scanner workers and their dependencies. It does not ship test credentials.
 GitLab is connected later; a new GitLab server is never installed.
@@ -22,7 +22,7 @@ Download and checksum-verify the source release, extract it, enter its directory
 then replace this hostname and run:
 
 ```sh
-sudo ./devard up --domain security.your-company.tld
+sudo ./devard up --native --domain security.your-company.tld
 ```
 
 No manually written configuration or registration token is needed for the initial
@@ -62,9 +62,9 @@ See the expanded installation notes below and [RUNNERS.md](../../infra/productio
 
 ## Operations
 
-Repeat `sudo ./devard up` from the same release/source directory for an idempotent
+Repeat `sudo ./devard up --native` from the same release/source directory for an idempotent
 installation. Preserve `/var/lib/devard` and `/var/lib/devard-runner`.
-For a custom state path, use `sudo env DEVARD_STATE=/srv/devard ./devard up ...`
+For a custom state path, use `sudo env DEVARD_STATE=/srv/devard ./devard up --native ...`
 on every invocation. Keep the default starter account/home; only one starter
 installation per host is supported.
 
@@ -108,7 +108,7 @@ See [scaling and multiple nodes](scaling.md) before adding capacity.
 
 The installer downloads and verifies Grype, Trivy and OSV database snapshots before enabling its
 profile. An existing valid snapshot less than 24 hours old may be reused without modification. Scan jobs use this pinned snapshot without live network updates. Refresh it
-in a maintenance window by rerunning `sudo ./devard up`: this also refreshes the matching
+in a maintenance window by rerunning `sudo ./devard up --native`: this also refreshes the matching
 server/worker profiles. The Gate rejects stale databases (the default limit is 72 hours),
 so schedule refreshes before that limit. Never disable freshness checks to obtain PASS.
 Old database snapshots are retained for historical jobs; monitor disk usage and remove

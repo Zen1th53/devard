@@ -5,7 +5,8 @@ integrations, and scanner identities. Choose one installation method per state d
 
 | Option | Host prerequisites | Start command | Intended use |
 |---|---|---|---|
-| [Complete starter](single-host.md) | Ubuntu 24.04 / Debian 13, systemd, sudo, Docker Engine running | `sudo ./devard up --domain YOUR_REAL_DOMAIN` | Application plus first project and rootless scanner workers |
+| [Portable full-stack appliance](portable.md) | Linux Docker Engine, amd64/arm64; 20 GB RAM | `./devard up --domain YOUR_REAL_DOMAIN` | Guest VM with all starter scanners; no host packages |
+| [Native complete starter](single-host.md) | Ubuntu 24.04 / Debian 13, systemd, sudo, Docker Engine running | `sudo ./devard up --native --domain YOUR_REAL_DOMAIN` | Application plus first project and rootless scanner workers |
 | [Native launcher](native.md) | Linux, Docker/Compose, Python 3.12+, OpenSSL | `sudo ./devard deploy` | Existing supported single-host deployment |
 | [Docker-only launcher](docker.md) | Native Linux Docker host; Docker only for tooling | `./devard up --control-plane-only --domain YOUR_REAL_DOMAIN` | Same Compose stack with configuration/tooling inside a short-lived container |
 | [Kubernetes / Helm](kubernetes.md) | Cluster, Helm, kubectl, ingress, TLS, storage | `helm upgrade --install ... --wait --wait-for-jobs` | Dedicated single-node control-plane installation inside Kubernetes |

@@ -117,7 +117,7 @@ def test_shell_launchers_parse_and_help_without_host_changes():
     result = subprocess.run(
         ["sh", str(ROOT / "install.sh"), "--help"], capture_output=True, text=True, check=True
     )
-    assert "Docker Engine must already be installed" in result.stdout
+    assert "Requires Linux Docker Engine" in result.stdout
 
 
 def test_invalid_initial_config_creates_no_state(tmp_path):

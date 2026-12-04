@@ -1,0 +1,118 @@
+#!/bin/sh
+# Host dependencies: POSIX shell + a local Linux Docker Engine. All tooling is in images.
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+ACTION=${1:-up}
+[ "$#" -eq 0 ] || shift
+NAME=devard-appliance
+IMAGE=devard-appliance:local
+VOLUME=devard-appliance-data
+command -v docker >/dev/null 2>&1 || { echo 'Install and start Docker Engine first.' >&2; exit 2; }
+unset DOCKER_CONTEXT
+export DOCKER_HOST="unix://${DEVARD_DOCKER_SOCKET:-/var/run/docker.sock}"
+[ "$(docker info --format '{{.OSType}}')" = linux ] || { echo 'A Linux Docker Engine is required.' >&2; exit 2; }
+case "$(docker info --format '{{.Architecture}}')" in x86_64|amd64|aarch64|arm64) ;; *) echo 'Supported architectures: amd64 and arm64.' >&2; exit 2;; esac
+EXISTS=0
+if docker container inspect "$NAME" >/dev/null 2>&1; then
+  [ "$(docker inspect --format '{{index .Config.Labels "devard.managed"}}' "$NAME")" = appliance-v1 ] || {
+    echo 'Container name is occupied by an unmanaged service; nothing was changed.' >&2; exit 2;
+  }
+  EXISTS=1
+fi
+case "$ACTION" in
+  status|logs|credentials|diagnose)
+    [ "$EXISTS" = 1 ] || { echo 'Install first: ./devard up --domain YOUR_REAL_DOMAIN' >&2; exit 2; }
+    exec docker exec "$NAME" python deploy/appliance/entry.py "$ACTION";;
+  stop) [ "$EXISTS" = 0 ] || docker stop --time 120 "$NAME"; exit 0;;
+  up) ;;
+  *) echo 'Use up, status, logs, credentials, diagnose or stop. Native lifecycle: ./devard native ...' >&2; exit 2;;
+esac
+DOMAIN=
+ADMIN=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --domain|--admin-username)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "Missing value: $1" >&2; exit 2; }
+      if [ "$1" = --domain ]; then DOMAIN=$2; else ADMIN=$2; fi
+      shift 2;;
+    *) echo "Unsupported appliance option: $1. Advanced host deployment: ./devard up --native ..." >&2; exit 2;;
+  esac
+done
+if [ "$EXISTS" = 1 ]; then
+  OLD_DOMAIN=$(docker inspect --format '{{index .Config.Labels "devard.domain"}}' "$NAME")
+  OLD_ADMIN=$(docker inspect --format '{{index .Config.Labels "devard.admin"}}' "$NAME")
+  [ -n "$DOMAIN" ] || DOMAIN=$OLD_DOMAIN
+  [ -n "$ADMIN" ] || ADMIN=$OLD_ADMIN
+  [ "$DOMAIN" = "$OLD_DOMAIN" ] && [ "$ADMIN" = "$OLD_ADMIN" ] || { echo 'Domain/admin changes require explicit migration.' >&2; exit 2; }
+fi
+[ -n "$DOMAIN" ] || { echo 'First install: ./devard up --domain YOUR_REAL_DOMAIN' >&2; exit 2; }
+[ -n "$ADMIN" ] || ADMIN=devard-admin
+# Detailed validation runs in the container before the guest is booted.
+case "$DOMAIN" in *[!a-z0-9.-]*|.*|*..*|*.) echo 'Use a DNS hostname without scheme, port or path.' >&2; exit 2;; esac
+case "$DOMAIN" in *.*) ;; *) echo 'Use a real DNS hostname.' >&2; exit 2;; esac
+DEFAULT_MEMORY=16384
+DEFAULT_CPUS=4
+DEFAULT_ACCEL=tcg
+if [ "$EXISTS" = 1 ]; then
+  DEFAULT_MEMORY=$(docker inspect --format '{{index .Config.Labels "devard.vm-memory"}}' "$NAME")
+  DEFAULT_CPUS=$(docker inspect --format '{{index .Config.Labels "devard.vm-cpus"}}' "$NAME")
+  DEFAULT_ACCEL=$(docker inspect --format '{{index .Config.Labels "devard.accel"}}' "$NAME")
+fi
+MEMORY=${DEVARD_VM_MEMORY:-$DEFAULT_MEMORY}
+CPUS=${DEVARD_VM_CPUS:-$DEFAULT_CPUS}
+case "$MEMORY:$CPUS" in *[!0-9:]*|:*|*:) echo 'VM memory and CPU values must be positive integers.' >&2; exit 2;; esac
+[ "$MEMORY" -ge 2048 ] && [ "$MEMORY" -le 1048576 ] && [ "$CPUS" -ge 1 ] && [ "$CPUS" -le 256 ] || { echo 'Invalid VM resources.' >&2; exit 2; }
+ACCEL=${DEVARD_ACCEL:-$DEFAULT_ACCEL}
+case "$ACCEL" in tcg|kvm) ;; *) echo 'DEVARD_ACCEL must be tcg or kvm.' >&2; exit 2;; esac
+if [ "$ACCEL" = kvm ] && [ ! -c /dev/kvm ]; then
+  echo 'KVM requested but /dev/kvm is unavailable; the existing appliance was not changed.' >&2; exit 2
+fi
+AVAILABLE=$(docker info --format '{{.MemTotal}}')
+[ "$AVAILABLE" -ge "$(((MEMORY + 1024) * 1024 * 1024))" ] || { echo 'Insufficient Docker memory for this VM; allocate more RAM or set DEVARD_VM_MEMORY (MiB).' >&2; exit 2; }
+# No host apt/dnf, Python, Podman, systemd, privileged container or host cgroup mount.
+docker build -t "$IMAGE" -f "$ROOT/deploy/appliance/Dockerfile" "$ROOT"
+if docker volume inspect "$VOLUME" >/dev/null 2>&1; then
+  [ "$(docker volume inspect --format '{{index .Labels "devard.managed"}}' "$VOLUME")" = appliance-v1 ] || { echo 'Persistent volume exists without a Devard ownership label; refusing to overwrite it.' >&2; exit 2; }
+else
+  docker volume create --label devard.managed=appliance-v1 "$VOLUME" >/dev/null
+fi
+if [ "$EXISTS" = 1 ]; then
+  if [ "$(docker inspect --format '{{.Image}}' "$NAME")" != "$(docker image inspect --format '{{.Id}}' "$IMAGE")" ] ||
+     [ "$(docker inspect --format '{{index .Config.Labels "devard.vm-memory"}}' "$NAME")" != "$MEMORY" ] ||
+     [ "$(docker inspect --format '{{index .Config.Labels "devard.vm-cpus"}}' "$NAME")" != "$CPUS" ] ||
+     [ "$(docker inspect --format '{{index .Config.Labels "devard.accel"}}' "$NAME")" != "$ACCEL" ]; then
+    echo 'Replacing appliance container; persistent guest disk is retained.'
+    docker stop --time 120 "$NAME"
+    docker rm "$NAME"
+    EXISTS=0
+  else
+    docker start "$NAME" >/dev/null
+  fi
+fi
+if [ "$EXISTS" = 0 ]; then
+  set --
+  if [ "$ACCEL" = kvm ]; then
+    [ -c /dev/kvm ] || { echo 'KVM requested but /dev/kvm is unavailable; use DEVARD_ACCEL=tcg.' >&2; exit 2; }
+    set -- --device /dev/kvm --group-add "$(ls -ln /dev/kvm | awk '{print $4}')"
+  fi
+  docker run -d --name "$NAME" --label devard.managed=appliance-v1 \
+    --label "devard.domain=$DOMAIN" --label "devard.admin=$ADMIN" \
+    --label "devard.vm-memory=$MEMORY" --label "devard.vm-cpus=$CPUS" --label "devard.accel=$ACCEL" \
+    --restart unless-stopped --stop-timeout 120 --init --read-only \
+    --cap-drop ALL --security-opt no-new-privileges:true \
+    --memory "$((MEMORY + 1024))m" --pids-limit 512 \
+    --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 \
+    --mount "type=volume,src=$VOLUME,dst=/state" \
+    --publish 80:8080 --publish 443:8443 \
+    --env "DEVARD_DOMAIN=$DOMAIN" --env "DEVARD_ADMIN_USERNAME=$ADMIN" \
+    --env "DEVARD_VM_MEMORY=$MEMORY" --env "DEVARD_VM_CPUS=$CPUS" --env "DEVARD_ACCEL=$ACCEL" \
+    --env "DEVARD_INSTALL_TIMEOUT=${DEVARD_INSTALL_TIMEOUT:-21600}" \
+    --env "DEVARD_BOOT_TIMEOUT=${DEVARD_BOOT_TIMEOUT:-1800}" \
+    "$@" "$IMAGE" >/dev/null
+fi
+# A failed or timed-out installation must never print a success URL.
+docker exec --env "DEVARD_INSTALL_TIMEOUT=${DEVARD_INSTALL_TIMEOUT:-21600}" \
+  --env "DEVARD_BOOT_TIMEOUT=${DEVARD_BOOT_TIMEOUT:-1800}" \
+  "$NAME" python deploy/appliance/entry.py install
+docker exec "$NAME" python deploy/appliance/entry.py status
+printf 'Devard: https://%s\nCredentials: docker exec devard-appliance python deploy/appliance/entry.py credentials\n' "$DOMAIN"

@@ -1,3 +1,5 @@
+> These results concern the native host installer, now invoked as `./devard up --native`. They do not certify the newer portable appliance.
+
 # Single-host starter verification — 2026-12-03
 
 Testing used a dedicated Ubuntu 24.04 ARM64 VM, separate from the existing Devard

@@ -1,6 +1,6 @@
 # Devard deployment bundle
 
-For a clean server, start with the [one-command bootstrap](../../docs/deployment/clean-linux.md), which requires Docker Engine to be installed and running.
+For a Linux Docker host, start with the [portable appliance](../../docs/deployment/portable.md). It needs no host package preparation.
 The advanced native lifecycle described below assumes Docker Engine and Docker Compose v2+.
 This is a single-host production candidate, not an HA cluster or a production certification.
 Persistent state is stored separately from source code.
@@ -80,11 +80,11 @@ DAST requires approved scope and prepared network access. Existing access checks
 
 ## Operations
 
-    sudo ./devard status
-    sudo ./devard logs
+    sudo ./devard native status
+    sudo ./devard native logs
     sudo ./devard check
     sudo ./devard backup
-    sudo ./devard stop
+    sudo ./devard native stop
 
 Stopping does not delete data. There is no volume-deletion command.
 Runtime and integration configuration live under `/var/lib/devard`; back them up to

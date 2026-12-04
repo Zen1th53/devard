@@ -21,7 +21,7 @@ Edit domain and admin_username. Keep auth_mode as local for password login.
 Do not use local prototype passwords. Run:
 
     sudo ./devard deploy
-    sudo ./devard status
+    sudo ./devard native status
     sudo cat /var/lib/devard/initial-access.txt
 
 Open your configured HTTPS domain, sign in, and change the generated password.
@@ -30,10 +30,10 @@ Then follow the [user/admin guide](../../infra/production/OPERATOR.md) and
 
 ## Operations and upgrades
 
-    sudo ./devard logs
+    sudo ./devard native logs
     sudo ./devard check
     sudo ./devard backup
-    sudo ./devard stop
+    sudo ./devard native stop
 
 Check validates Compose, not application functionality. Stop retains data.
 Runtime and keys live under /var/lib/devard. Never commit this directory.

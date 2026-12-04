@@ -1,18 +1,26 @@
 DEVARD — DEPLOYING ON A LINUX SERVER
 Release identity and exact source commit: RELEASE.json inside the bundle.
 
-RECOMMENDED SINGLE-HOST STARTER (Ubuntu Server 24.04 / Debian 13)
-After verifying and extracting this release on the server, run:
-  sudo ./devard up --domain security.your-company.tld
-Docker Engine must already be installed and running; all remaining setup is automatic.
-For one-command download and installation on a clean server, see docs/deployment/clean-linux.md.
-Use a real DNS hostname pointing to the server; allow ports 80/443.
-This prepares the application, first project and rootless scanner workers, including pinned vulnerability database snapshots. Host dependencies are installed for you.
-Read docs/deployment/single-host.md for first use and database maintenance.
-Read docs/deployment/scaling.md for additional nodes and current HA limitations.
-CodeQL, SonarQube/SonarScanner, ZAP, Nuclei and Nikto are included in the starter.
-Connect project repositories, approve DAST targets and configure application-specific builds.
-The legacy control-plane-only method below remains supported.
+PORTABLE FULL STACK — LINUX + DOCKER
+After verifying and extracting this release on a host with Docker Engine, run:
+  ./devard up --domain security.your-company.tld
+This boots a persistent Linux VM inside a non-root, non-privileged Docker container.
+No Python, Podman, systemd or package manager is needed on the host.
+Host contract: Linux Docker Engine, amd64/arm64, 20 GB RAM and 120 GB free disk,
+Internet access, real DNS pointing to the host and available inbound ports 80/443.
+Software emulation is portable but slow. Opt into KVM with DEVARD_ACCEL=kvm.
+All starter engines are installed in the guest; target approvals/build settings remain project-specific.
+Credentials: docker exec devard-appliance python deploy/appliance/entry.py credentials
+Data: Docker volume devard-appliance-data. Never remove it during an update.
+Read docs/deployment/portable.md for a single online Docker command and operations.
+
+NATIVE ALTERNATIVE — UBUNTU 24.04 / DEBIAN 13
+  sudo ./devard up --native --domain security.your-company.tld
+This installs rootless workers on the host and requires systemd/cgroup v2.
+Docker must already be installed. Read docs/deployment/single-host.md.
+
+The remaining instructions describe the advanced native control-plane lifecycle.
+Use ./devard native status/logs/stop for that installation, not appliance shortcuts.
 
 1. CONTENTS
 The source bundle includes lock files and Docker deployment for API, web/HTTPS,
@@ -48,9 +56,9 @@ Open https://YOUR-DOMAIN. Read the initial credentials only on the server:
 Change the password in your profile after signing in. There is no shared default password.
 
 4. INITIAL SETUP
-  sudo ./devard status
+  sudo ./devard native status
   sudo ./devard check
-  sudo ./devard logs
+  sudo ./devard native logs
 Create organizations/projects, users, and role assignments. Connect an existing
 GitLab, prepare scanners, and register project runners.
 DAST: target request -> Security Approver decision -> connectivity check -> scan.
