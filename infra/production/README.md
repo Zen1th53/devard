@@ -1,6 +1,6 @@
 # Devard deployment bundle
 
-For a clean server, start with the [one-command bootstrap](../../docs/deployment/clean-linux.md), which installs Docker automatically.
+For a clean server, start with the [one-command bootstrap](../../docs/deployment/clean-linux.md), which requires Docker Engine to be installed and running.
 The advanced native lifecycle described below assumes Docker Engine and Docker Compose v2+.
 This is a single-host production candidate, not an HA cluster or a production certification.
 Persistent state is stored separately from source code.

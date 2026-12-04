@@ -37,7 +37,7 @@ def test_reject_unprepared_combinations(release, arch):
         host.package_plan(release, arch)
 
 
-def fake_host(monkeypatch, *, docker=False, cgroup=True, enforcing=False):
+def fake_host(monkeypatch, *, docker=True, cgroup=True, enforcing=False):
     calls = []
     monkeypatch.setattr(host.platform, "system", lambda: "Linux")
     monkeypatch.setattr(host.platform, "machine", lambda: "x86_64")
@@ -62,17 +62,22 @@ def fake_host(monkeypatch, *, docker=False, cgroup=True, enforcing=False):
     return calls
 
 
-def test_clean_host_installs_engine_and_pins_local_daemon(monkeypatch):
+def test_installer_pins_local_daemon(monkeypatch):
     calls = fake_host(monkeypatch)
     monkeypatch.setenv("DOCKER_CONTEXT", "remote-production")
     monkeypatch.setenv("DOCKER_HOST", "ssh://remote-production")
     host.prepare()
-    commands = [list(c[0]) for c in calls]
-    assert ["apt-get", "install", "-y", "docker.io"] in commands
-    assert ["systemctl", "enable", "--now", "docker"] in commands
-    _, kwargs = next(c for c in calls if list(c[0]) == ["docker", "info"])
+    assert list(calls[0][0]) == ["docker", "info"]
+    _, kwargs = calls[0]
     assert kwargs["env"]["DOCKER_HOST"] == "unix:///var/run/docker.sock"
     assert "DOCKER_CONTEXT" not in kwargs["env"]
+
+
+def test_missing_docker_fails_before_any_changes(monkeypatch):
+    calls = fake_host(monkeypatch, docker=False)
+    with pytest.raises(ValueError, match="Install and start Docker"):
+        host.prepare()
+    assert calls == []
 
 
 def test_preserve_existing_docker_installation(monkeypatch):
@@ -97,12 +102,13 @@ def test_package_failure_stops_before_daemon_changes(monkeypatch):
 
     def fail(args, **kwargs):
         calls.append(args)
-        raise subprocess.CalledProcessError(100, args)
+        if list(args) != ["docker", "info"]:
+            raise subprocess.CalledProcessError(100, args)
 
     monkeypatch.setattr(host.subprocess, "run", fail)
     with pytest.raises(subprocess.CalledProcessError):
         host.prepare()
-    assert calls == [("apt-get", "update")]
+    assert calls == [["docker", "info"], ("apt-get", "update")]
 
 
 def test_shell_launchers_parse_and_help_without_host_changes():
@@ -111,7 +117,7 @@ def test_shell_launchers_parse_and_help_without_host_changes():
     result = subprocess.run(
         ["sh", str(ROOT / "install.sh"), "--help"], capture_output=True, text=True, check=True
     )
-    assert "Docker is installed automatically" in result.stdout
+    assert "Docker Engine must already be installed" in result.stdout
 
 
 def test_invalid_initial_config_creates_no_state(tmp_path):
@@ -144,3 +150,16 @@ def test_existing_domain_cannot_be_changed_by_retry(tmp_path):
     with pytest.raises(ValueError, match="Domain differs"):
         host.validate_installation(args)
     assert runtime.read_text() == original
+
+
+def test_unavailable_daemon_does_not_install_packages(monkeypatch):
+    calls = fake_host(monkeypatch)
+
+    def fail(args, **kwargs):
+        calls.append(args)
+        raise subprocess.CalledProcessError(1, args)
+
+    monkeypatch.setattr(host.subprocess, "run", fail)
+    with pytest.raises(subprocess.CalledProcessError):
+        host.prepare()
+    assert calls == [["docker", "info"]]

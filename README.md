@@ -46,9 +46,9 @@ The Helm chart currently targets one node and does not provide HA or a native sc
 
 ## Quick start
 
-For a clean server without Docker, Git or Python, use the [one-command online installer](docs/deployment/clean-linux.md).
+With Docker Engine installed and running, use the [one-command online installer](docs/deployment/clean-linux.md).
 
-On Ubuntu Server 24.04 or Debian 13, extract the release and run (Docker is installed automatically):
+On Ubuntu Server 24.04 or Debian 13, with Docker Engine running, extract the release and run:
 
     sudo ./devard up --domain security.your-company.tld
 

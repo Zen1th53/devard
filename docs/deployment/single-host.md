@@ -5,12 +5,12 @@ control plane, password login, a real organization/project and admitted rootless
 scanner workers and their dependencies. It does not ship test credentials.
 GitLab is connected later; a new GitLab server is never installed.
 
-For a machine without Docker or downloaded source, use the [clean-server bootstrap](clean-linux.md).
+For a machine with Docker but without downloaded source, use the [clean-server bootstrap](clean-linux.md).
 
 ## Requirements
 
 - A dedicated Ubuntu Server 24.04 or Debian 13 host, systemd, cgroup v2, Linux amd64 or arm64.
-- Docker Engine is installed and started automatically if absent. Existing engines are preserved; the installer uses the local Unix socket.
+- Docker Engine must already be installed and running. Its installation and settings are preserved; the installer uses the local Unix socket.
 - Root access to provision an unprivileged `devard-runner` account, subordinate IDs,
   packages, user services and persistent directories. Isolated networks use Netavark/Aardvark DNS.
 - A real DNS hostname pointing to the server; inbound TCP 80/443 and outbound access

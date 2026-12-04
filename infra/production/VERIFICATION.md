@@ -1,5 +1,13 @@
 # Verification status
 
+## Docker prerequisite revision — December 4, 2026
+
+Docker Engine is now a required, operator-installed prerequisite. Bootstrap checks the
+local daemon before host changes; it no longer installs or starts Docker. The earlier
+VM package-installation evidence below applies to the previous automatic-Docker path.
+The revised path passed 28 targeted installer/deployment tests, Ruff and shell syntax checks; full all-scanner installation
+was not rerun for this revision.
+
 ## Clean-host bootstrap — December 4, 2026
 
 - Fresh Ubuntu 24.04 minimal ARM64 VM, without Docker preinstalled: host preparation

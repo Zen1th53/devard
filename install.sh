@@ -3,7 +3,7 @@
 set -eu
 usage() {
   echo 'Usage: sudo sh install.sh --domain devard.your-company.tld'
-  echo 'Clean Ubuntu 24.04 or Debian 13, systemd, amd64/arm64. Docker is installed automatically.'
+  echo 'Clean Ubuntu 24.04 or Debian 13, systemd, amd64/arm64. Docker Engine must already be installed and running.'
   echo 'Set DEVARD_REF to a reviewed Git tag or full commit to pin the source (default: master).'
   echo 'Existing installation: sudo devard up. State: /var/lib/devard.'
 }
@@ -13,6 +13,10 @@ case "${1:-}" in --help|-h) usage; exit 0;; esac
 case "$ID:${VERSION_ID:-}" in ubuntu:24.04|debian:13) ;; *) echo 'Use Ubuntu 24.04 or Debian 13; other host distributions require a supported VM.' >&2; exit 2;; esac
 case "$(uname -m)" in x86_64|aarch64) ;; *) echo 'amd64 or arm64 required.' >&2; exit 2;; esac
 [ -d /run/systemd/system ] && [ -f /sys/fs/cgroup/cgroup.controllers ] || { echo 'A booted systemd host with cgroup v2 is required.' >&2; exit 2; }
+command -v docker >/dev/null 2>&1 || { echo 'Install and start Docker Engine first.' >&2; exit 2; }
+unset DOCKER_CONTEXT
+export DOCKER_HOST=unix:///var/run/docker.sock
+docker info >/dev/null || { echo 'Start the local Docker Engine, then rerun this command.' >&2; exit 2; }
 validate() {
   while [ "$#" -gt 0 ]; do
     case "$1" in

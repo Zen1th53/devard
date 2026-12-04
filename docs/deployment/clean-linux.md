@@ -1,14 +1,14 @@
 # Install on a clean Linux server
 
-The full starter now installs Docker Engine and host dependencies automatically.
-You do not need Git, Python, Compose, a cloned repository, a downloaded release,
+Install and start Docker Engine first. The full starter then installs the remaining
+host dependencies automatically. You do not need Git, Python, host Compose, a cloned repository, a downloaded release,
 or a hand-written configuration file beforehand. Git and Python are installed by
 the bootstrap; Compose and Buildx run inside the existing deployment-tool container.
 
 ## Host contract
 
 Use a dedicated **Ubuntu Server 24.04 or Debian 13** host, **amd64 or arm64**,
-with systemd and cgroup v2. Root/sudo access, Internet access to package repositories,
+with systemd, cgroup v2 and a running local Docker Engine. Root/sudo access, Internet access to package repositories,
 GitHub and container registries, a real DNS hostname pointing to the server, and
 inbound TCP 80/443 are required. Start with at least 4 CPUs, 16 GB RAM and 100 GB SSD;
 large language builds and simultaneous scans need more. Initial installation downloads
@@ -21,7 +21,7 @@ refuses incompatible systems instead of disabling SELinux or weakening scanner i
 Ubuntu ARM host preparation has been exercised on a fresh VM; see verification below.
 Debian 13 has a package plan and automated regression coverage, but needs full VM acceptance.
 
-## One command, including download tools
+## One command after Docker installation
 
 Replace `security.your-company.tld` with your hostname. This is one shell command;
 line breaks are only for readability. It installs the download tool even when `curl`
@@ -47,6 +47,10 @@ change does not update GitHub. For a release extracted locally, the equivalent i
 ```sh
 sudo ./devard up --domain security.your-company.tld
 ```
+
+The command refuses to proceed if the local Docker daemon is unavailable. It does not
+install, upgrade, restart or reconfigure Docker. Python, rootless Podman, scanner
+profiles and worker registration are prepared automatically after that check.
 
 The bootstrap fetches the official GitHub repository over HTTPS and prints the exact
 commit. It installs that checkout in `/opt/devard/releases/COMMIT`. To pin reviewed
@@ -92,7 +96,7 @@ and [scaling to additional nodes](scaling.md).
 ## Verification scope
 
 Shell parsing and package/preflight regression tests cover unsupported hosts, cgroups,
-SELinux refusal, existing Docker preservation, failed package installation and ignoring
+SELinux refusal, existing Docker preservation, refusal without Docker, failed package installation and ignoring
 remote Docker contexts. A fresh Ubuntu 24.04 ARM VM is used to exercise package installation
 and local Docker readiness. This does not establish end-to-end production readiness on
 all distributions or validate every scanner/language combination.

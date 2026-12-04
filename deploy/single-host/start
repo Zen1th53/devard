@@ -12,6 +12,11 @@ fi
 case "$ID:$VERSION_ID" in ubuntu:24.04|debian:13) ;; *) echo 'Complete installer supports Ubuntu 24.04 and Debian 13; use a supported VM on other hosts.' >&2; exit 2;; esac
 [ -d /run/systemd/system ] || { echo 'A booted systemd host is required.' >&2; exit 2; }
 
+# Fail before installing Python/packages or creating persistent state.
+command -v docker >/dev/null 2>&1 || { echo 'Install and start Docker Engine first.' >&2; exit 2; }
+unset DOCKER_CONTEXT
+export DOCKER_HOST=unix:///var/run/docker.sock
+docker info >/dev/null || { echo 'Start the local Docker Engine, then rerun this command.' >&2; exit 2; }
 STATE=${DEVARD_STATE:-/var/lib/devard}
 case "$STATE" in /*) ;; *) echo 'DEVARD_STATE must be absolute' >&2; exit 2;; esac
 case "$STATE" in *[!a-zA-Z0-9/_.-]*|/|/etc|/usr|/var|/home|/root) echo 'Use a dedicated state path without whitespace or shell characters.' >&2; exit 2;; esac

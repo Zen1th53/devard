@@ -57,16 +57,15 @@ def prepare():
         )
     if os.environ.get("DEVARD_DOCKER_SOCKET", "/var/run/docker.sock") != "/var/run/docker.sock":
         raise ValueError("The complete starter requires the local /var/run/docker.sock")
-    os.environ["DEBIAN_FRONTEND"] = "noninteractive"
-    run("apt-get", "update")
-    run("apt-get", "install", "-y", "--no-install-recommends", *packages)
-    # Keep existing engines and daemon settings; never remove conflicting packages.
+    # Docker is an explicit prerequisite. Check before any package or service changes.
     if not shutil.which("docker"):
-        run("apt-get", "install", "-y", "docker.io")
-    run("systemctl", "enable", "--now", "docker")
+        raise ValueError("Install and start Docker Engine first, then rerun the same command")
     env = {**os.environ, "DOCKER_HOST": "unix:///var/run/docker.sock"}
     env.pop("DOCKER_CONTEXT", None)
     subprocess.run(["docker", "info"], env=env, check=True, stdout=subprocess.DEVNULL)
+    os.environ["DEBIAN_FRONTEND"] = "noninteractive"
+    run("apt-get", "update")
+    run("apt-get", "install", "-y", "--no-install-recommends", *packages)
     run(
         python,
         "-c",
