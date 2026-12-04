@@ -31,6 +31,7 @@ def prepare(destination):
         raise ValueError("Starter runner supports Linux amd64/arm64")
     profiles = {}
     for scanner, image in IMAGES.items():
+        print(f"Preparing scanner: {scanner}", flush=True)
         if subprocess.run(["podman", "image", "exists", image]).returncode:
             subprocess.run(["podman", "pull", image], check=True, timeout=900)
         rules = (
@@ -126,15 +127,20 @@ def prepare(destination):
         profiles[scanner] = profile
     from infra.production.starter_databases import prepare_osv, prepare_trivy
 
+    print("Preparing vulnerability database: Grype", flush=True)
     prepare_database(profiles["grype"], Path(destination).parent)
+    print("Preparing vulnerability database: Trivy", flush=True)
     prepare_trivy(profiles["trivy"], Path(destination).parent)
+    print("Preparing vulnerability databases: OSV ecosystems", flush=True)
     prepare_osv(profiles["osv"], Path(destination).parent)
     from infra.production.starter_codeql import prepare as prepare_codeql
 
+    print("Preparing CodeQL bundle and language toolchains", flush=True)
     profiles["codeql"] = prepare_codeql(Path(destination).parent)
     destination = Path(destination)
     from infra.production.starter_dast import prepare as prepare_dast
 
+    print("Preparing DAST scanners: ZAP, Nuclei, Nikto", flush=True)
     dast = prepare_dast(destination.parent)
     (destination.parent / "dast-profiles.json").write_text(json.dumps(dast, indent=2))
     (destination.parent / "dast-profiles.json").chmod(0o600)

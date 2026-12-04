@@ -74,7 +74,8 @@ def prepare(directory, identity, api, listen):
     pg = "docker.io/" + pg.removeprefix("docker.io/")
     for image in (SERVER, SCANNER, pg):
         if subprocess.run(["podman", "image", "exists", image]).returncode:
-            podman("pull", image, timeout=900)
+            print(f"Downloading Sonar dependency: {image}", flush=True)
+            subprocess.run(["podman", "pull", image], check=True, timeout=900)
     podman(
         "run",
         "--rm",

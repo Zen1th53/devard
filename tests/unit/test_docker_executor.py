@@ -62,6 +62,17 @@ def test_missing_watchdog_refuses_scanner(docker):
         process.argv(["podman", "run", "--timeout=60", IMAGE])
 
 
+def test_exists_probe_is_quiet_and_preserves_failure(docker, monkeypatch):
+    def run(args, **kwargs):
+        assert args[:3] == ["docker", "image", "inspect"]
+        assert kwargs["stdout"] == process.DEVNULL
+        assert kwargs["stderr"] == process.DEVNULL
+        return SimpleNamespace(returncode=1)
+
+    monkeypatch.setattr(process._subprocess, "run", run)
+    assert process.run(["podman", "image", "exists", IMAGE]).returncode == 1
+
+
 def test_docker_container_listing_normalized(docker, monkeypatch):
     row = {"ID": "abc", "Labels": "appsec.owner=worker,appsec.deadline=2030-01-01T00:00:00Z"}
     monkeypatch.setattr(

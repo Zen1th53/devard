@@ -108,6 +108,17 @@ def argv(command):
 
 def run(command, **kwargs):
     original = list(command)
+    if (
+        engine() == "docker"
+        and len(original) >= 3
+        and original[0] == "podman"
+        and original[2] == "exists"
+        and not kwargs.get("capture_output")
+    ):
+        # A missing optional image is an expected probe result, not an
+        # installation error. Preserve explicitly requested output handling.
+        kwargs.setdefault("stdout", DEVNULL)
+        kwargs.setdefault("stderr", DEVNULL)
     result = _subprocess.run(argv(original), **kwargs)
     if (
         engine() == "docker"
