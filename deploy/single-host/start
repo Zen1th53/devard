@@ -9,7 +9,7 @@ if [ "$(id -u)" != 0 ]; then
   echo 'Run: sudo ./devard up --domain YOUR_REAL_DOMAIN (installs a dedicated rootless runner).' >&2; exit 2
 fi
 . /etc/os-release
-case "$ID:$VERSION_ID" in ubuntu:24.04|debian:13) ;; *) echo 'Complete installer supports Ubuntu 24.04 and Debian 13; use a supported VM on other hosts.' >&2; exit 2;; esac
+case "$ID:$VERSION_ID" in ubuntu:24.04|debian:13) ;; *) echo 'Complete installer supports Ubuntu 24.04 and Debian 13; on other distributions use ./devard appliance up --domain DOMAIN (needs only Docker).' >&2; exit 2;; esac
 [ -d /run/systemd/system ] || { echo 'A booted systemd host is required.' >&2; exit 2; }
 
 # Fail before installing Python/packages or creating persistent state.
