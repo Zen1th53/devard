@@ -3,7 +3,6 @@
 import hashlib
 import json
 import platform
-import subprocess
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -11,6 +10,7 @@ from pathlib import Path
 from services.codeql.distribution import BUNDLES, tools_for
 from services.codeql.install_toolchains import install
 from services.codeql.runtime import IMAGE
+from services.containers import process as subprocess
 
 
 def fetch(url, path, limit, parts=8):

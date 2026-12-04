@@ -3,6 +3,10 @@ set -eu
 cd "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # Preserve the original host launcher; the VM appliance is explicitly opt-in.
 if [ "$#" -eq 0 ]; then set -- up; fi
+if [ "$1" = docker ]; then
+  shift
+  exec sh deploy/containers/start "$@"
+fi
 if [ "$1" = appliance ]; then
   shift
   exec sh deploy/appliance/start "$@"
@@ -11,6 +15,7 @@ if [ "$1" = up ]; then
   shift
   if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
     echo 'Native full stack: sudo ./devard up --domain DOMAIN (Ubuntu 24.04 / Debian 13 + Docker)'
+    echo 'Full Docker candidate: ./devard docker up --domain DOMAIN (see docs/deployment/containers.md)'
     echo 'Optional VM in Docker: ./devard appliance up --domain DOMAIN'
     echo 'Appliance operations: ./devard appliance status|logs|credentials|stop'
     echo 'Control plane only: ./devard up --control-plane-only --domain DOMAIN'

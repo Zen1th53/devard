@@ -1,5 +1,111 @@
 # Verification status
 
+## Integration and architecture follow-up — December 4, 2026
+
+The same isolated full-Docker installation was checked against a real local GitLab
+and a separate real Keycloak realm. No mock GitLab responses or test UI screens were
+used. Test DNS and locally trusted TLS certificates were used; public ACME remains
+outside this evidence.
+
+| Check | Result / evidence |
+|---|---|
+| Real GitLab push / vulnerable source | Pipeline **95** failed; Devard Gate **fail**, bound to SHA `ea9be8ac014dbc9f9654981d022a978661be7bc9` |
+| Real GitLab push / clean source | Pipeline **97** succeeded; Gate **pass**, bound to SHA `4d27ecfd6700c73ab0829e98aed374b4bf781667` |
+| Devard SSO / real Keycloak | Unknown subject denied; provisioned subject logged in with no project access; explicit Viewer assignment exposed one project; admin API denied |
+| Local login alongside SSO | Password login remained available with optional SSO enabled |
+| Authenticated DAST / real HTTPS target | Independent approval, API challenge/login, token extraction and identity verification, then five-step create/read/update/delete/verify workflow completed |
+| Negative DAST authentication | Wrong password produced `auth_workflow_failed`; wrong identity produced `auth_identity_mismatch` |
+| Negative API extraction | Missing response field produced `workflow_partial`; subsequent normal steps skipped and the approved cleanup step still ran |
+| Consistent backup + isolated restore | **85 tables, 62 objects, 5 Gate replays** verified against a separate TLS PostgreSQL container and isolated S3 bucket; source DB grants unchanged |
+| Abrupt process failure | Host-side SIGKILL of API and PostgreSQL container processes recovered automatically in **2.42 s** and **1.04 s** respectively; existing session, project IDs and completed runs remained readable |
+| Parallel read smoke | **300 authenticated requests**, concurrency **5**, zero failures; median **22.2 ms**, p95 **43.9 ms** on this test host |
+| Regression suite after recovery change | **887 passed, one skipped**; skip still requires the optional external CodeQL test bundle |
+| Release packaging checks | **33 passed** after including architecture documentation in the release allowlist |
+| Architecture document | Offline SVG/HTML; labels fit, component details, keyboard, search, theme and mobile containment passed browser checks |
+
+An initial CI run (pipeline 94) correctly returned **error** for incomplete OSV
+coverage of an empty requirements file, despite finding vulnerable dependencies.
+The explicit npm-only fixtures then passed the expected fail/pass assertions.
+A subsequent job could not pull its image because the registry TLS handshake timed
+out. The acceptance runner was pinned to the already downloaded image digest with
+`if-not-present`; no TLS validation or scanner policy was weakened.
+
+The recovery drill exposed that the application role cannot create databases, as
+intended by production permissions. The tool now accepts a protected
+`--target-db-env` profile for an operator-owned recovery database, with mandatory
+`verify-full` TLS. The real drill used this path successfully. See
+[recovery instructions](../../docs/deployment/recovery.md). This was a separate
+container on the same physical host, not an off-host disaster-recovery exercise.
+
+Still not established: public DNS/ACME on the destination server, the complete
+historical browser matrix, target-application OIDC login (distinct from Devard SSO),
+positive merge-train/merged-result behavior on an appropriately licensed GitLab,
+direct release-bypass enforcement, all scanner language/build combinations,
+production-scale sustained workload, multi-node failover and off-host restoration
+including Temporal, secrets and Sonar. Nikto's earlier partial coverage is unchanged.
+The process-failure test used host-side signals, not Docker's intentional stop operation; it does not simulate host power loss or storage failure.
+These limits prevent a blanket claim that everything is production-confirmed.
+
+The architecture is published as [HTML, SVG and a source map](../../docs/architecture/README.md).
+It distinguishes implemented components from acceptance evidence and deployment limits.
+
+## Full Docker acceptance follow-up — December 4, 2026
+
+This run used a separate Ubuntu 24.04 ARM64 Linux host with Docker Engine 29.1.3,
+cgroup v2, 6 vCPU, 20 GiB RAM and a 120 GiB disk. Devard ran as ordinary sibling
+containers; no guest VM ran inside the deployment. The Linux test host itself was
+a Lima VM on a Mac. The existing native development database was not reused.
+
+Confirmed:
+
+- The launcher completed installation and enrolled static, DAST and Sonar workers.
+  An update reused the same state and preserved prior scan history. A subsequent
+  managed stop left no running containers on the dedicated engine. Resume retained
+  the original login credentials, both completed eight-engine runs, all 16 jobs and
+  the original OSV exit code, verified through HTTPS. This is graceful lifecycle
+  acceptance, not a crash-recovery or backup-restore test.
+- HTTPS password login, invalid-password rejection, profile, administration,
+  groups, projects, logout and mobile layout passed browser checks, with no page
+  JavaScript errors. A separate HTTP client verified the fixture certificate.
+- 136 live HTTP checks passed across seven project roles and two test projects:
+  project isolation, forbidden administration, enrollment/admission, target
+  request rejection, stale decisions, Hold, upload permissions, disabled accounts,
+  audit and password changes.
+- All eight static engines ran through the installed HTTPS API and registered
+  worker: Semgrep, Gitleaks, Syft, Grype, Trivy, OSV, Checkov and CodeQL. The
+  vulnerable run `5e871976-22fc-4675-b9f1-d1c2709ecaa8` had complete coverage from
+  every engine and failed Gate as expected. Clean run
+  `a0ef6776-071e-4e57-bbac-c2fdf26c45fb` also completed all eight engines and passed
+  Gate, including the explicit zero-package OSV case.
+- A separate real CodeQL extraction/query run found `py/flask-debug`.
+- SonarScanner submitted a real analysis to the installed SonarQube. The compute
+  task succeeded and the returned revision matched the submitted revision.
+- Real ZAP and Nuclei Baseline runs against an owned isolated HTTP target completed
+  with four findings each. These engine checks are separate from approval/API
+  integration acceptance.
+- Nikto finished its engine pass with 32 findings, 8,871 forwarded requests and
+  110 blocked requests (100 scope violations, four closed connections and six
+  invalid requests). Coverage remained `partial` / `active_partial`; it is not
+  recorded as a full successful scan.
+- Final regression suite: **879 passed, one skipped**. The skip requires a
+  separately supplied CodeQL integration bundle; the real CodeQL execution above
+  was performed independently. Web build and six web unit tests passed. Ruff
+  and diff whitespace checks passed. The build retains a bundle-size warning.
+
+The run found and fixed a parallel shared-image exporter race, Semgrep report
+collection from container tmpfs, Helm control-image substitution after the build
+change, and OSV's explicit empty-lockfile result. OSV exit 128 is accepted only
+with complete per-file zero-package evidence, no contradictory diagnostics and
+an empty report; its original exit code is retained. Missing evidence still fails.
+
+Limits: HTTPS used a local test CA and fixture-only DNS/trust configuration; public
+ACME was not exercised. The pinned amd64 SonarScanner used host binfmt on ARM64.
+GitLab CI, SSO, authenticated/API-scenario DAST, the complete historical browser
+matrix, multi-node operation, sustained load, off-host restore, power-loss recovery
+and an amd64/distribution/kernel matrix are not established by this run. Earlier
+native/archive integration results below are separate evidence. This remains a
+deployment candidate, not production certification or support for every Linux host.
+
 ## Deployment-method compatibility — December 4, 2026
 
 The appliance is published as an additional method, selected with `./devard appliance up`.
@@ -126,10 +232,61 @@ Desktop/mobile login views were checked without horizontal overflow.
   need further acceptance. Positive merged-result/train tests need a suitable GitLab edition.
 - Partial Nuclei/Nikto results are not converted into PASS by weakening restrictions.
 - Public ACME/DNS and x86_64 runtime on the destination server were not proved by local ARM64 tests.
-- Automatic installation of every runner and SonarQube, and full UI-based SSO configuration,
-  are not implemented. Local CA/.invalid domains are test infrastructure, not deployment defaults.
+- The newer Docker starter provisions initial project-scoped workers and SonarQube;
+  this does not prove multi-node provisioning or full UI-based SSO configuration.
+  Local CA/.invalid domains are test infrastructure, not deployment defaults.
 
 Bundles are built from tracked allowlisted files. RELEASE.json identifies the source commit;
 SOURCE_MANIFEST.json records file hashes. Validate after extraction with
 `python3 -m infra.production.verify_release`. A passing CI run or manifest check is not
 production certification.
+
+## Docker sibling executors (2026-12-04)
+
+Added an explicit `./devard docker up` candidate without changing the native,
+control-plane Compose, VM appliance or Helm commands. The installer builds a
+separate executor image, prepares the existing pinned tool profiles, enrolls the
+starter project's static/DAST/Sonar identities and assembles the full Compose stack.
+
+Verified in this change:
+
+- Production executor Dockerfile built successfully on the ARM Linux test host,
+  installing dependencies with hashes. Initial registry DNS failure was corrected
+  in the test host; no registry pin/checksum checks were disabled.
+- Docker Compose accepted the generated full executor manifest.
+- Real Docker preflight checked cgroup v2, seccomp, CPU/memory/PID support and image
+  digest/architecture from a non-root worker container.
+- Actual Gitleaks 8.30.1 clean and synthetic-secret archives passed through the
+  new Docker Runtime. The vulnerable run returned exit 10, generated a finding
+  and redacted the synthetic secret; clean returned exit 0 with no finding.
+- An independently running watchdog removed a timed scanner after the launching
+  worker exited. Scanners ran as sibling containers without privileged mode.
+- All 397 unit tests passed (13.78 seconds); Ruff and shell syntax checks passed.
+- Unit regressions cover existing launch routes, Docker option translation,
+  application-argument preservation, refusal without a current watchdog, deadline
+  cleanup and the separation of application services from Docker socket access.
+
+Not verified: complete fresh HTTPS installation using this new command, actual
+execution of every other scanner through this packaging, GitLab CI, SSO, recovery
+or multi-node behavior. Existing evidence for native deployments does not certify
+this new packaging. The new method remains a deployment candidate.
+
+### Pre-publication review (2026-12-04)
+
+The additional review found a first-install defect: copied worker identities could
+be mode 0644, which the worker's private-file validator correctly rejects. Identity
+installation now uses atomic owner-only writes and assigns UID/GID 1000. A real
+non-root Docker worker accepted the resulting file without relaxing validation.
+
+Watchdog and shutdown selection are now restricted by an installation-specific
+executor label. A real Docker check removed an expired container from the selected
+installation while leaving another installation's labelled container running.
+Installation also rejects another state's existing Compose containers, orphaned
+Devard volumes and existing Sonar resources instead of implicitly taking them over.
+The container takeover guard was exercised against the existing Linux test fixture.
+
+All 401 unit tests passed (13.97 seconds). Ruff and shell syntax checks passed.
+Real clean/vulnerable Gitleaks jobs passed again using the production executor
+image. Full fresh HTTPS deployment and all-engine acceptance are still pending;
+these local checks are not authorization to describe the new method as fully
+verified. No GitHub push was performed during this review.

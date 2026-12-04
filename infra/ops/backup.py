@@ -38,18 +38,23 @@ SECRET_FILES = {
 }
 
 
-def db_args(name=None):
-    return {
-        "dbname": name or os.environ.get("POSTGRES_DB", "appsec"),
-        "user": os.environ.get("POSTGRES_USER", "appsec"),
-        "password": os.environ.get("POSTGRES_PASSWORD", "local-demo-only"),
-        "host": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
-        "port": os.environ.get("POSTGRES_PORT", "5432"),
+def db_args(name=None, target=None):
+    env = os.environ if target is None else target
+    values = {
+        "dbname": name or env.get("POSTGRES_DB", "appsec"),
+        "user": env.get("POSTGRES_USER", "appsec"),
+        "password": env.get("POSTGRES_PASSWORD", "local-demo-only"),
+        "host": env.get("POSTGRES_HOST", "127.0.0.1"),
+        "port": env.get("POSTGRES_PORT", "5432"),
     }
 
+    if target is not None:
+        values.update(sslmode="verify-full", sslrootcert=target["PGSSLROOTCERT"])
+    return values
 
-def client_args(binary, dbname, tools):
-    values = db_args(dbname)
+
+def client_args(binary, dbname, tools, target=None):
+    values = db_args(dbname, target)
     return [
         str(Path(tools) / binary),
         "--host",
@@ -63,8 +68,10 @@ def client_args(binary, dbname, tools):
     ]
 
 
-def run_client(command):
-    env = {**os.environ, "PGPASSWORD": db_args()["password"]}
+def run_client(command, target=None):
+    env = {**os.environ, "PGPASSWORD": db_args(target=target)["password"]}
+    if target is not None:
+        env.update(PGSSLMODE="verify-full", PGSSLROOTCERT=target["PGSSLROOTCERT"])
     result = subprocess.run(command, env=env, capture_output=True)
     if result.returncode:
         raise RuntimeError("PostgreSQL backup/restore client failed; source data was not printed")
@@ -269,6 +276,27 @@ def target_client(path):
     )
 
 
+def target_database(path):
+    """Explicit operator recovery credentials; never elevate the application role."""
+    value = private_json(path)
+    required = {
+        "POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_USER",
+        "POSTGRES_PASSWORD", "PGSSLMODE", "PGSSLROOTCERT",
+    }
+    if set(value) != required or any(
+        not isinstance(v, str) or not v or "\x00" in v for v in value.values()
+    ):
+        raise ValueError("A complete isolated PostgreSQL recovery configuration is required")
+    if value["PGSSLMODE"] != "verify-full":
+        raise ValueError("Recovery PostgreSQL requires verify-full TLS")
+    if not value["POSTGRES_PORT"].isdigit() or not 1 <= int(value["POSTGRES_PORT"]) <= 65535:
+        raise ValueError("Invalid recovery PostgreSQL port")
+    ca = Path(value["PGSSLROOTCERT"])
+    if not ca.is_file() or ca.is_symlink():
+        raise ValueError("Recovery PostgreSQL requires a regular CA file")
+    return value
+
+
 def restore(
     env_file,
     backup,
@@ -278,8 +306,10 @@ def restore(
     cleanup=False,
     target_s3_env=None,
     quarantine_activation=False,
+    target_db_env=None,
 ):
     storage = setup(env_file)
+    recovery = target_database(target_db_env) if target_db_env else None
     if (
         not SAFE_DB.fullmatch(target_db)
         or target_db == db_args()["dbname"]
@@ -304,7 +334,7 @@ def restore(
             raise
     else:
         raise ValueError("Restore bucket must not already exist")
-    with psycopg.connect(**db_args("postgres"), autocommit=True) as control:
+    with psycopg.connect(**db_args("postgres", recovery), autocommit=True) as control:
         if control.execute("SELECT 1 FROM pg_database WHERE datname=%s", (target_db,)).fetchone():
             raise ValueError("Restore database must not already exist")
         control.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(target_db)))
@@ -315,12 +345,14 @@ def restore(
             "target_bucket": target_bucket,
             "started_at": datetime.now(timezone.utc).isoformat(),
             "separate_s3_endpoint": bool(target_s3_env),
+            "explicit_recovery_database": bool(target_db_env),
         },
     )
     client.create_bucket(Bucket=target_bucket)
     run_client(
-        client_args("pg_restore", target_db, tools)
-        + ["--exit-on-error", "--no-owner", "--no-acl", str(backup / "database.dump")]
+        client_args("pg_restore", target_db, tools, recovery)
+        + ["--exit-on-error", "--no-owner", "--no-acl", str(backup / "database.dump")],
+        target=recovery,
     )
     for key, value in manifest["objects"].items():
         with (backup / "objects" / key).open("rb") as source:
@@ -332,7 +364,7 @@ def restore(
                 Metadata={"sha256": value["sha256"]},
                 IfNoneMatch="*",
             )
-    with psycopg.connect(**db_args(target_db)) as connection:
+    with psycopg.connect(**db_args(target_db, recovery)) as connection:
         if table_counts(connection) != manifest["table_counts"]:
             raise ValueError("Restored table counts differ")
         if references(connection) != {
@@ -369,11 +401,12 @@ def restore(
         "isolated_bucket": target_bucket,
         "cleanup": cleanup,
         "separate_s3_endpoint": bool(target_s3_env),
+        "explicit_recovery_database": bool(target_db_env),
     }
     if quarantine_activation:
         from infra.ops.restore_quarantine import quarantine
 
-        with psycopg.connect(**db_args(target_db)) as connection:
+        with psycopg.connect(**db_args(target_db, recovery)) as connection:
             evidence["activation_quarantine"] = quarantine(connection, target_db)
             evidence["integrity_verified_before_activation_quarantine"] = True
     write_private(backup / "restore-evidence.json", evidence)
@@ -381,7 +414,7 @@ def restore(
         for key in manifest["objects"]:
             client.delete_object(Bucket=target_bucket, Key=key)
         client.delete_bucket(Bucket=target_bucket)
-        with psycopg.connect(**db_args("postgres"), autocommit=True) as control:
+        with psycopg.connect(**db_args("postgres", recovery), autocommit=True) as control:
             control.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(target_db)))
     print(
         f"Isolated restore verified: {evidence['tables_verified']} tables, {evidence['objects_verified']} objects, {replays} gate replays; source DB/bucket unchanged."
@@ -398,6 +431,10 @@ def main():
     location.add_argument("--backup-root", type=Path, help="Create a new timestamped bundle here")
     parser.add_argument("--tools", type=Path, default=ROOT / ".local/backup-tools/postgresql/bin")
     parser.add_argument("--target-s3-env", type=Path)
+    parser.add_argument(
+        "--target-db-env", type=Path,
+        help="Private TLS PostgreSQL recovery credentials; do not grant the application role CREATEDB",
+    )
     parser.add_argument("--quarantine-activation", action="store_true")
     parser.add_argument("--target-db")
     parser.add_argument("--target-bucket")
@@ -419,6 +456,7 @@ def main():
             args.target_db,
             args.target_bucket,
             target_s3_env=args.target_s3_env,
+            target_db_env=args.target_db_env,
             quarantine_activation=args.quarantine_activation,
         )
     else:
@@ -432,6 +470,7 @@ def main():
             "appsec-restore-" + suffix,
             cleanup=True,
             target_s3_env=args.target_s3_env,
+            target_db_env=args.target_db_env,
             quarantine_activation=args.quarantine_activation,
         )
 

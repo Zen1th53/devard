@@ -137,15 +137,20 @@ def main():
         else "candidate"
     )
     compose_path = args.state / "compose.json"
-    spec = manifest(args.state, release)
+    if (args.state / "docker-executors").exists() and args.action != "deploy":
+        from infra.production.containers import executor_manifest
+
+        document = executor_manifest(args.state, release)
+    else:
+        document = manifest(args.state, release)
     # One builder per image: parallel builds of a shared tag collide on export.
     built = set()
-    for service in spec["services"].values():
+    for service in document["services"].values():
         if "build" in service:
             if service["image"] in built:
                 del service["build"]
             built.add(service["image"])
-    compose_path.write_text(json.dumps(spec, indent=2))
+    compose_path.write_text(json.dumps(document, indent=2))
     compose_path.chmod(0o600)
     command = [*tool, "--project-name", "devard", "-f", str(compose_path)]
 
@@ -189,7 +194,12 @@ def main():
     elif args.action == "logs":
         run("logs", "--tail", "100")
     elif args.action == "stop":
-        run("stop")
+        if (args.state / "docker-executors").exists():
+            from infra.production.containers import stop_executors
+
+            stop_executors(command, args.state)
+        else:
+            run("stop")
     elif args.action == "check":
         run("config", "--quiet")
     elif args.action == "backup":

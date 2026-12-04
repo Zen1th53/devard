@@ -4,12 +4,13 @@ import base64
 import json
 import secrets
 import ssl
-import subprocess
 import time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
+
+from services.containers import process as subprocess
 
 SERVER = "docker.io/library/sonarqube@sha256:65541accbdb92e27fe770fc6ba99988a3dd5a0c71ffafd67f88abfad366996fa"
 SCANNER = "docker.io/sonarsource/sonar-scanner-cli@sha256:6e6eca4d552695a98fb7dab84f0c1bd0885ebbfe272654d1552e24bd7f452d51"
@@ -73,6 +74,7 @@ def prepare(directory, identity, api, listen):
     pg = "docker.io/" + pg.removeprefix("docker.io/")
     from services.runner.runtime import pull
 
+    print("Downloading Sonar dependencies", flush=True)
     pull((SERVER, SCANNER, pg))
     podman(
         "run",

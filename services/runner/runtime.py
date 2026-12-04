@@ -1,12 +1,10 @@
-"""Rootless Linux Podman executor. No engine access from the control plane."""
+"""Isolated Linux OCI executor. No engine access from the control plane."""
 
 import hashlib
 import json
 import os
 import platform
 import shutil
-import stat
-import subprocess
 import time
 import zipfile
 from datetime import datetime
@@ -16,6 +14,7 @@ from apps.api.core.archive import inspect_zip
 from apps.api.core.scan_options import exclusions, selected_rules
 from scanners.adapters.semgrep.languages import supported as semgrep_source
 from scanners.adapters.semgrep.parser import MAX_REPORT, RULES
+from services.containers import process as subprocess
 
 
 def command(args, **kwargs):
@@ -54,18 +53,31 @@ def pull(images):
 
 
 def preflight(profile):
-    if platform.system() != "Linux" or os.geteuid() == 0:
-        raise RuntimeError("Runner requires non-root Linux host")
-    info = json.loads(command(["info", "--format", "json"]))
-    host = info["host"]
-    if not host["security"]["rootless"] or host["cgroupVersion"] != "v2":
-        raise RuntimeError("Rootless cgroup v2 runtime required")
-    if not host["security"].get("seccompEnabled"):
-        raise RuntimeError("Runtime seccomp enforcement required")
-    if not {"cpu", "memory", "pids"} <= set(host.get("cgroupControllers", [])):
-        raise RuntimeError("Delegated CPU/memory/PID controllers required")
-    if b"--timeout" not in command(["run", "--help"]):
-        raise RuntimeError("Runtime-enforced timeout unavailable")
+    if subprocess.engine() == "docker":
+        if platform.system() != "Linux":
+            raise RuntimeError("Docker executor requires Linux")
+        info = json.loads(command(["info", "--format", "{{json .}} "]))
+        if (
+            info.get("OSType") != "linux"
+            or info.get("CgroupVersion") != "2"
+            or not all(info.get(k) for k in ("MemoryLimit", "CpuCfsQuota", "PidsLimit"))
+            or not any("seccomp" in s for s in info.get("SecurityOptions", []))
+        ):
+            raise RuntimeError("Docker requires cgroup v2, seccomp and CPU/memory/PID limits")
+        subprocess.watchdog_ready()
+    else:
+        if platform.system() != "Linux" or os.geteuid() == 0:
+            raise RuntimeError("Runner requires non-root Linux host")
+        info = json.loads(command(["info", "--format", "json"]))
+        host = info["host"]
+        if not host["security"]["rootless"] or host["cgroupVersion"] != "v2":
+            raise RuntimeError("Rootless cgroup v2 runtime required")
+        if not host["security"].get("seccompEnabled"):
+            raise RuntimeError("Runtime seccomp enforcement required")
+        if not {"cpu", "memory", "pids"} <= set(host.get("cgroupControllers", [])):
+            raise RuntimeError("Delegated CPU/memory/PID controllers required")
+        if b"--timeout" not in command(["run", "--help"]):
+            raise RuntimeError("Runtime-enforced timeout unavailable")
     image = json.loads(command(["image", "inspect", profile["image"]]))[0]
     actual = image["Os"] + "/" + image["Architecture"]
     if actual != profile["platform"]:
@@ -83,6 +95,19 @@ result=subprocess.run(sys.argv[1:],stdin=subprocess.DEVNULL,stdout=subprocess.DE
 with open('/output/exit-code.tmp','w') as output: json.dump({'exit_code':result.returncode},output)
 os.replace('/output/exit-code.tmp','/output/exit-code.json')
 time.sleep(1000)
+"""
+
+READ_REPORT = """import os,stat,sys
+fd=os.open(sys.argv[1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+with os.fdopen(fd,'rb') as source:
+    info=os.fstat(source.fileno())
+    limit=int(sys.argv[2])
+    if not stat.S_ISREG(info.st_mode) or info.st_size>limit:
+        raise ValueError('Invalid report file')
+    raw=source.read(limit+1)
+    if len(raw)>limit:
+        raise ValueError('Report size exceeded')
+    sys.stdout.buffer.write(raw)
 """
 
 
@@ -308,6 +333,7 @@ class Runtime:
         try:
             if job.get("scanner") == "codeql":
                 from services.codeql.api_runtime import execute
+
                 return execute(job, api, workspace, self.owner, command)
             inventory = job.get("scanner") in {"syft", "grype", "trivy"}
             is_grype = job.get("scanner") in {"grype", "trivy"}
@@ -323,7 +349,9 @@ class Runtime:
                 "input_sha256", job["archive_sha256"]
             ):
                 raise RuntimeError("Input checksum mismatch")
-            manifest = [] if is_grype else prepare(archive, workspace, job.get("scanner", "semgrep"))
+            manifest = (
+                [] if is_grype else prepare(archive, workspace, job.get("scanner", "semgrep"))
+            )
             is_secrets = job.get("scanner") == "gitleaks"
             rules = workspace / ("rules.toml" if is_secrets else "rules.yaml")
             api.download("rules", rules, 1024 * 1024)
@@ -408,12 +436,18 @@ class Runtime:
                 self.reap()
                 time.sleep(2)
             if is_source_check:
-                if scanner_exit not in (0, 1):
+                empty_osv = (
+                    job["scanner"] == "osv"
+                    and job["profile"].get("id") == "osv-offline-lockfiles-v2"
+                    and scanner_exit == 128
+                )
+                if scanner_exit not in (0, 1) and not empty_osv:
                     return {"outcome": "failed", "exit_code": scanner_exit}
                 raw = command(["exec", name, "cat", "/output/report.json"])
                 diagnostics = (
                     command(["exec", name, "cat", "/output/engine.log"])
-                    if job["profile"].get("id") == "osv-offline-lockfiles-v2" else b""
+                    if job["profile"].get("id") == "osv-offline-lockfiles-v2"
+                    else b""
                 )
                 safe = source_runtime.collect(job, raw, scanner_exit, diagnostics)
                 if job["scanner"] == "osv" and (go_resolution or go_failures):
@@ -474,13 +508,13 @@ class Runtime:
                 del raw, key
                 api.report(safe)
                 return {"outcome": "completed", "exit_code": scanner_exit}
-            output = workspace / "report.json"
             try:
-                command(["cp", name + ":/output/report.json", str(output)])
-                mode = output.lstat()
-                if not stat.S_ISREG(mode.st_mode) or mode.st_size > MAX_REPORT:
-                    raise RuntimeError("Invalid report file")
-                api.report(output.read_bytes())
+                # Read from the running container's mount namespace. Docker cp
+                # cannot reliably export files held only in its output tmpfs.
+                report = command(
+                    ["exec", name, "python3", "-c", READ_REPORT, "/output/report.json", str(MAX_REPORT)]
+                )
+                api.report(report)
             except subprocess.CalledProcessError:
                 return {"outcome": "failed", "exit_code": scanner_exit}
             return {"outcome": "completed", "exit_code": scanner_exit}
@@ -491,7 +525,12 @@ class Runtime:
                 stderr=subprocess.DEVNULL,
                 timeout=30,
             )
-            if job.get("scanner") == "codeql":
-                subprocess.run(["podman", "unshare", "rm", "-rf", "--", str(workspace / "work")],
-                    check=True, timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if job.get("scanner") == "codeql" and subprocess.engine() == "podman":
+                subprocess.run(
+                    ["podman", "unshare", "rm", "-rf", "--", str(workspace / "work")],
+                    check=True,
+                    timeout=60,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
             shutil.rmtree(workspace, ignore_errors=True)

@@ -175,7 +175,9 @@ def resources():
         volumes.append({"name": "tmp", "emptyDir": {"medium": "Memory", "sizeLimit": "256Mi"}})
         mounts.append({"name": "tmp", "mountPath": "/tmp"})
         container = {"image": service["image"], "imagePullPolicy": "{{ .Values.imagePullPolicy }}"}
-        if "build" in service:
+        if service["image"] in {
+            original["services"]["api"]["image"], original["services"]["web"]["image"]
+        }:
             container["image"] = (
                 "{{ .Values.images." + ("web" if name == "web" else "control") + " }}"
             )

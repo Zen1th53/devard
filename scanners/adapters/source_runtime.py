@@ -125,15 +125,40 @@ OSV_PROGRESS = re.compile(
 def collect(job, raw, exit_code, diagnostics=b""):
     if len(raw) > 20 * 1024 * 1024:
         raise ValueError("report_too_large")
-    output = json.loads(raw)
     scanner, profile = job["scanner"], job["profile"]
-    from .source_full import PROFILE_IDS
+    from .source_full import PROFILE_IDS, engine_path
     from .source_full import collect as collect_full
 
+    empty_paths = set()
+    no_packages = b"No package sources found, --help for usage information."
+    if scanner == "osv" and profile.get("id") == PROFILE_IDS[scanner]:
+        for line in diagnostics.splitlines():
+            match = re.fullmatch(rb"Scanned (/input/.+) file and found 0 packages", line)
+            if match:
+                empty_paths.add(engine_path(match[1].decode("utf-8"), scanner))
+    if exit_code == 128:
+        if (
+            not empty_paths
+            or raw.strip()
+            or no_packages not in diagnostics.splitlines()
+            or any(
+                line and line != no_packages and not OSV_PROGRESS.fullmatch(line)
+                for line in diagnostics.splitlines()
+            )
+        ):
+            raise ValueError("unverified_empty_inventory")
+        # Preserve the real exit code in the attempt. An explicit zero-package
+        # result for each input is evidence; an absent report alone is not.
+        output, normalized_exit = {}, 0
+    else:
+        output, normalized_exit = json.loads(raw), exit_code
+
     if profile.get("id") == PROFILE_IDS[scanner]:
-        rows, checked = collect_full(scanner, output, profile["scanner_version"], exit_code)
+        rows, checked = collect_full(scanner, output, profile["scanner_version"], normalized_exit)
+        checked = sorted(set(checked) | empty_paths)
         if scanner == "osv" and any(
-            line and not OSV_PROGRESS.fullmatch(line) for line in diagnostics.splitlines()
+            line and not OSV_PROGRESS.fullmatch(line) and not (exit_code == 128 and line == no_packages)
+            for line in diagnostics.splitlines()
         ):
             # The native scanner can exit successfully after skipping invalid database records.
             checked = []

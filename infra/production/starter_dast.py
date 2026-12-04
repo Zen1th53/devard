@@ -6,13 +6,13 @@ import importlib.util
 import json
 import platform
 import shutil
-import subprocess
 import tarfile
 import tempfile
 import uuid
 from pathlib import Path
 
 from infra.production.starter_databases import download
+from services.containers import process as subprocess
 
 IMAGES = {
     "nuclei": "docker.io/projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb",

@@ -126,8 +126,11 @@ def test_boundary_connects_to_gateway_but_verifies_real_hostname_with_tls(monkey
     assert ("ca", {"cadata": "private-ca"}) in calls
 
 
-def test_docker_translation_preserves_isolation_and_lifetime_is_managed_by_worker(monkeypatch):
+def test_docker_translation_preserves_isolation_and_watchdog_deadline(monkeypatch, tmp_path):
     monkeypatch.setenv("ASOC_CONTAINER_ENGINE", "docker")
+    heartbeat = tmp_path / "heartbeat"
+    heartbeat.touch()
+    monkeypatch.setenv("DEVARD_WATCHDOG_HEARTBEAT", str(heartbeat))
     result = runtime.engine_args(
         [
             "run",
@@ -141,7 +144,10 @@ def test_docker_translation_preserves_isolation_and_lifetime_is_managed_by_worke
             "image",
         ]
     )
-    assert result == [
+    assert result[2] == "--label"
+    assert result[3].startswith("devard.expires=")
+    assert result[5] == "devard.executor=legacy"
+    assert result[:2] + result[6:] == [
         "docker",
         "run",
         "--network",

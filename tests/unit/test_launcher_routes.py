@@ -12,6 +12,8 @@ import pytest
     "args,expected",
     [
         ([], ["native"]),
+        (["docker", "up"], ["full-docker", "up"]),
+        (["docker", "stop"], ["full-docker", "stop"]),
         (["up", "--domain", "devard.company.test"], ["native", "--domain", "devard.company.test"]),
         (
             ["up", "--native", "--domain", "devard.company.test"],
@@ -33,6 +35,7 @@ def test_launcher_dispatch_without_touching_host(tmp_path, args, expected):
     shutil.copyfile(root / "devard", tmp_path / "devard")
     for name, label in [
         ("deploy/single-host/start", "native"),
+        ("deploy/containers/start", "full-docker"),
         ("deploy/docker/devard-docker", "docker"),
         ("deploy/appliance/start", "appliance"),
         ("bin/python3", "cli"),

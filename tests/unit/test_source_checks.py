@@ -255,3 +255,27 @@ def test_osv_advisory_metadata_is_bound_to_exact_package_and_old_reports_still_p
     expanded["advisories"][0]["package_version"] = "0.0.0"
     with pytest.raises(ValueError, match="unbound_advisory"):
         parse(expanded, "osv", sources, profile)
+
+
+def test_osv_empty_inventory_requires_explicit_per_file_evidence():
+    profile = {
+        "id": "osv-offline-lockfiles-v2",
+        "scanner_version": "2.3.3",
+        "database_sha256": "a" * 64,
+    }
+    job = {"scanner": "osv", "profile": profile}
+    diagnostics = (
+        b"Scanned /input/package-lock.json file and found 0 packages\n"
+        b"No package sources found, --help for usage information.\n"
+    )
+    data = json.loads(collect(job, b"", 128, diagnostics))
+    assert data["rows"] == []
+    assert data["checked_files"] == ["package-lock.json"]
+    for raw, log in (
+        (b"", b""),
+        (b"", b"No package sources found, --help for usage information.\n"),
+        (b"{}", diagnostics),
+        (b"", diagnostics + b"Failed to parse lockfile\n"),
+    ):
+        with pytest.raises(ValueError, match="unverified_empty_inventory"):
+            collect(job, raw, 128, log)
