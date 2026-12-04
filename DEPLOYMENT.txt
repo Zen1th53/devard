@@ -1,9 +1,11 @@
 DEVARD — DEPLOYING ON A LINUX SERVER
 Release identity and exact source commit: RELEASE.json inside the bundle.
 
-RECOMMENDED SINGLE-HOST STARTER (Ubuntu Server 24.04)
-After verifying and extracting this release on a server with Docker Engine, run:
+RECOMMENDED SINGLE-HOST STARTER (Ubuntu Server 24.04 / Debian 13)
+After verifying and extracting this release on the server, run:
   sudo ./devard up --domain security.your-company.tld
+Docker Engine is installed automatically if missing.
+For one-command download and installation on a clean server, see docs/deployment/clean-linux.md.
 Use a real DNS hostname pointing to the server; allow ports 80/443.
 This prepares the application, first project and rootless scanner workers, including pinned vulnerability database snapshots. Host dependencies are installed for you.
 Read docs/deployment/single-host.md for first use and database maintenance.

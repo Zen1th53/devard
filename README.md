@@ -41,17 +41,19 @@ GitLab-side enforcement must be configured and verified separately.
 ## Deployment options
 
 Choose the [native, Docker-only, or Kubernetes/Helm guide](docs/deployment/README.md).
-The Ubuntu starter includes the first static runner; other methods install the control plane.
+The Linux starter includes the first static runner; other methods install the control plane.
 The Helm chart currently targets one node and does not provide HA or a native scanner Job executor.
 
 ## Quick start
 
-On Ubuntu Server 24.04 with Docker Engine running, extract the release and run:
+For a clean server without Docker, Git or Python, use the [one-command online installer](docs/deployment/clean-linux.md).
+
+On Ubuntu Server 24.04 or Debian 13, extract the release and run (Docker is installed automatically):
 
     sudo ./devard up --domain security.your-company.tld
 
 Use a real DNS name pointing at the server and allow inbound 80/443. The installer
-prepares the application, generated password administrator, first project and a
+prepares the application, generated password administrator, first project and
 rootless scanner workers. It installs the required host packages automatically.
 Internet access is required; this is not an offline bundle.
 
@@ -74,8 +76,8 @@ Initial credentials are available only on the server:
     sudo cat /var/lib/devard/initial-access.txt
 
 Username/password login is the default; SSO is optional. GitLab is not installed.
-The default command prepares the first static runner; [additional engines and runners](infra/production/RUNNERS.md)
-require their own preparation. See [DEPLOYMENT.txt](DEPLOYMENT.txt) for the complete procedure.
+The default command prepares all starter engines; [additional project runners](infra/production/RUNNERS.md)
+require enrollment. See [DEPLOYMENT.txt](DEPLOYMENT.txt) for the complete procedure.
 
 ## Documentation
 

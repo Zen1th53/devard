@@ -7,7 +7,7 @@ if [ "$1" = up ]; then
   shift
   if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
     echo 'Usage: sudo ./devard up --domain YOUR_REAL_DOMAIN [--admin-username NAME]'
-    echo 'Ubuntu 24.04 + Docker: installs the application and rootless starter scanners.'
+    echo 'Ubuntu 24.04 / Debian 13: installs Docker, the application and all starter scanners.'
     echo 'Repeat: sudo ./devard up. Advanced settings: --config PRIVATE_JSON.'
     echo 'Control plane only: ./devard up --control-plane-only --domain YOUR_REAL_DOMAIN'
     exit 0

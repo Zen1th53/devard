@@ -23,6 +23,7 @@ TREES = [
     "docs/deployment",
 ]
 FILES = [
+    "install.sh",
     "devard",
     "DEPLOYMENT.txt",
     "README.md",

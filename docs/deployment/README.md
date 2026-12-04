@@ -5,12 +5,12 @@ integrations, and scanner identities. Choose one installation method per state d
 
 | Option | Host prerequisites | Start command | Intended use |
 |---|---|---|---|
-| [Complete starter](single-host.md) | Ubuntu 24.04, Docker, sudo | `sudo ./devard up --domain YOUR_REAL_DOMAIN` | Application plus first project and rootless scanner workers |
+| [Complete starter](single-host.md) | Ubuntu 24.04 / Debian 13, systemd, sudo; Docker installed automatically | `sudo ./devard up --domain YOUR_REAL_DOMAIN` | Application plus first project and rootless scanner workers |
 | [Native launcher](native.md) | Linux, Docker/Compose, Python 3.12+, OpenSSL | `sudo ./devard deploy` | Existing supported single-host deployment |
 | [Docker-only launcher](docker.md) | Native Linux Docker host; Docker only for tooling | `./devard up --control-plane-only --domain YOUR_REAL_DOMAIN` | Same Compose stack with configuration/tooling inside a short-lived container |
 | [Kubernetes / Helm](kubernetes.md) | Cluster, Helm, kubectl, ingress, TLS, storage | `helm upgrade --install ... --wait --wait-for-jobs` | Dedicated single-node control-plane installation inside Kubernetes |
 
-Download a release and prepare its private configuration before running these commands.
+For a clean machine, use the [one-command bootstrap](clean-linux.md). The starter needs only a hostname; the advanced methods use their documented configuration.
 The Kubernetes chart is deliberately single-node: shared mutable integration files
 and current persistence layout do not support an HA claim. It is not an automatic
 conversion of scanners into Kubernetes Jobs.

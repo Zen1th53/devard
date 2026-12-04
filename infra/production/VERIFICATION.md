@@ -1,5 +1,21 @@
 # Verification status
 
+## Clean-host bootstrap — December 4, 2026
+
+- Fresh Ubuntu 24.04 minimal ARM64 VM, without Docker preinstalled: host preparation
+  completed successfully and installed Docker Engine 29.1.3 from distribution packages.
+- Python 3.12.3, rootless Podman, Netavark and cgroup v2 were confirmed; the amd64
+  binfmt interpreter was enabled with the fix-binary flag for container execution.
+- 26 targeted installer/deployment tests passed, including input validation without
+  state changes, existing-engine preservation, local Docker context selection and
+  rejection of unsupported kernel/OS configurations. Shell syntax and Ruff passed.
+- The new bootstrap fetches an exact Git commit over HTTPS; no live credentials,
+  databases or developer configuration are part of the downloaded source.
+- Full installation through public HTTPS, all-scanner execution and reboot recovery
+  were **not** rerun on this fresh VM. Debian 13 and amd64 clean-host end-to-end
+  acceptance remain outstanding. Previous archive tests below are separate evidence.
+- The verification VM was stopped after the checks; it is not a production service.
+
 ## Separate archive installation — November 30, 2026
 
 The tested deployment bundle is `devard-20261130-389f1723c2e0.tar.gz`, source commit
