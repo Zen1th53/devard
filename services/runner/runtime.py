@@ -5,7 +5,6 @@ import json
 import os
 import platform
 import shutil
-import stat
 import time
 import zipfile
 from datetime import datetime
@@ -72,6 +71,19 @@ result=subprocess.run(sys.argv[1:],stdin=subprocess.DEVNULL,stdout=subprocess.DE
 with open('/output/exit-code.tmp','w') as output: json.dump({'exit_code':result.returncode},output)
 os.replace('/output/exit-code.tmp','/output/exit-code.json')
 time.sleep(1000)
+"""
+
+READ_REPORT = """import os,stat,sys
+fd=os.open(sys.argv[1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+with os.fdopen(fd,'rb') as source:
+    info=os.fstat(source.fileno())
+    limit=int(sys.argv[2])
+    if not stat.S_ISREG(info.st_mode) or info.st_size>limit:
+        raise ValueError('Invalid report file')
+    raw=source.read(limit+1)
+    if len(raw)>limit:
+        raise ValueError('Report size exceeded')
+    sys.stdout.buffer.write(raw)
 """
 
 
@@ -467,13 +479,13 @@ class Runtime:
                 del raw, key
                 api.report(safe)
                 return {"outcome": "completed", "exit_code": scanner_exit}
-            output = workspace / "report.json"
             try:
-                command(["cp", name + ":/output/report.json", str(output)])
-                mode = output.lstat()
-                if not stat.S_ISREG(mode.st_mode) or mode.st_size > MAX_REPORT:
-                    raise RuntimeError("Invalid report file")
-                api.report(output.read_bytes())
+                # Read from the running container's mount namespace. Docker cp
+                # cannot reliably export files held only in its output tmpfs.
+                report = command(
+                    ["exec", name, "python3", "-c", READ_REPORT, "/output/report.json", str(MAX_REPORT)]
+                )
+                api.report(report)
             except subprocess.CalledProcessError:
                 return {"outcome": "failed", "exit_code": scanner_exit}
             return {"outcome": "completed", "exit_code": scanner_exit}
