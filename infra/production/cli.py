@@ -137,7 +137,15 @@ def main():
         else "candidate"
     )
     compose_path = args.state / "compose.json"
-    compose_path.write_text(json.dumps(manifest(args.state, release), indent=2))
+    spec = manifest(args.state, release)
+    # One builder per image: parallel builds of a shared tag collide on export.
+    built = set()
+    for service in spec["services"].values():
+        if "build" in service:
+            if service["image"] in built:
+                del service["build"]
+            built.add(service["image"])
+    compose_path.write_text(json.dumps(spec, indent=2))
     compose_path.chmod(0o600)
     command = [*tool, "--project-name", "devard", "-f", str(compose_path)]
 
