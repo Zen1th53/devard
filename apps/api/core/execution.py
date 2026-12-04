@@ -285,6 +285,7 @@ def finalize(attempt_id, payload):
                     "codeql": (0,),
                     "grype": (0,),
                     "trivy": (0,),
+                    "osv": (0, 1, 128),
                 }.get(attempt.job.scanner, (0, 1))
                 if not artifact or payload["exit_code"] not in valid_exit_codes:
                     raise ParseError("execution_error")
@@ -321,6 +322,12 @@ def finalize(attempt_id, payload):
                         diagnostic = "codeql_uncovered:" + ",".join(uncovered)
                 elif attempt.job.scanner in {"osv", "checkov"}:
                     parsed, coverage = source_check_report(attempt.job, run.snapshot, report)
+                    if payload["exit_code"] == 128 and (
+                        attempt.job.profile.get("id") != "osv-offline-lockfiles-v2"
+                        or parsed
+                        or coverage != "complete"
+                    ):
+                        raise ParseError("unverified_empty_inventory")
                     if bool(parsed) != (payload["exit_code"] == 1):
                         raise ParseError("exit_report_mismatch")
                 elif attempt.job.scanner == "syft":

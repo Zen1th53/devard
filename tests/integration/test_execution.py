@@ -377,3 +377,19 @@ def test_finding_context_without_line_shows_tracked_file(job, monkeypatch):
         "lines": ["first", "second", "third"],
         "total_lines": 3,
     }
+
+
+@pytest.mark.parametrize(
+    "rows,coverage,expected", [([], "complete", "completed"), ([], "partial", "failed"), ([{}], "complete", "failed")]
+)
+def test_osv_no_packages_exit_requires_complete_empty_evidence(job, monkeypatch, rows, coverage, expected):
+    run, leased, _, _ = job
+    scanner_job = run.jobs.get()
+    scanner_job.scanner = "osv"
+    scanner_job.profile = {**scanner_job.profile, "id": "osv-offline-lockfiles-v2"}
+    scanner_job.save(update_fields=["scanner", "profile"])
+    monkeypatch.setattr(execution, "source_check_report", lambda *args: (rows, coverage))
+    execution.store_report(leased["attempt_id"], b"{}")
+    result = execution.finalize(leased["attempt_id"], {"exit_code": 128, "outcome": "completed"})
+    assert result["status"] == expected
+    assert JobAttempt.objects.get(id=leased["attempt_id"]).exit_code == 128

@@ -412,7 +412,12 @@ class Runtime:
                 self.reap()
                 time.sleep(2)
             if is_source_check:
-                if scanner_exit not in (0, 1):
+                empty_osv = (
+                    job["scanner"] == "osv"
+                    and job["profile"].get("id") == "osv-offline-lockfiles-v2"
+                    and scanner_exit == 128
+                )
+                if scanner_exit not in (0, 1) and not empty_osv:
                     return {"outcome": "failed", "exit_code": scanner_exit}
                 raw = command(["exec", name, "cat", "/output/report.json"])
                 diagnostics = (
